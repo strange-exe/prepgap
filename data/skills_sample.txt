@@ -1,0 +1,27 @@
+Advanced
+Dynamic Programming x17
+Divide and Conquer x8
+Backtracking x6
+Quickselect x2
+Trie x2
+Monotonic Stack x2
+Data Stream x1
+Game Theory x1
+Intermediate
+Math x79
+Hash Table x55
+Database x28
+Bit Manipulation x27
+Binary Search x26
+Greedy x22
+Recursion x12
+Sliding Window x7
+Fundamental
+Array x121
+String x94
+Two Pointers x44
+Sorting x32
+Simulation x27
+Linked List x17
+Stack x16
+Enumeration x7
