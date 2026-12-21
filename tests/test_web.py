@@ -142,6 +142,32 @@ class WebTest(unittest.TestCase):
         self.assertEqual(prob["status"], "attempting")   # asking for a hint implies working on it
         self.assertEqual(self.c.post("/api/me/hint", json={"slug": "no-such", "level": 1}).status_code, 404)
 
+    def test_report_lists_off_goal_tag_counts(self):
+        # Before any paste there is nothing to chart.
+        self.assertEqual(self.c.get("/api/me/report").json()["off_goal"], [])
+        self.paste()
+        rep = self.c.get("/api/me/report").json()
+        off = rep["off_goal"]
+        # Largest first; only topics the goal does not ask for; the sample's own counts.
+        self.assertEqual([(o["topic"], o["solved"]) for o in off[:3]], [("Math", 79), ("Sorting", 32), ("Database", 28)])
+        self.assertEqual(sum(o["solved"] for o in off), 199)
+        goal_topics = {g["topic"] for g in rep["gaps"]}
+        self.assertFalse(goal_topics & {o["topic"] for o in off})
+        # Together with the goal rows this is every tag-count in the paste (653).
+        self.assertEqual(sum(g["solved"] for g in rep["gaps"]) + 199, 653)
+
+    def test_practice_counts_problems_solved_here_per_topic(self):
+        self.paste()
+        first = self.c.get("/api/me/report").json()["practice"][0]
+        self.assertEqual(first["solved_here_count"], 0)
+        slug = first["problems"][0]["slug"]
+        self.c.post("/api/me/progress", json={"slug": slug, "status": "solved"})
+        again = self.c.get("/api/me/report").json()["practice"][0]
+        self.assertEqual(again["topic"], first["topic"])
+        self.assertEqual(again["solved_here_count"], 1)
+        self.c.post("/api/me/progress", json={"slug": slug, "status": "todo"})
+        self.assertEqual(self.c.get("/api/me/report").json()["practice"][0]["solved_here_count"], 0)
+
     def test_progress_solved_moves_problem_out_of_practice(self):
         self.paste()
         slug = self.c.get("/api/me/report").json()["practice"][0]["problems"][0]["slug"]

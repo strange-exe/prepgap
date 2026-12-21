@@ -126,7 +126,7 @@ class Base(unittest.TestCase):
 
 class AccountFlowTest(Base):
     def test_signup_me_logout_login(self):
-        self.assertEqual(self.c.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"], None)
         r = self.c.post("/api/auth/signup", json={"username": "Asha", "password": PW})
         self.assertEqual(r.status_code, 201)
         self.assertEqual(r.json(), {"user": {"username": "asha", "has_password": True}})   # stored lowercased
@@ -134,7 +134,7 @@ class AccountFlowTest(Base):
         self.assertEqual(self.c.get("/api/me/report").status_code, 200)
 
         self.assertEqual(self.c.post("/api/auth/logout", json={}).status_code, 200)
-        self.assertEqual(self.c.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"], None)
         self.assertEqual(self.c.get("/api/me/report").status_code, 401)
         self.assertEqual(self.c.post("/api/auth/logout", json={}).status_code, 200)        # harmless when signed out
 
@@ -209,13 +209,13 @@ class AccountFlowTest(Base):
         self.assertEqual(self.count("sessions"), 1)          # the pre-login session was dropped, not kept alive
         replay = self.client()
         replay.cookies.set("prepgap_session", first)
-        self.assertEqual(replay.get("/api/auth/me").status_code, 401)
+        self.assertEqual(replay.get("/api/auth/me").json()["user"], None)
 
         r = c.post("/api/auth/logout", json={})
         self.assertRegex(r.headers["set-cookie"], r'prepgap_session=("")?;.*Max-Age=0')   # cookie cleared
         self.assertEqual(self.count("sessions"), 0)          # and the row is gone, which is what matters:
         replay.cookies.set("prepgap_session", second)        # a copied cookie no longer works
-        self.assertEqual(replay.get("/api/auth/me").status_code, 401)
+        self.assertEqual(replay.get("/api/auth/me").json()["user"], None)
 
     def test_two_devices_have_separate_sessions(self):
         a = self.signup("asha")
@@ -229,7 +229,7 @@ class AccountFlowTest(Base):
         self.clock += 14 * DAY - 5
         self.assertEqual(c.get("/api/auth/me").status_code, 200)
         self.clock += 5
-        self.assertEqual(c.get("/api/auth/me").status_code, 401)     # the SERVER says no; the cookie is still sent
+        self.assertEqual(c.get("/api/auth/me").json()["user"], None)     # the SERVER says no; the cookie is still sent
         self.assertEqual(c.get("/api/me/report").status_code, 401)
         self.assertEqual(self.count("sessions"), 1)
         self.signup("ravi")
@@ -240,7 +240,8 @@ class AccountFlowTest(Base):
         for value in ("x", "a" * 500, "' OR 1=1 --"):
             c = self.client()
             c.cookies.set("prepgap_session", value)
-            self.assertEqual(c.get("/api/auth/me").status_code, 401, value)
+            self.assertEqual(c.get("/api/auth/me").json(), {"user": None}, value)
+            self.assertEqual(c.get("/api/me/report").status_code, 401, value)
 
 
 class ThrottleTest(Base):
@@ -341,7 +342,7 @@ class CookieProductionTest(Base):
         self.assertEqual(self.c.get("/api/auth/me").status_code, 200)
         out = self.c.post("/api/auth/logout", json={}).headers["set-cookie"].lower()
         self.assertIn("secure", out)                                    # a __Host- cookie can only be cleared with Secure
-        self.assertEqual(self.c.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"], None)
         for path in ("/", "/api/roles"):
             self.assertIn("max-age=31536000", self.c.get(path).headers["strict-transport-security"])
 
@@ -446,7 +447,7 @@ class IsolationTest(Base):
         self.assertEqual(self.count("sessions", "WHERE user_id = ?", (int(a_id),)), 0)
         self.assertEqual(self.count("auth_events", "WHERE key = 'login-user:asha'"), 0)
         # Every session of the account is dead, on every device.
-        self.assertEqual(self.a.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.a.get("/api/auth/me").json()["user"], None)
         self.assertEqual(second_device.get("/api/me/report").status_code, 401)
         self.assertEqual(self.login(self.client(), "asha").status_code, 401)
         # The other user is untouched and still signed in.
@@ -480,11 +481,17 @@ class GuardTest(Base):
     def test_unauthenticated_is_401_everywhere(self):
         # Walks the app's real route table, so a route added later is covered too.
         routes = self.api_routes()
-        private = [r for r in routes if r[1] not in self.PUBLIC]
-        self.assertGreaterEqual(len(private), 8)
-        self.assertEqual({p for _, p in private if not p.startswith("/api/me/")}, {"/api/auth/me", "/api/auth/delete"})
+        # /api/auth/me is the page's "is anyone signed in?" probe: it answers
+        # 200 with {"user": null} (so a signed-out page load logs no console
+        # error) and gives nothing else away. Every other private route is 401.
+        private = [r for r in routes if r[1] not in self.PUBLIC and r[1] != "/api/auth/me"]
+        self.assertGreaterEqual(len(private), 7)
+        self.assertEqual({p for _, p in private if not p.startswith("/api/me/")}, {"/api/auth/delete"})
         stale = self.client()
         stale.cookies.set("prepgap_session", "not-a-real-token")
+        for c in (self.c, stale):
+            r = c.get("/api/auth/me")
+            self.assertEqual((r.status_code, r.json()), (200, {"user": None}))
         for method, path in private:
             for c in (self.c, stale):
                 r = c.request(method, path, json={} if method != "GET" else None)

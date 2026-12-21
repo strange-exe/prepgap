@@ -51,7 +51,7 @@ from .catalog import load_catalog, problem_url, problems_for
 from .goals import PRESETS, Profile, build_goal, is_known, known_topics, profile_from_dict, profile_to_dict
 from .importer import parse_skills
 from .insights import insights
-from .report import gaps, leetcode_topic_url, practice_topics
+from .report import gaps, leetcode_topic_url, off_goal, practice_topics
 from .store import STATUSES, Store
 
 STATIC = pathlib.Path(__file__).parent / "static"
@@ -578,8 +578,13 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         return {"ok": True}
 
     @app.get("/api/auth/me")
-    def me(account: dict = Depends(require_user)):
-        return {"user": public(account)}
+    def me(request: Request):
+        # "Is anyone signed in?" is a question, not a protected resource: with
+        # no valid session the answer is 200 and {"user": null}, so the page's
+        # first request does not log an error in the browser console. Every
+        # data route still answers 401 (require_user).
+        account = getattr(request.state, "user", None)
+        return {"user": public(account) if account is not None else None}
 
     @app.post("/api/auth/delete")
     def delete_account(body: DeleteIn, response: Response, account: dict = Depends(require_user)):
@@ -832,6 +837,11 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             shown |= {p["slug"] for p in picks}
             practice.append({"topic": r["topic"], "topic_url": leetcode_topic_url(r["topic"]),
                              "also_counts_toward": entry["also"],
+                             # Problems of this topic the user marked solved HERE. They
+                             # leave `problems` (see solved_here), so without this count
+                             # the page's progress ring could never show a solved arc.
+                             "solved_here_count": sum(1 for s in done if s in by_slug and (
+                                 by_slug[s]["primary"] == r["topic"] or r["topic"] in by_slug[s]["topics"])),
                              "problems": [problem_view(p, prog) for p in picks]})
         return {
             "profile": profile_to_dict(profile),
@@ -841,6 +851,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             "difficulty": difficulty,   # so the page can refill the three boxes after a reload
             "gaps": rows,
             "missing_goal_topics": sorted(r["topic"] for r in rows if not r["in_paste"]) if solved else [],
+            # Pasted topics the goal does not ask for, largest first, so the page
+            # can draw where the effort went from real counts. These are
+            # TAG-COUNTS (one problem carries several tags), not problems.
+            "off_goal": [{"topic": t, "solved": n} for t, n in off_goal(solved, goal)],
             "insights": insights(solved, goal, difficulty, prog, catalog) if solved else [],
             "practice": practice,
             # Solved problems drop out of `practice`; list them separately so a

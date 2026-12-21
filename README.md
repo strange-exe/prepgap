@@ -5,13 +5,19 @@ your LeetCode Skills panel, and it shows which topics are under-practised
 relative to that goal, with a short list of problems and stepwise hints for
 each. It is an education and portfolio project, not a product.
 
+![The gap report on a desktop screen, dark theme](docs/desktop-dark.png)
+
 ![The gap report on a desktop screen, light theme](docs/desktop-light.png)
 
-| Dark theme | Phone |
+| Phone, light | Phone, dark |
 | --- | --- |
-| ![The gap report in the dark theme](docs/desktop-dark.png) | ![The gap report on a 390 px wide phone](docs/phone-light.png) |
+| ![The gap report on a 390 px wide phone, light theme](docs/phone-light.png) | ![The gap report on a 390 px wide phone, dark theme](docs/phone-dark.png) |
 
 ![The signed-out view with the sign-in form](docs/signin-light.png)
+
+The visual system (depth layers, colour tokens, chart and motion grammar) is
+described in [DESIGN.md](DESIGN.md). The screenshots are colour-reduced PNGs,
+so gradients look slightly banded compared with the live page.
 
 ## What it does
 

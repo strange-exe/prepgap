@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
 <title>prepgap - interview prep gap report</title>
 <script src="/static/theme.js"></script>
 <!--
@@ -26,16 +27,36 @@
   <!-- Provider marks: our own simple line drawings (a letter G, a branch), not the companies' logos. -->
   <symbol id="i-google" viewBox="0 0 16 16"><path d="M13.5 8h-5M13.5 8a5.5 5.5 0 1 1-1.61-3.89"/></symbol>
   <symbol id="i-github" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="5" r="1.75"/><path d="M4.5 5.25v5.5M11.5 6.75c0 3-7 1.25-7 4"/></symbol>
+  <symbol id="i-high" viewBox="0 0 16 16"><path d="M8 1.75 14.75 13.5H1.25ZM8 6.5v3.25M8 11.6v.15"/></symbol>
+  <symbol id="i-medium" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M8 4.5v4M8 10.9v.15"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.25"/><path d="M8 7.5V11M8 5v.15"/></symbol>
+  <symbol id="i-absent" viewBox="0 0 16 16"><path d="M8 2.5 12.25 8 8 13.5 3.75 8Z"/></symbol>
   <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></symbol>
 </svg>
 <a class="skip" id="skip" href="#authView">Skip to content</a>
 
+<!-- L0, the ambient field: a still glow, one slowly drifting lamp and a faint
+     polar grid, fixed behind everything. Decorative only; the lamp is paused
+     while the tab is hidden and does not move at all under
+     prefers-reduced-motion (app.css). -->
+<div class="field" aria-hidden="true"><div class="field-glow"></div><div class="field-lamp"></div><div class="field-grid"></div></div>
+
 <header class="top">
   <div class="topbar">
     <h1 class="brand">
-      <svg viewBox="0 0 22 22" aria-hidden="true" focusable="false"><rect x="1" y="3" width="8" height="4" rx="1" fill="currentColor"/><rect x="1" y="9" width="20" height="4" rx="1" fill="currentColor"/><rect x="1" y="15" width="13" height="4" rx="1" fill="currentColor"/><rect x="11" y="3" width="10" height="4" rx="1" fill="currentColor" opacity=".28"/><rect x="16" y="15" width="5" height="4" rx="1" fill="currentColor" opacity=".28"/></svg>
+      <svg viewBox="0 0 28 28" aria-hidden="true" focusable="false"><circle cx="14" cy="14" r="11.5" class="brand-ring"/><path d="M14 2.5a11.5 11.5 0 0 1 9.96 17.25" class="brand-arc"/><circle cx="14" cy="14" r="3" class="brand-dot"/></svg>
       <span>prep<em>gap</em></span>
     </h1>
+    <!-- Section links. Shown only while a report is on screen (app.js). -->
+    <nav id="secNav" class="sec-nav" aria-label="Report sections" hidden>
+      <a href="#coverage">Coverage</a>
+      <a href="#landscape">Priorities</a>
+      <a href="#topics">Topics</a>
+      <a href="#practiceSec">Practice</a>
+      <a href="#setup">Setup</a>
+      <a href="#codeforces">Codeforces</a>
+    </nav>
+    <div class="top-actions">
     <!-- Account menu: a plain disclosure (a button that shows two more buttons),
          so Tab, Enter and Escape work the way they do everywhere else. -->
     <div class="account" id="account" hidden>
@@ -54,6 +75,7 @@
       <svg class="icon sun" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3.05 3.05l1.06 1.06M11.89 11.89l1.06 1.06M3.05 12.95l1.06-1.06M11.89 4.11l1.06-1.06"/></svg>
       <svg class="icon moon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a6 6 0 1 0 7 7Z"/></svg>
     </button>
+    </div>
   </div>
 </header>
 
@@ -68,6 +90,13 @@
   <div class="auth-intro">
     <h2>See what your interview prep is missing.</h2>
     <p>Set a goal, paste your LeetCode Skills panel, and get a ranked list of under-practised topics with problems and stepwise hints.</p>
+    <!-- A drawing of the report's coverage map, from the bundled example data.
+         Decorative here: the same chart is fully labelled inside the app. -->
+    <figure class="auth-disc">
+      <div class="radar-stage" id="demoStage" aria-hidden="true"><div class="disc"></div><svg id="demoRadar" class="chart" focusable="false"></svg>
+        <div class="hub"><p class="hub-num"><span id="demoPct"></span><small>%</small></p><p class="hub-lab">covered</p></div></div>
+      <figcaption><span class="tag example">Example data</span> The coverage map: one spoke per goal topic, drawn out to a dashed target ring. Dashed, empty spokes are topics the paste did not mention.</figcaption>
+    </figure>
   </div>
 
   <section class="auth-card" aria-label="Account">
@@ -176,148 +205,269 @@
 </dialog>
 
 <div class="shell" id="appView" hidden>
-  <aside class="rail" aria-label="Setup">
-    <section class="lead" id="emptyLead" aria-labelledby="h-lead">
-      <h2 id="h-lead">No report yet</h2>
-      <p>Paste your LeetCode Skills panel below, or load the example data to see how it works.</p>
-    </section>
-
-    <details class="setup" id="skillsBox" open>
-      <summary><h2 id="h-skills">Import skills</h2><span class="state" id="skillsState"></span>
-        <svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg></summary>
-      <form class="setup-body" id="skillsForm" novalidate aria-labelledby="h-skills">
-        <div>
-          <div class="label-row"><label for="skills">Skills panel text</label><span class="tag example" id="exampleTag" hidden>Example data, not saved</span></div>
-          <p id="skillsSaved" class="saved-note" hidden></p>
-          <textarea id="skills" name="skills" spellcheck="false" aria-describedby="skillsErr skillsHelp skillsSaved" placeholder="One topic per line, e.g. Trie x2"></textarea>
-          <p id="skillsErr" class="err" role="alert"></p>
-          <p id="skillsHelp" class="help">Copy the Skills panel from your LeetCode profile. Expand "Show more" first.</p>
-        </div>
-        <fieldset>
-          <legend>Solved by difficulty <span class="help fw-normal">(optional)</span></legend>
-          <div class="grid-3">
-            <div><label for="easy" class="help">Easy</label><input id="easy" name="easy" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
-            <div><label for="medium" class="help">Medium</label><input id="medium" name="medium" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
-            <div><label for="hard" class="help">Hard</label><input id="hard" name="hard" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
-          </div>
-          <p id="diffErr" class="err mt-1" role="alert"></p>
-        </fieldset>
-        <div class="actions">
-          <button id="saveSkills" class="btn" type="submit">Save and analyse</button>
-          <button id="example" class="btn quiet" type="button">Load example data</button>
-        </div>
-        <span id="skillsMsg" class="msg" role="status"></span>
-        <details class="more">
-          <summary>Why paste?</summary>
-          <div><p>LeetCode's terms forbid automated scraping, so this app never contacts LeetCode. It reads the text you paste and builds links you open yourself.</p>
-            <p>Difficulty counts enable the difficulty-mix insight. Left empty, the last saved counts are kept.</p></div>
-        </details>
-      </form>
-    </details>
-
-    <details class="setup" id="goalBox" open>
-      <summary><h2 id="h-goal">Goal</h2><span class="state" id="goalState"></span>
-        <svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg></summary>
-      <form class="setup-body" id="goalForm" novalidate aria-labelledby="h-goal">
-        <div class="grid-2">
-          <div><label for="role">Role type</label><select id="role" name="role"></select></div>
-          <div><label for="weeks">Weeks left</label><input id="weeks" name="weeks" type="number" min="1" max="104" step="1" value="12" inputmode="numeric" aria-describedby="weeksErr"></div>
-          <p id="weeksErr" class="err span-all" role="alert"></p>
-        </div>
-        <fieldset>
-          <legend>Companies and topics <span class="tag">Provisional</span></legend>
-          <div id="companies"></div>
-          <p id="companiesErr" class="err mb-2" role="alert"></p>
-          <button id="addco" class="btn quiet sm" type="button">Add company</button>
-        </fieldset>
-        <details class="more">
-          <summary>Topic names that match</summary>
-          <div><p id="knownTopics"></p>
-            <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are mapped. Any other spelling is kept as typed and only counts if your paste uses the same name.</p></div>
-        </details>
-        <div class="actions">
-          <button id="saveProfile" class="btn" type="submit">Save goal</button>
-          <span id="profileMsg" class="msg" role="status"></span>
-        </div>
-        <p id="profileErr" class="err" role="alert"></p>
-      </form>
-    </details>
-  </aside>
-
   <main class="main" id="main" tabindex="-1">
     <div class="status-line"><span id="reportMsg" role="status"></span></div>
-    <div id="reportErrBox" class="status-line" hidden><span id="reportErr" class="err" role="alert"></span><button id="retry" class="btn quiet sm" type="button">Try again</button></div>
 
-    <section class="sheet" id="emptyState" aria-labelledby="h-empty">
-      <div class="empty">
-        <div>
-          <h2 id="h-empty">No report yet</h2>
-          <p id="emptyText">Paste your LeetCode Skills panel and the gaps against your goal appear here.</p>
-          <div class="actions">
-            <button id="emptyPaste" class="btn" type="button">Paste skills</button>
-            <button id="emptyExample" class="btn quiet" type="button">Load example data</button>
+    <!-- ============ the report: coverage map, summary, insights, charts ============ -->
+    <div id="report" class="report" hidden>
+      <section class="hero" id="coverage" aria-labelledby="h-report">
+        <header class="hero-head">
+          <h2 id="h-report"><span class="sr">Gap report: </span><span id="finding"></span></h2>
+          <p class="meta">Gap report &middot; <span id="reportMeta"></span></p>
+          <span class="tag">Provisional weights and targets</span>
+        </header>
+
+        <figure class="radar rise" id="radarFig">
+          <div class="radar-stage" id="radarStage">
+            <div class="disc" aria-hidden="true"></div>
+            <svg id="radar" class="chart" focusable="false"></svg>
+            <div class="hub">
+              <p class="hub-num"><span id="covPct"></span><small>%</small></p>
+              <p class="hub-lab"><span class="wide">of target </span>covered</p>
+              <p class="hub-sub num" id="covSub"></p>
+            </div>
           </div>
+          <ol id="spokeKey" class="spoke-key" aria-label="Spoke numbers" hidden></ol>
+          <p id="spokeKeyNote" class="spoke-key-note" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-absent"/></svg>Not in the paste, counted as 0</p>
+          <figcaption>
+            <h3>Coverage map</h3>
+            <p id="radarNote">One spoke per goal topic, largest priority first, clockwise from the top. Spoke length is solved &divide; target; the dashed ring is the target.</p>
+            <ul class="legend">
+              <li><svg viewBox="0 0 28 14" width="28" height="14" aria-hidden="true" focusable="false"><rect x="1" y="4" width="26" height="6" rx="3" class="s-track"/><rect x="1" y="4" width="15" height="6" rx="3" class="s-solved"/></svg>Solved toward target</li>
+              <li><svg viewBox="0 0 28 14" width="28" height="14" aria-hidden="true" focusable="false"><path d="M1 7h26" class="s-ring"/></svg>Target (100%)</li>
+              <li><svg viewBox="0 0 28 14" width="28" height="14" aria-hidden="true" focusable="false"><rect x="1" y="4" width="18" height="6" rx="3" class="s-solved"/><circle cx="23" cy="7" r="3.5" class="s-met"/></svg>Target met</li>
+              <li><svg viewBox="0 0 28 14" width="28" height="14" aria-hidden="true" focusable="false"><rect x="8.5" y="4.5" width="18" height="5" rx="2.5" class="s-absent"/><path d="M4.5 3 8 7l-3.500 4L1 7Z" class="s-absent-mark"/></svg>Not in the paste, counted as 0</li>
+              <li class="wide"><svg viewBox="0 0 28 14" width="28" height="14" aria-hidden="true" focusable="false"><rect x="1.5" y="4.5" width="25" height="5" rx="2.5" class="s-zero"/></svg>In the paste with 0 solved</li>
+            </ul>
+          </figcaption>
+        </figure>
+
+        <div class="hero-side">
+          <dl class="summary rise" id="summary" aria-label="Summary"></dl>
+          <section class="panel insights rise" aria-labelledby="h-insights">
+            <header><h3 id="h-insights">Insights</h3><p>Rules with the numbers behind them.</p></header>
+            <ul id="insights" class="insight-list"></ul>
+          </section>
         </div>
-        <div class="ghost" aria-hidden="true">
-          <div><b></b><span class="meter"><i class="w-82"></i></span></div>
-          <div><b></b><span class="meter"><i class="w-54"></i></span></div>
-          <div><b></b><span class="meter"><i class="w-31"></i></span></div>
-          <div><b></b><span class="meter"><i class="w-12"></i></span></div>
-          <div><b></b><span class="meter missing"></span></div>
-        </div>
-      </div>
-    </section>
-
-    <div class="sheet" id="report" hidden>
-      <header class="report-head">
-        <h2 id="h-report">Gap report</h2>
-        <span class="meta" id="reportMeta"></span>
-        <span class="tag">Provisional</span>
-        <details class="more">
-          <summary>How this is scored</summary>
-          <div>
-            <p><b>priority = weight &times; gap</b>, where gap = 1 &minus; solved &divide; target, never below 0. Topics are sorted by priority.</p>
-            <p>Weights, targets and insight thresholds are hand-written starting points, not measured interview frequencies for any company or role. Topics you list under a company gain weight; the timeline scales targets; a custom goal can be passed on the command line (<code>--goal-file</code>).</p>
-            <p>Rows overlap: one binary-tree problem usually counts for Tree, Binary Tree and DFS or BFS, so rows are not separate amounts of work. LeetCode counts accepted problems only, so a gap means under-practised, not failed.</p>
-          </div>
-        </details>
-      </header>
-
-      <dl class="summary" id="summary" aria-label="Summary"></dl>
-
-      <section aria-labelledby="h-insights">
-        <div class="sec-head"><h3 id="h-insights">Insights</h3><p>Rules with the numbers behind them.</p></div>
-        <ul id="insights" class="insights"></ul>
       </section>
 
-      <section aria-labelledby="h-gaps">
-        <div class="sec-head"><h3 id="h-gaps">Coverage</h3><p>Solved against target, largest priority first.</p><span class="tag">Provisional weights and targets</span></div>
-        <p id="gapsNote" class="caveat-line" hidden></p>
-        <table class="cov" role="table" aria-labelledby="h-gaps">
-          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Topic</th><th scope="col" role="columnheader">Coverage</th><th scope="col" role="columnheader" class="r">Solved / target</th><th scope="col" role="columnheader">Weight</th><th scope="col" role="columnheader" class="r">Priority</th></tr></thead>
-          <tbody id="gaps" role="rowgroup"></tbody>
-          <tbody id="gapsMet" role="rowgroup" hidden></tbody>
-        </table>
-        <button id="metToggle" class="btn quiet sm" type="button" aria-expanded="false" aria-controls="gapsMet" hidden><span id="metLabel"></span><svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg></button>
-      </section>
-
-      <section aria-labelledby="h-practice">
-        <div class="sec-head"><h3 id="h-practice">Practise next</h3><p>Up to three problems for each of your largest gaps.</p><span class="tag">Provisional picks</span></div>
-        <div id="practice" class="groups"></div>
-        <details class="more sec-foot">
-          <summary>About these picks and hints</summary>
-          <div>
-            <p>Six topics at most. Tree, Binary Tree, DFS and BFS share one slot because they overlap (a hand-chosen grouping).</p>
-            <p>Links and difficulty labels were entered by hand and are not verified against LeetCode. If a link fails, use the topic link.</p>
-            <p>Hints are written for this project and reveal one step at a time. Each new reveal is logged so hint use can be measured later.</p>
+      <section class="instruments" aria-label="Priority and effort charts">
+        <figure class="panel landscape rise" id="landscape">
+          <figcaption>
+            <h3>Priority landscape</h3>
+            <p>Importance against coverage, left to right from 0% to target met. Circle area is the problems still left to reach the target, so large circles at the top left are important and empty.</p>
+          </figcaption>
+          <div class="land-plot" id="landWell"><svg id="land" class="chart" focusable="false"></svg></div>
+          <div class="scale-note">
+            <svg aria-hidden="true" focusable="false" id="sizeKey"></svg>
+            <p><span id="sizeKeyText"></span> A dashed, hollow circle is a topic that is not in the paste. Topics at 0% share one lane and are lined up there, largest first. Weights are provisional.</p>
           </div>
-        </details>
+        </figure>
+
+        <figure class="panel mix rise" id="mixFig">
+          <figcaption>
+            <h3>Difficulty mix</h3>
+            <p id="mixNote">Share of solved problems by difficulty, from the counts you entered.</p>
+          </figcaption>
+          <div class="dial" id="dialBox">
+            <svg id="dial" class="chart" focusable="false"></svg>
+            <div class="dial-centre">
+              <p class="dial-num"><span id="mixPct"></span><small>%</small></p>
+              <p class="dial-lab">Medium + Hard</p>
+              <p class="dial-sub num" id="mixSub"></p>
+            </div>
+          </div>
+          <ul class="keys" id="dialKeys"></ul>
+          <p class="read-cue" id="mixCue"></p>
+          <p class="plain" id="mixEmpty" hidden>No difficulty counts are saved. Add Easy, Medium and Hard counts under Import skills to see this chart.</p>
+        </figure>
+
+        <figure class="panel effort rise" id="effortFig">
+          <figcaption>
+            <h3>Where the effort went</h3>
+            <p>Tag-counts, not problems: one problem can carry several tags.</p>
+          </figcaption>
+          <div class="split" id="split"></div>
+          <ul class="split-keys" id="splitKeys"></ul>
+          <div class="ranked-pair">
+            <div><h4 id="h-past">Furthest past a met target</h4><ol class="ranked past" id="pastList" aria-labelledby="h-past"></ol></div>
+            <div><h4 id="h-off">Largest outside the goal</h4><ol class="ranked off" id="offList" aria-labelledby="h-off"></ol></div>
+          </div>
+        </figure>
       </section>
     </div>
 
-    <section class="sheet" aria-labelledby="h-cf">
-      <div>
-        <div class="sec-head"><h2 id="h-cf" class="sec">Codeforces</h2><p>Optional. Finds weak tags from your public submissions.</p><span class="tag">Provisional tag mapping</span></div>
+    <!-- ============ detail: topics table (or the empty state) on the left, setup on the right ============ -->
+    <div class="detail">
+      <div class="detail-main">
+        <!-- The report did not load. Shown instead of the empty state: saved data is still on the server. -->
+        <section class="panel state-panel" id="reportErrBox" aria-labelledby="h-reportErr" hidden>
+          <span class="badge" aria-hidden="true"><svg class="icon" focusable="false"><use href="#i-high"/></svg></span>
+          <h2 id="h-reportErr">The report did not load</h2>
+          <p id="reportErr" class="err" role="alert"></p>
+          <p>Nothing was changed. Your saved goal and skills are still on the server, and setup is paused until the report loads so they cannot be overwritten.</p>
+          <div class="actions"><button id="retry" class="btn" type="button">Try again</button></div>
+        </section>
+
+        <section class="panel empty-panel" id="emptyState" aria-labelledby="h-empty">
+          <div class="empty-head">
+            <h2 id="h-empty">No report yet</h2>
+            <p id="emptyText">Paste your LeetCode Skills panel and the gaps against your goal appear here.</p>
+            <div class="actions">
+              <button id="emptyPaste" class="btn" type="button">Paste skills</button>
+              <button id="emptyExample" class="btn quiet" type="button">Load example data</button>
+            </div>
+          </div>
+          <!-- An empty coverage map: the target ring with nothing drawn to it yet. -->
+          <div class="radar-stage ghost" id="ghostStage" aria-hidden="true"><div class="disc"></div><svg id="ghostRadar" class="chart" focusable="false"></svg><div class="hub"><p class="hub-num none">&ndash;</p><p class="hub-lab">covered</p></div></div>
+          <ol class="auth-points" aria-label="What happens next">
+            <li><i aria-hidden="true">1</i><div><b>Set a goal</b><span>Role type and weeks left, in the Goal panel. A default is already set.</span></div></li>
+            <li><i aria-hidden="true">2</i><div><b>Paste your skills</b><span>The text of your Skills panel. Nothing is fetched from LeetCode.</span></div></li>
+            <li><i aria-hidden="true">3</i><div><b>Work the gaps</b><span>The coverage map fills in, with problems and three-step hints for the largest gaps.</span></div></li>
+          </ol>
+        </section>
+
+        <section class="panel topics rise" id="topics" aria-labelledby="h-gaps" hidden>
+          <header>
+            <h2 id="h-gaps">Topics</h2>
+            <p id="topicsNote">Solved against target for every goal topic. Sort by any column.</p>
+            <span class="tag">Provisional weights and targets</span>
+          </header>
+          <p id="gapsNote" class="callout" hidden></p>
+          <!-- Phones: the column headings are replaced by one control (app.css shows it below 760px). -->
+          <div class="sort-bar" id="sortBar">
+            <label for="sortBy">Sort by</label>
+            <select id="sortBy">
+              <option value="priority">Priority</option><option value="cov">Coverage</option><option value="solved">Solved</option>
+              <option value="left">Left to target</option><option value="weight">Weight</option><option value="topic">Topic name</option>
+            </select>
+            <button id="sortDir" class="btn quiet" type="button"></button>
+          </div>
+          <table class="cov" id="topicTable" role="table">
+            <caption class="sr">Goal topics: coverage, solved and target counts, problems left, weight and priority</caption>
+            <thead role="rowgroup"><tr role="row">
+              <th scope="col" role="columnheader" aria-sort="none"><button type="button" data-key="topic">Topic</button></th>
+              <th scope="col" role="columnheader" class="c-cov" aria-sort="none"><button type="button" data-key="cov">Coverage</button></th>
+              <th scope="col" role="columnheader" class="r" aria-sort="none"><button type="button" data-key="solved">Solved / target</button></th>
+              <th scope="col" role="columnheader" class="r" aria-sort="none"><button type="button" data-key="left">Left</button></th>
+              <th scope="col" role="columnheader" aria-sort="none"><button type="button" data-key="weight">Weight</button></th>
+              <th scope="col" role="columnheader" class="r" aria-sort="descending"><button type="button" data-key="priority">Priority</button></th>
+            </tr></thead>
+            <tbody id="gaps" role="rowgroup"></tbody>
+          </table>
+          <p id="sortMsg" class="sr" role="status"></p>
+          <details class="more sec-foot">
+            <summary>How this is scored</summary>
+            <div>
+              <p><b>priority = weight &times; gap</b>, where gap = 1 &minus; solved &divide; target, never below 0. Topics are sorted by priority.</p>
+              <p>Weights, targets and insight thresholds are hand-written starting points, not measured interview frequencies for any company or role. Topics you list under a company gain weight; the timeline scales targets; a custom goal can be passed on the command line (<code>--goal-file</code>).</p>
+              <p>Rows overlap: one binary-tree problem usually counts for Tree, Binary Tree and DFS or BFS, so rows are not separate amounts of work. LeetCode counts accepted problems only, so a gap means under-practised, not failed.</p>
+            </div>
+          </details>
+        </section>
+
+      </div>
+
+      <aside class="rail" id="setup" aria-label="Setup">
+        <p class="callout rail-note" id="railNote" hidden><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-info"/></svg><span>Saved goal and skills are not loaded, so these forms are paused. Use Try again.</span></p>
+        <details class="setup panel" id="skillsBox" open>
+          <summary><h2 id="h-skills">Import skills</h2><span class="state" id="skillsState"></span>
+            <svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg></summary>
+          <form class="setup-body" id="skillsForm" novalidate aria-labelledby="h-skills">
+            <div>
+              <div class="label-row"><label for="skills">Skills panel text</label><span class="tag example" id="exampleTag" hidden>Example data, not saved</span></div>
+              <p id="skillsSaved" class="saved-note" hidden></p>
+              <textarea id="skills" name="skills" spellcheck="false" aria-describedby="skillsErr skillsHelp skillsSaved" placeholder="One topic per line, e.g. Trie x2"></textarea>
+              <p id="skillsErr" class="err" role="alert"></p>
+              <p id="skillsHelp" class="help">Copy the Skills panel from your LeetCode profile. Expand "Show more" first.</p>
+            </div>
+            <fieldset>
+              <legend>Solved by difficulty <span class="help fw-normal">(optional)</span></legend>
+              <div class="grid-3">
+                <div><label for="easy" class="help">Easy</label><input id="easy" name="easy" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
+                <div><label for="medium" class="help">Medium</label><input id="medium" name="medium" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
+                <div><label for="hard" class="help">Hard</label><input id="hard" name="hard" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
+              </div>
+              <p id="diffErr" class="err mt-1" role="alert"></p>
+            </fieldset>
+            <div class="actions">
+              <button id="saveSkills" class="btn" type="submit">Save and analyse</button>
+              <button id="example" class="btn quiet" type="button">Load example data</button>
+            </div>
+            <span id="skillsMsg" class="msg" role="status"></span>
+            <details class="more">
+              <summary>Why paste?</summary>
+              <div><p>LeetCode's terms forbid automated scraping, so this app never contacts LeetCode. It reads the text you paste and builds links you open yourself.</p>
+                <p>Difficulty counts enable the difficulty-mix chart and insight. Left empty, the last saved counts are kept.</p></div>
+            </details>
+          </form>
+        </details>
+
+        <details class="setup panel" id="goalBox" open>
+          <summary><h2 id="h-goal">Goal</h2><span class="state" id="goalState"></span>
+            <svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg></summary>
+          <form class="setup-body" id="goalForm" novalidate aria-labelledby="h-goal">
+            <div class="grid-2">
+              <div><label for="role">Role type</label><select id="role" name="role"></select></div>
+              <div><label for="weeks">Weeks left</label><input id="weeks" name="weeks" type="number" min="1" max="104" step="1" value="12" inputmode="numeric" aria-describedby="weeksErr"></div>
+              <p id="weeksErr" class="err span-all" role="alert"></p>
+            </div>
+            <fieldset>
+              <legend>Companies and topics <span class="tag">Provisional</span></legend>
+              <div id="companies"></div>
+              <p id="companiesErr" class="err mb-2" role="alert"></p>
+              <button id="addco" class="btn quiet sm" type="button">Add company</button>
+            </fieldset>
+            <details class="more">
+              <summary>Topic names that match</summary>
+              <div><p id="knownTopics"></p>
+                <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are mapped. Any other spelling is kept as typed and only counts if your paste uses the same name.</p></div>
+            </details>
+            <div class="actions">
+              <button id="saveProfile" class="btn" type="submit">Save goal</button>
+              <span id="profileMsg" class="msg" role="status"></span>
+            </div>
+            <p id="profileErr" class="err" role="alert"></p>
+          </form>
+        </details>
+      </aside>
+    </div>
+
+    <!-- ============ practice: full width, after the setup rail ============ -->
+    <section class="practice" id="practiceSec" aria-labelledby="h-practice" hidden>
+      <div class="sec-head"><h2 id="h-practice">Practise next</h2><p>Up to three problems for each of your largest gaps. Choose a topic to open its problems.</p><span class="tag">Provisional picks</span></div>
+      <p class="keyline" id="ringKey">
+        <span><svg viewBox="0 0 30 14" width="30" height="14" aria-hidden="true" focusable="false"><rect x="1.5" y="4.5" width="27" height="5" rx="2.5" class="s-zero"/><rect x="1" y="4" width="14" height="6" rx="3" class="s-solved"/></svg>Ring: solved &divide; target in your paste; the number is problems left</span>
+        <span><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="5" class="st-dot"/></svg>To do</span>
+        <span><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><path d="M7 2a5 5 0 0 0 0 10Z" class="st-half"/><circle cx="7" cy="7" r="5" class="st-dot"/></svg>Attempting</span>
+        <span><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true" focusable="false"><circle cx="7" cy="7" r="6" class="st-done"/><path d="m4.2 7.2 2 2 3.6-4.2" class="st-tick"/></svg>Solved here</span>
+        <span><svg viewBox="0 0 22 14" width="22" height="14" aria-hidden="true" focusable="false"><rect x="3" y="9" width="5" height="4" rx="1" class="s-solved"/><rect x="9" y="5" width="5" height="8" rx="1" class="s-rung"/><rect x="15" y="1" width="5" height="12" rx="1" class="s-rung"/></svg>Hints revealed, of three, per problem</span>
+      </p>
+      <div class="ptabs" id="rings" role="tablist" aria-label="Practice topics"></div>
+      <section class="group panel" id="practicePanel" tabindex="-1">
+        <div id="practice"></div>
+        <div class="panel-foot">
+          <details class="more" id="solvedBox" hidden>
+            <summary id="solvedSum">Marked solved here</summary>
+            <div><p>Solved problems leave their topic and the next pick takes the place. Change a status to move one back.</p><ul id="solvedList"></ul></div>
+          </details>
+          <details class="more">
+            <summary>About these picks and hints</summary>
+            <div>
+              <p>Six topics at most. Tree, Binary Tree, DFS and BFS share one slot because they overlap (a hand-chosen grouping).</p>
+              <p>Links and difficulty labels were entered by hand and are not verified against LeetCode. If a link fails, use the topic link.</p>
+              <p>Hints are written for this project and reveal one step at a time. Each new reveal is logged so hint use can be measured later.</p>
+            </div>
+          </details>
+        </div>
+      </section>
+    </section>
+
+    <!-- ============ Codeforces ============ -->
+    <section class="panel cf" id="codeforces" aria-labelledby="h-cf">
+      <div class="cf-side">
+        <header><h2 id="h-cf">Codeforces</h2><span class="tag">Provisional tag mapping</span></header>
+        <p class="lede">Optional. Finds weak tags from your public submissions: attempted, solved and solve rate per tag.</p>
         <form class="cf-form" id="cfForm" novalidate>
           <div><label for="handle">Codeforces handle</label><input id="handle" name="handle" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="cfErr"></div>
           <button id="syncCf" class="btn" type="submit">Sync</button>
@@ -327,7 +477,6 @@
           <div class="track" aria-hidden="true"><i id="cfBar"></i></div>
         </div>
         <p id="cfMsg" class="msg mt-2" role="status"></p>
-        <div id="cf" class="cf-out"></div>
         <details class="more sec-foot">
           <summary>How sync works</summary>
           <div>
@@ -337,11 +486,20 @@
           </div>
         </details>
       </div>
+      <div class="cf-main">
+        <div class="cf-empty well" id="cfEmpty">
+          <svg viewBox="0 0 220 64" width="220" height="64" aria-hidden="true" focusable="false"><g class="s-track"><rect x="0" y="6" width="220" height="8" rx="4"/><rect x="0" y="28" width="160" height="8" rx="4"/><rect x="0" y="50" width="110" height="8" rx="4"/></g></svg>
+          <p>Nothing synced in this session. After a sync, each weak tag is drawn here as a bar: its length is the problems you attempted, the filled part the ones you solved.</p>
+        </div>
+        <div id="cf" class="cf-out"></div>
+      </div>
     </section>
   </main>
 
   <footer>A learning project. It links to LeetCode and Codeforces and copies no problem content from either. Display type: Bricolage Grotesque (<a href="/fonts/OFL.txt">SIL OFL</a>).</footer>
 </div>
+<!-- One tooltip for every chart (L3). Filled with textContent by app.js. -->
+<div id="tip" class="tip" role="tooltip" hidden></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script src="/static/app.js"></script>

@@ -256,7 +256,7 @@ class StateTest(OAuthBase):
         victim = self.client()
         self.assert_state_error(victim.get("/api/auth/google/callback", params={"code": code, "state": params["state"]},
                                            follow_redirects=False))
-        self.assertEqual(victim.get("/api/auth/me").status_code, 401)
+        self.assertEqual(victim.get("/api/auth/me").json()["user"], None)
 
     def test_state_is_single_use(self):
         code, params = self.fake.approve(self.start("google").headers["location"], ASHA_G)
@@ -340,7 +340,7 @@ class SignInTest(OAuthBase):
         self.assertEqual(self.count("sessions"), 2)
         stale = self.client()
         stale.cookies.set("prepgap_session", first)
-        self.assertEqual(stale.get("/api/auth/me").status_code, 401)
+        self.assertEqual(stale.get("/api/auth/me").json()["user"], None)
 
     def test_same_email_at_two_providers_is_two_separate_users(self):
         a, b = self.client(), self.client()
@@ -408,7 +408,7 @@ class SignInTest(OAuthBase):
         self.assertEqual((r.status_code, r.json()), (200, {"deleted": True}))
         self.assertEqual((self.count("users"), self.count("identities"), self.count("sessions")), (0, 0, 0))
         self.assertEqual(self.count("skills", 'WHERE "user" = ?', (uid,)), 0)
-        self.assertEqual(self.c.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"], None)
         # Signing in again afterwards is a brand-new, empty account.
         self.sign_in("google", ASHA_G)
         self.assertNotEqual(self.uid("asha-rao"), uid)
@@ -431,7 +431,7 @@ class FailureTest(OAuthBase):
         self.assertEqual((r.status_code, r.headers["location"]), (303, f"/?auth_error={code}"))
         self.assertTrue(self.nothing_created())
         self.assertFalse([c for c in r.headers.get_list("set-cookie") if "prepgap_session" in c])
-        self.assertEqual(self.c.get("/api/auth/me").status_code, 401)
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"], None)
 
     def test_provider_error_redirects_with_a_code_and_creates_nothing(self):
         self.assert_error(self.callback(code=None, error="access_denied"), "denied")

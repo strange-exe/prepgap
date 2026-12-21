@@ -289,7 +289,7 @@ class FlowCookieTest(test_oauth.OAuthBase):
                            follow_redirects=False)
             self.assertEqual(r.headers["location"], "/?auth_error=state", name)
         self.assertEqual(self.fake.calls, [])
-        self.assertEqual(victim.get("/api/auth/me").status_code, 401)
+        self.assertEqual(victim.get("/api/auth/me").json()["user"], None)
 
 
 class OAuthCallbackBudgetTest(test_oauth.OAuthBase):
@@ -479,7 +479,7 @@ class LoginCostTest(test_auth.Base):
                 self.assertEqual(self.login(clients[-1], "asha").status_code, 200)
         uid = int(self.uid("asha"))
         self.assertEqual(self.count("sessions", "WHERE user_id = ?", (uid,)), 3)
-        self.assertEqual([c.get("/api/auth/me").status_code for c in [first] + clients], [401, 401, 401, 200, 200, 200])
+        self.assertEqual([c.get("/api/auth/me").json()["user"] is not None for c in [first] + clients], [False, False, False, True, True, True])
         self.assertEqual(other.get("/api/auth/me").status_code, 200)           # another account's session is untouched
 
     def test_the_newest_session_survives_even_within_one_second(self):
