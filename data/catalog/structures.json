@@ -1,0 +1,506 @@
+[
+  {
+    "slug": "reverse-linked-list",
+    "title": "Reverse Linked List",
+    "difficulty": "Easy",
+    "primary": "Linked List",
+    "topics": ["Linked List"],
+    "hints": [
+      "Every node only needs its link turned around to face the node that used to come before it. Ask what you lose track of the moment you overwrite that link.",
+      "Walk the list once with a small set of pointers (previous, current, and a saved next). Reversal is a purely local change, so no extra data structure is needed.",
+      "At each step: remember current's next, point current back at previous, then slide previous and current forward by one. When current runs off the end, previous is the new head."
+    ]
+  },
+  {
+    "slug": "merge-two-sorted-lists",
+    "title": "Merge Two Sorted Lists",
+    "difficulty": "Easy",
+    "primary": "Linked List",
+    "topics": ["Linked List", "Two Pointers"],
+    "hints": [
+      "Because both lists are already sorted, the smallest value not yet placed is always sitting at the front of one of the two lists.",
+      "Use one pointer per list and build the result behind a dummy head node. The dummy removes the special case of choosing the very first node.",
+      "Repeatedly attach the smaller of the two front nodes to the tail of the result and advance only that list. When one list is empty, attach the whole remainder of the other in one step."
+    ]
+  },
+  {
+    "slug": "add-two-numbers",
+    "title": "Add Two Numbers",
+    "difficulty": "Medium",
+    "primary": "Linked List",
+    "topics": ["Linked List"],
+    "hints": [
+      "The digits arrive least-significant first, which is exactly the order in which you add two numbers by hand on paper.",
+      "Walk both lists together, building a new list behind a dummy head and carrying a single value from one position to the next. This avoids converting to integers, which would overflow for long lists.",
+      "Each output digit is (digit A + digit B + carry) mod 10 and the new carry is the quotient, treating a finished list as digit 0. Keep going while either list has nodes or the carry is non-zero, because the last carry may need its own node."
+    ]
+  },
+  {
+    "slug": "remove-nth-node-from-end-of-list",
+    "title": "Remove Nth Node From End of List",
+    "difficulty": "Medium",
+    "primary": "Linked List",
+    "topics": ["Linked List", "Two Pointers"],
+    "hints": [
+      "To delete a node you must be standing on the node just before it. Think about how to locate that position without first counting the whole list.",
+      "Use two pointers kept a fixed distance apart, starting from a dummy node placed before the head. The dummy makes removing the head itself an ordinary case.",
+      "Move the leading pointer n steps ahead of the trailing one, then advance both together until the leader is on the last node. The trailing pointer is now directly before the target, so link it past that node."
+    ]
+  },
+  {
+    "slug": "reorder-list",
+    "title": "Reorder List",
+    "difficulty": "Medium",
+    "primary": "Linked List",
+    "topics": ["Linked List", "Two Pointers"],
+    "hints": [
+      "The result alternates between nodes taken from the front and nodes taken from the back, and the back portion is consumed in reverse order.",
+      "Combine three standard linked-list moves: find the middle with slow and fast pointers, reverse the second half in place, then weave the two halves together. This keeps extra space constant.",
+      "Cut the list at the middle so the first half ends in null, reverse the second half, then alternately take one node from each half. The first half is the same length or one longer, so you stop when the second half is used up."
+    ]
+  },
+  {
+    "slug": "reverse-nodes-in-k-group",
+    "title": "Reverse Nodes in k-Group",
+    "difficulty": "Hard",
+    "primary": "Linked List",
+    "topics": ["Linked List"],
+    "hints": [
+      "Reversing one group is the ordinary reversal you already know. The real work is the joins: what must point at the group afterwards, what must the group point at, and what happens when fewer than k nodes remain.",
+      "Process one group at a time behind a dummy head: first confirm that k nodes actually exist, then reverse just that segment by pointer manipulation. Checking first is what leaves a short final group untouched.",
+      "Keep a pointer to the node just before the current group. After reversing, the group's old first node has become its tail: connect the before-node to the group's new head, connect that tail to the node after the group, and the tail becomes the before-node for the next group."
+    ]
+  },
+  {
+    "slug": "valid-parentheses",
+    "title": "Valid Parentheses",
+    "difficulty": "Easy",
+    "primary": "Stack",
+    "topics": ["Stack", "String"],
+    "hints": [
+      "A closing bracket can only ever match the most recently opened bracket that has not been closed yet.",
+      "That last-opened, first-closed behaviour is exactly what a stack provides. Keep the currently open brackets on it.",
+      "Push every opener. On a closer, the stack must be non-empty and its top must be the matching opener, which you then pop. The string is valid only if the stack is empty at the end."
+    ]
+  },
+  {
+    "slug": "implement-queue-using-stacks",
+    "title": "Implement Queue using Stacks",
+    "difficulty": "Easy",
+    "primary": "Stack",
+    "topics": ["Stack", "Queue", "Design"],
+    "hints": [
+      "Pouring every item from one stack into another reverses their order, and reversed stack order is exactly queue order.",
+      "Keep two stacks: one that receives pushes and one that serves pops and peeks. Each element is moved at most once, so operations are constant time on average.",
+      "Refill the outgoing stack only when it is empty, by moving everything across from the incoming stack. Transferring while the outgoing stack still holds items would put newer elements in front of older ones."
+    ]
+  },
+  {
+    "slug": "min-stack",
+    "title": "Min Stack",
+    "difficulty": "Medium",
+    "primary": "Stack",
+    "topics": ["Stack", "Design"],
+    "hints": [
+      "While an element stays on the stack, everything underneath it stays unchanged too. So the minimum of 'this element and everything below it' is fixed at the moment it is pushed.",
+      "Store that fixed minimum alongside each element, either as pairs or in a second stack that grows and shrinks in step. Reading the minimum then needs no searching.",
+      "On push, record the smaller of the new value and the minimum recorded at the current top. Pop discards the value together with its record, and the current minimum is always the record at the top."
+    ]
+  },
+  {
+    "slug": "evaluate-reverse-polish-notation",
+    "title": "Evaluate Reverse Polish Notation",
+    "difficulty": "Medium",
+    "primary": "Stack",
+    "topics": ["Stack", "Array"],
+    "hints": [
+      "In this notation an operator always applies to the two values that were produced most recently.",
+      "Hold pending values on a stack. Numbers wait there until an operator arrives to consume the top two.",
+      "For a number, push it. For an operator, pop the right operand first and the left operand second, apply the operator, and push the result; the order matters for subtraction and division, and division must truncate toward zero. The single value left at the end is the answer."
+    ]
+  },
+  {
+    "slug": "daily-temperatures",
+    "title": "Daily Temperatures",
+    "difficulty": "Medium",
+    "primary": "Stack",
+    "topics": ["Stack", "Array"],
+    "hints": [
+      "One warm day can settle the answer for several earlier, cooler days at once. Notice that the days still waiting for an answer always have non-increasing temperatures in the order they occurred.",
+      "Keep a stack of the indices of days that have not yet seen a warmer day (a monotonic stack). Each index is pushed and popped once, so the whole scan is linear.",
+      "For each new day, while the day at the top of the stack is cooler than today, pop it and set its answer to today's index minus its own. Then push today's index. Indices never popped keep the answer 0."
+    ]
+  },
+  {
+    "slug": "largest-rectangle-in-histogram",
+    "title": "Largest Rectangle in Histogram",
+    "difficulty": "Hard",
+    "primary": "Stack",
+    "topics": ["Stack", "Array"],
+    "hints": [
+      "For each bar, picture the widest rectangle whose height is exactly that bar's height: it stretches left and right until it meets a shorter bar. The best rectangle overall is one of these.",
+      "A stack of bar indices with increasing heights (a monotonic stack) finds the nearest shorter bar on both sides of every bar in a single pass.",
+      "When the incoming bar is shorter than the bar at the top, pop the top: its right limit is the current index and its left limit is the new top of the stack (or just before the start if the stack is empty), so its width is the gap strictly between them. Finishing with an imaginary bar of height zero pops everything that remains."
+    ]
+  },
+  {
+    "slug": "kth-largest-element-in-a-stream",
+    "title": "Kth Largest Element in a Stream",
+    "difficulty": "Easy",
+    "primary": "Heap (Priority Queue)",
+    "topics": ["Heap (Priority Queue)", "Design"],
+    "hints": [
+      "Values are only ever added, never removed. So anything smaller than the current k-th largest can never become the answer later.",
+      "Keep just the k largest values seen so far in a min-heap. The smallest of those k, at the root, is the k-th largest overall.",
+      "On each add, push the value and, if the heap now holds more than k items, remove the smallest. The root is then the answer for that call."
+    ]
+  },
+  {
+    "slug": "last-stone-weight",
+    "title": "Last Stone Weight",
+    "difficulty": "Easy",
+    "primary": "Heap (Priority Queue)",
+    "topics": ["Heap (Priority Queue)", "Array"],
+    "hints": [
+      "Every round needs the two heaviest items from a collection that keeps changing. Re-sorting the whole collection each round repeats a lot of work.",
+      "A max-heap gives the largest item and accepts new items in logarithmic time. If your language only offers a min-heap, store the weights negated.",
+      "Remove the two largest; if they differ, insert their difference back. Repeat until at most one stone is left, and return its weight, or 0 if none is left."
+    ]
+  },
+  {
+    "slug": "kth-largest-element-in-an-array",
+    "title": "Kth Largest Element in an Array",
+    "difficulty": "Medium",
+    "primary": "Heap (Priority Queue)",
+    "topics": ["Heap (Priority Queue)", "Array"],
+    "hints": [
+      "You are asked for the value at one position of the sorted order, not for the sorted order itself. Most of the ordering work a full sort does is unnecessary.",
+      "Scan the array while keeping a min-heap of at most k elements, which costs O(n log k). Quickselect is the alternative if you want average linear time.",
+      "After adding each element, remove the smallest whenever the heap holds more than k. At the end the heap contains exactly the k largest values, so its root is the k-th largest."
+    ]
+  },
+  {
+    "slug": "task-scheduler",
+    "title": "Task Scheduler",
+    "difficulty": "Medium",
+    "primary": "Heap (Priority Queue)",
+    "topics": ["Heap (Priority Queue)", "Greedy", "Hash Table", "Array"],
+    "hints": [
+      "Only the number of copies of each task matters, not which letter it is. Ask which task is the most dangerous to leave for later, and why postponing it forces idle slots.",
+      "Be greedy: at every time step run the available task with the most copies left. A max-heap of remaining counts gives that task quickly; a task that has just run must wait out its cooldown before it may return to the heap.",
+      "Keep a max-heap of remaining counts and a waiting queue of (remaining count, time it becomes available). Each tick: pop the largest count if the heap is not empty, decrease it, and if copies remain put it in the waiting queue; then move the front of the queue back into the heap once its time has come. Count ticks until both the heap and the queue are empty."
+    ]
+  },
+  {
+    "slug": "k-closest-points-to-origin",
+    "title": "K Closest Points to Origin",
+    "difficulty": "Medium",
+    "primary": "Heap (Priority Queue)",
+    "topics": ["Heap (Priority Queue)", "Array"],
+    "hints": [
+      "Only the relative order of the distances matters, so you can compare squared distances and never compute a square root.",
+      "Keep the best k points seen so far in a max-heap ordered by squared distance. The farthest of the kept points is at the root, which is the one you want to evict when a closer point arrives.",
+      "For each point, push it and then remove the root if the heap holds more than k points. Whatever remains after the scan is the k closest, in any order."
+    ]
+  },
+  {
+    "slug": "find-median-from-data-stream",
+    "title": "Find Median from Data Stream",
+    "difficulty": "Hard",
+    "primary": "Heap (Priority Queue)",
+    "topics": ["Heap (Priority Queue)", "Design"],
+    "hints": [
+      "The median depends only on the one or two middle values. The internal order of the smaller half and of the larger half never matters.",
+      "Split the numbers across two heaps: a max-heap for the smaller half and a min-heap for the larger half. The middle values are then always at the two roots, giving logarithmic inserts and constant-time median.",
+      "Maintain two invariants: everything in the lower heap is at most everything in the upper heap, and the lower heap has the same size or exactly one more. To insert, push into the lower heap, move its largest to the upper heap, and move the upper heap's smallest back if the upper heap became bigger. The median is the lower root, or the mean of both roots when the sizes are equal."
+    ]
+  },
+  {
+    "slug": "search-in-a-binary-search-tree",
+    "title": "Search in a Binary Search Tree",
+    "difficulty": "Easy",
+    "primary": "Tree",
+    "topics": ["Tree", "Binary Tree"],
+    "hints": [
+      "A single comparison at a node tells you that one entire side of the tree cannot contain the value.",
+      "Use the ordering rule of a binary search tree to walk down one path, exactly like binary search. The cost is the height of the tree, not its size.",
+      "Stop when the current node is missing or holds the target, and return that node (which stands for its whole subtree). Otherwise go left if the target is smaller and right if it is larger."
+    ]
+  },
+  {
+    "slug": "n-ary-tree-preorder-traversal",
+    "title": "N-ary Tree Preorder Traversal",
+    "difficulty": "Easy",
+    "primary": "Tree",
+    "topics": ["Tree", "Depth-First Search", "Stack"],
+    "hints": [
+      "This is the same visiting order as preorder on a binary tree. The only difference is that a node carries a list of children instead of exactly two.",
+      "Use depth-first search, either recursively or with an explicit stack of nodes still to visit.",
+      "Record a node the moment you first reach it, then handle its children from left to right. With an explicit stack, push the children in reverse order so the leftmost child is popped first."
+    ]
+  },
+  {
+    "slug": "validate-binary-search-tree",
+    "title": "Validate Binary Search Tree",
+    "difficulty": "Medium",
+    "primary": "Tree",
+    "topics": ["Tree", "Binary Tree", "Depth-First Search"],
+    "hints": [
+      "Comparing each node with only its two children is not enough. A node deep inside the left subtree must still be smaller than the root far above it.",
+      "Do a depth-first search that carries down the open range of values a node is allowed to hold. An equivalent check is that an inorder traversal produces strictly increasing values.",
+      "A node is acceptable only if its value lies strictly between the lower and upper limits it inherited. Going left, the node's value becomes the new upper limit; going right, it becomes the new lower limit. Strict comparisons are what reject duplicates."
+    ]
+  },
+  {
+    "slug": "kth-smallest-element-in-a-bst",
+    "title": "Kth Smallest Element in a BST",
+    "difficulty": "Medium",
+    "primary": "Tree",
+    "topics": ["Tree", "Binary Tree", "Depth-First Search"],
+    "hints": [
+      "Think about which traversal order of a binary search tree visits the values from smallest to largest.",
+      "Inorder traversal gives sorted order. Doing it iteratively with an explicit stack lets you stop as soon as you have seen k values instead of visiting the whole tree.",
+      "Go left as far as possible, pushing each node. Pop one node (it is the next smallest) and count it; if the count reaches k, that is the answer, otherwise move to its right child and repeat."
+    ]
+  },
+  {
+    "slug": "insert-into-a-binary-search-tree",
+    "title": "Insert into a Binary Search Tree",
+    "difficulty": "Medium",
+    "primary": "Tree",
+    "topics": ["Tree", "Binary Tree"],
+    "hints": [
+      "You never have to rearrange existing nodes. There is always an empty position at the bottom of the tree where the new value fits.",
+      "Follow the same path a search for the value would take. The value is guaranteed to be absent, so the search must end at a missing child.",
+      "Move left when the new value is smaller than the current node and right when it is larger, until the link you want to follow is empty, then attach the new node there. If the tree is empty, the new node is the root."
+    ]
+  },
+  {
+    "slug": "serialize-and-deserialize-binary-tree",
+    "title": "Serialize and Deserialize Binary Tree",
+    "difficulty": "Hard",
+    "primary": "Tree",
+    "topics": ["Tree", "Binary Tree", "Depth-First Search"],
+    "hints": [
+      "The values in a single traversal order do not determine the shape of the tree, because different trees can produce the same sequence. Decide what extra information would remove that ambiguity.",
+      "Write the tree in preorder and emit an explicit marker for every missing child. With the gaps recorded, one traversal describes the tree completely (level order with markers works as well).",
+      "To rebuild, read tokens in the same order: a marker yields an empty subtree; any other token creates a node, after which you build its left subtree from the tokens that follow and then its right subtree. Each recursive call consumes exactly the tokens of its own subtree, so the reading position is always correct for the next call."
+    ]
+  },
+  {
+    "slug": "invert-binary-tree",
+    "title": "Invert Binary Tree",
+    "difficulty": "Easy",
+    "primary": "Binary Tree",
+    "topics": ["Binary Tree", "Tree", "Depth-First Search"],
+    "hints": [
+      "A mirrored tree is one where, at every node, the left and right sides have changed places and each side is itself mirrored.",
+      "Visit every node once with a recursive depth-first search (a breadth-first pass works too). The order of visiting does not matter.",
+      "At each node, exchange its two child links and then do the same inside both children. A missing node is the stopping case."
+    ]
+  },
+  {
+    "slug": "diameter-of-binary-tree",
+    "title": "Diameter of Binary Tree",
+    "difficulty": "Easy",
+    "primary": "Binary Tree",
+    "topics": ["Binary Tree", "Tree", "Depth-First Search"],
+    "hints": [
+      "The longest path does not have to pass through the root. But every path has one highest node, where it comes up from one side and goes down the other.",
+      "Use a post-order depth-first search that returns the height of each subtree while updating a best length kept outside the recursion. The value returned and the value being maximised are different things.",
+      "At each node, the longest path that turns there has as many edges as the left height plus the right height, counting an empty subtree as height 0. Update the best with that sum, then return one plus the larger of the two heights."
+    ]
+  },
+  {
+    "slug": "lowest-common-ancestor-of-a-binary-tree",
+    "title": "Lowest Common Ancestor of a Binary Tree",
+    "difficulty": "Medium",
+    "primary": "Binary Tree",
+    "topics": ["Binary Tree", "Tree", "Depth-First Search"],
+    "hints": [
+      "The answer is the deepest node that has the two targets in different subtrees, or it is one of the targets when the other lies somewhere beneath it.",
+      "Use a post-order depth-first search in which each call reports upward whether a target was found in its subtree, and which node represents that find.",
+      "Return the current node immediately if it is missing or is one of the targets. Otherwise search both sides: if both report something, the current node is the answer; if only one does, pass that result up unchanged."
+    ]
+  },
+  {
+    "slug": "construct-binary-tree-from-preorder-and-inorder-traversal",
+    "title": "Construct Binary Tree from Preorder and Inorder Traversal",
+    "difficulty": "Medium",
+    "primary": "Binary Tree",
+    "topics": ["Binary Tree", "Tree", "Hash Table"],
+    "hints": [
+      "The first preorder value is the root. Where that value sits in the inorder sequence tells you how many nodes belong to the left subtree and how many to the right.",
+      "Build recursively by splitting the inorder range around each root. A hash map from value to inorder position makes every split a constant-time lookup, which is safe because the values are unique.",
+      "For a given inorder range, take the next unused preorder value as the root and find its inorder position. Everything before that position in the range is the left subtree and everything after is the right. Build the left side before the right, because preorder lists the entire left subtree first."
+    ]
+  },
+  {
+    "slug": "count-good-nodes-in-binary-tree",
+    "title": "Count Good Nodes in Binary Tree",
+    "difficulty": "Medium",
+    "primary": "Binary Tree",
+    "topics": ["Binary Tree", "Tree", "Depth-First Search"],
+    "hints": [
+      "Whether a node qualifies depends only on the values between the root and that node, and a single number is enough to summarise that whole path.",
+      "Do a depth-first search that passes the largest value seen so far on the current path down to each child.",
+      "A node counts if its value is at least the largest value passed to it. Hand the larger of that maximum and the node's own value to both children, and add up the counts coming back."
+    ]
+  },
+  {
+    "slug": "binary-tree-maximum-path-sum",
+    "title": "Binary Tree Maximum Path Sum",
+    "difficulty": "Hard",
+    "primary": "Binary Tree",
+    "topics": ["Binary Tree", "Tree", "Depth-First Search"],
+    "hints": [
+      "A path can turn at most once, at its highest node. But what a node can offer its parent is only a single downward branch, and since values can be negative, sometimes the best choice is to leave a branch out.",
+      "Use a post-order depth-first search that keeps two quantities apart: the best path that turns at the current node (a candidate for the answer) and the best single-branch sum returned to the parent.",
+      "Treat each child's returned sum as zero if it is negative. The candidate at a node is its value plus both adjusted child sums; the value returned upward is its value plus the larger one. Start the overall best from a very small number, because every value in the tree may be negative."
+    ]
+  },
+  {
+    "slug": "maximum-depth-of-binary-tree",
+    "title": "Maximum Depth of Binary Tree",
+    "difficulty": "Easy",
+    "primary": "Depth-First Search",
+    "topics": ["Depth-First Search", "Binary Tree", "Tree"],
+    "hints": [
+      "If you already knew the depth of the left subtree and the depth of the right subtree, the depth of the whole tree would follow immediately.",
+      "Use a recursive depth-first search in which each call returns the depth of the subtree it was given.",
+      "An empty subtree has depth 0. Any other node has depth one more than the deeper of its two children."
+    ]
+  },
+  {
+    "slug": "flood-fill",
+    "title": "Flood Fill",
+    "difficulty": "Easy",
+    "primary": "Depth-First Search",
+    "topics": ["Depth-First Search", "Breadth-First Search", "Array"],
+    "hints": [
+      "The region to repaint is every cell you can reach from the start by stepping up, down, left or right across cells that share the starting colour. Consider what happens when the new colour is the same as the old one.",
+      "Explore outward from the start with depth-first search (breadth-first works equally well). Repainting a cell doubles as marking it visited, so no separate visited set is needed.",
+      "Remember the starting cell's original colour and return at once if it equals the new colour, otherwise the search would never terminate. Then repaint the current cell and continue into each in-bounds neighbour that still has the original colour."
+    ]
+  },
+  {
+    "slug": "number-of-islands",
+    "title": "Number of Islands",
+    "difficulty": "Medium",
+    "primary": "Depth-First Search",
+    "topics": ["Depth-First Search", "Breadth-First Search", "Union Find"],
+    "hints": [
+      "You are counting groups, not cells. Once you have touched one land cell of an island, none of the other cells of that island should be counted again.",
+      "Scan the grid and start a depth-first search from every land cell that has not been visited, marking the whole connected group. Breadth-first search or union-find solve it the same way conceptually.",
+      "Each time the scan reaches unvisited land, add one to the count and then mark every land cell connected to it horizontally or vertically (overwriting it as water is one way to mark). The number of searches you started is the answer."
+    ]
+  },
+  {
+    "slug": "max-area-of-island",
+    "title": "Max Area of Island",
+    "difficulty": "Medium",
+    "primary": "Depth-First Search",
+    "topics": ["Depth-First Search", "Breadth-First Search", "Union Find", "Array"],
+    "hints": [
+      "Treat every land cell as a node joined to its land neighbours above, below, left and right. The question then becomes: how large is the biggest connected group?",
+      "Scan the grid. From each land cell not yet visited, run a depth-first search that returns how many cells it reached, and keep the largest value returned.",
+      "Write a function that returns 0 when the cell is outside the grid, is water, or was already visited; otherwise it marks the cell visited and returns 1 plus the results of its four neighbours. Marking the cell BEFORE recursing is what stops a cell from being counted twice."
+    ]
+  },
+  {
+    "slug": "pacific-atlantic-water-flow",
+    "title": "Pacific Atlantic Water Flow",
+    "difficulty": "Medium",
+    "primary": "Depth-First Search",
+    "topics": ["Depth-First Search", "Breadth-First Search", "Array"],
+    "hints": [
+      "Searching downhill from every cell repeats a great deal of work. Try reversing the question: starting at an ocean, which cells could water have come from?",
+      "Run two searches that each start from all border cells of one ocean at once (top and left edges for one, bottom and right for the other), moving against the direction of flow. Depth-first or breadth-first both work.",
+      "From a reached cell, step to a neighbour only if the neighbour is at least as high, since that is downhill flow seen backwards. The answer is every cell marked by both searches."
+    ]
+  },
+  {
+    "slug": "surrounded-regions",
+    "title": "Surrounded Regions",
+    "difficulty": "Medium",
+    "primary": "Depth-First Search",
+    "topics": ["Depth-First Search", "Breadth-First Search", "Union Find", "Array"],
+    "hints": [
+      "Deciding directly whether a region is enclosed is awkward. Turn the question round: which regions can definitely NOT be captured, and where must such a region touch?",
+      "A region survives exactly when it reaches the border of the board. So start a depth-first search from every border cell that holds the region's letter and mark everything reachable as safe.",
+      "Do three passes: (1) from each matching cell on the four edges, search inward and mark reached cells with a temporary symbol; (2) sweep the whole board and flip every cell still holding the original letter, since it was never reached from the border; (3) change the temporary symbol back to the original letter."
+    ]
+  },
+  {
+    "slug": "minimum-depth-of-binary-tree",
+    "title": "Minimum Depth of Binary Tree",
+    "difficulty": "Easy",
+    "primary": "Breadth-First Search",
+    "topics": ["Breadth-First Search", "Binary Tree", "Tree"],
+    "hints": [
+      "The depth must end at a leaf, meaning a node with no children at all. A node with only one child is not a leaf, and its missing side does not count as a path of length zero.",
+      "Explore the tree level by level with breadth-first search. The first leaf you meet is the shallowest one, so you can stop without visiting the rest of the tree.",
+      "Keep each node in the queue together with its depth, starting with the root at depth 1. The first node removed that has neither child gives the answer; otherwise add the children that exist with depth plus one. An empty tree has depth 0."
+    ]
+  },
+  {
+    "slug": "average-of-levels-in-binary-tree",
+    "title": "Average of Levels in Binary Tree",
+    "difficulty": "Easy",
+    "primary": "Breadth-First Search",
+    "topics": ["Breadth-First Search", "Binary Tree", "Tree"],
+    "hints": [
+      "You need to know which nodes share a level, which means knowing where one level stops and the next one starts.",
+      "Use breadth-first search with a queue and handle one complete level per round.",
+      "At the start of a round, the queue's size is exactly the number of nodes on the current level. Remove that many nodes, adding up their values and queueing their children, then divide the sum by the count. Use a wide or floating-point type for the sum, since it can exceed 32 bits."
+    ]
+  },
+  {
+    "slug": "binary-tree-level-order-traversal",
+    "title": "Binary Tree Level Order Traversal",
+    "difficulty": "Medium",
+    "primary": "Breadth-First Search",
+    "topics": ["Breadth-First Search", "Binary Tree", "Tree"],
+    "hints": [
+      "The output groups nodes by their distance from the root, and within each group they appear from left to right.",
+      "Breadth-first search with a queue visits nodes in exactly that order. What remains is separating the stream of nodes into levels.",
+      "Note the queue's length at the start of each round and remove exactly that many nodes into one list, queueing each node's left child and then its right child. Each round produces one level of the answer."
+    ]
+  },
+  {
+    "slug": "rotting-oranges",
+    "title": "Rotting Oranges",
+    "difficulty": "Medium",
+    "primary": "Breadth-First Search",
+    "topics": ["Breadth-First Search", "Array"],
+    "hints": [
+      "All rotten oranges spread at the same moment. The minute at which a fresh orange turns is its distance to the nearest orange that was rotten at the start.",
+      "Run a breadth-first search whose queue starts with every initially rotten orange (a multi-source search). Each layer of the search corresponds to one minute.",
+      "Count the fresh oranges before you begin. In each layer, turn the fresh neighbours of the current rotten oranges and reduce the count. The answer is the number of layers in which something turned, or -1 if fresh oranges remain at the end, and 0 if there were none to begin with."
+    ]
+  },
+  {
+    "slug": "01-matrix",
+    "title": "01 Matrix",
+    "difficulty": "Medium",
+    "primary": "Breadth-First Search",
+    "topics": ["Breadth-First Search", "Array", "Dynamic Programming"],
+    "hints": [
+      "Searching outward from every 1 for its nearest 0 repeats the same work many times. Turn the direction around and let distances spread outward from the zeros.",
+      "Run one breadth-first search that starts from all zero cells simultaneously. A two-pass dynamic programming sweep over the grid is a valid alternative.",
+      "Give every zero distance 0 and put it in the queue, and mark every other cell as not yet reached. When a cell leaves the queue, each unreached neighbour gets that cell's distance plus one and joins the queue. The first time a cell is reached is its distance to the nearest zero."
+    ]
+  },
+  {
+    "slug": "shortest-path-in-a-grid-with-obstacles-elimination",
+    "title": "Shortest Path in a Grid with Obstacles Elimination",
+    "difficulty": "Hard",
+    "primary": "Breadth-First Search",
+    "topics": ["Breadth-First Search", "Array"],
+    "hints": [
+      "Every step costs the same, which points to breadth-first search. But a plain visited grid is not enough: reaching the same cell with more removals still in hand is a genuinely different situation from reaching it with fewer.",
+      "Make the search state (row, column, removals left). Walking into an obstacle is allowed only if a removal is left, and it uses one up. Record visited per state rather than per cell.",
+      "Run BFS from (0, 0, k), level by level, counting steps. For each neighbour inside the grid compute the removals left after entering it; skip it if that is negative or the state was already seen. The first time the bottom-right cell is taken from the queue, the current step count is the answer. Shortcut: if k is at least rows + columns - 2, a direct route can clear everything in its way, so the answer is rows + columns - 2."
+    ]
+  }
+]

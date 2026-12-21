@@ -1,0 +1,583 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>prepgap - interview prep gap report</title>
+<script>
+  // Runs before the page paints, so a saved "dark" choice never flashes light
+  // first. No saved choice = follow the operating system setting.
+  (function () {
+    var t = null;
+    try { t = localStorage.getItem("prepgap-theme"); } catch (e) {}
+    if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    document.documentElement.dataset.theme = t;
+  })();
+</script>
+<!--
+  One self-contained page: no CDN, no external fonts, no build step.
+  WHY: the student can open this single file and read every line that runs.
+  All text coming from the server is inserted with textContent (never
+  innerHTML), so a pasted topic or company name cannot inject markup.
+-->
+<style>
+  /* ---- design tokens: one colour set, one type scale, one spacing scale ----
+     Everything below uses these variables, so the dark theme is only a second
+     set of values, and a contrast fix happens in one place.
+     Text colours are chosen for >= 4.5:1 against the surface they sit on. */
+  :root {
+    color-scheme: light dark;
+    --bg: #f5f4ef; --card: #ffffff; --ink: #1c1f24; --muted: #5a616c; --line: #dddad0; --field-line: #8b8f97;
+    --accent: #2b47c9; --accent-soft: #e9edfb; --track: #e4e2da; --btn: #1c1f24; --btn-ink: #ffffff;
+    --high: #a3221b; --high-bg: #fbeceb; --med: #7a4f00; --med-bg: #fdf3dc; --med-line: #e6cf95;
+    --info: #414b57; --info-bg: #eceef1; --ok: #17603a; --ok-bg: #e4f2e9;
+    --fs-xs: 0.75rem; --fs-sm: 0.8125rem; --fs-md: 0.9375rem; --fs-lg: 1.0625rem; --fs-xl: 1.625rem;
+    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px;
+    --radius: 12px; --radius-sm: 8px;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  }
+  /* Dark values. Applied by data-theme, which the head script sets from the
+     saved choice or else from prefers-color-scheme. The media query repeats
+     them only for the no-JavaScript case, where no attribute is ever set. */
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --bg: #121418; --card: #1b1e24; --ink: #e9ebee; --muted: #a4abb6; --line: #30353e; --field-line: #7b828e;
+    --accent: #9db0ff; --accent-soft: #232b4a; --track: #2c313a; --btn: #e9ebee; --btn-ink: #15171b;
+    --high: #ff9d94; --high-bg: #3d1c1a; --med: #f2c36b; --med-bg: #3a2c0e; --med-line: #5c4717;
+    --info: #c3cad4; --info-bg: #2a2f38; --ok: #86d6a5; --ok-bg: #173324;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme]) {
+      --bg: #121418; --card: #1b1e24; --ink: #e9ebee; --muted: #a4abb6; --line: #30353e; --field-line: #7b828e;
+      --accent: #9db0ff; --accent-soft: #232b4a; --track: #2c313a; --btn: #e9ebee; --btn-ink: #15171b;
+      --high: #ff9d94; --high-bg: #3d1c1a; --med: #f2c36b; --med-bg: #3a2c0e; --med-line: #5c4717;
+      --info: #c3cad4; --info-bg: #2a2f38; --ok: #86d6a5; --ok-bg: #173324;
+    }
+  }
+  /* Theme wipe (View Transitions API): the new theme is revealed left to right
+     over a snapshot of the old one. The default cross-fade is switched off so
+     only the clip-path moves. Browsers without the API just switch instantly. */
+  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: wipe 380ms ease-out; }
+  @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; }
+  a { color: var(--accent); text-underline-offset: 2px; }
+  code { font-family: var(--mono); font-size: 0.92em; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .skip { position: absolute; left: var(--s2); top: -60px; background: var(--btn); color: var(--btn-ink); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); z-index: 10; }
+  .skip:focus { top: var(--s2); }
+  header.top { background: var(--card); border-bottom: 1px solid var(--line); }
+  .bar { max-width: 1080px; margin: 0 auto; padding: var(--s3) var(--s5); display: flex; align-items: center; gap: var(--s2) var(--s4); flex-wrap: wrap; }
+  .brand { font-weight: 700; font-size: 1.1875rem; letter-spacing: -0.02em; margin: 0; }
+  .brand span { color: var(--accent); }
+  .tag { color: var(--muted); font-size: var(--fs-sm); flex: 1; min-width: 180px; margin: 0; }
+  .who { display: flex; gap: var(--s2); align-items: center; }
+  .who label { margin: 0; }
+  .who input { width: 150px; }
+  #theme { min-width: 64px; }
+  main { max-width: 1080px; margin: 0 auto; padding: var(--s5) var(--s5) var(--s6); display: grid; gap: var(--s5); }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); align-items: start; }
+  section.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s5); min-width: 0; }
+  h2 { font-size: var(--fs-lg); margin: 0 0 var(--s1); letter-spacing: -0.01em; display: flex; align-items: center; gap: var(--s3); }
+  h2 .n { width: 24px; height: 24px; border-radius: 50%; background: var(--btn); color: var(--btn-ink); font-size: var(--fs-xs);
+          display: inline-flex; align-items: center; justify-content: center; flex: none; }
+  h3 { font-size: var(--fs-md); margin: 0; }
+  h4 { font-size: var(--fs-sm); margin: 0 0 var(--s2); }
+  .sub { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--s4); max-width: 75ch; }
+  label, legend { display: block; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); margin-bottom: var(--s1);
+          text-transform: uppercase; letter-spacing: 0.04em; padding: 0; }
+  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+  input, select, textarea, button { font: inherit; color: inherit; }
+  input, select, textarea { width: 100%; min-height: 38px; padding: var(--s2) var(--s3); border: 1px solid var(--field-line);
+          border-radius: var(--radius-sm); background: var(--card); }
+  ::placeholder { color: var(--muted); opacity: 1; }
+  /* One focus ring for every interactive element, visible in both themes. */
+  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+  textarea { min-height: 132px; resize: vertical; font-family: var(--mono); font-size: var(--fs-sm); }
+  button { cursor: pointer; min-height: 38px; border: 1px solid var(--btn); background: var(--btn); color: var(--btn-ink);
+          border-radius: var(--radius-sm); padding: var(--s2) var(--s4); font-weight: 600; transition: opacity 120ms; }
+  button:hover { opacity: 0.86; }
+  button.ghost { background: transparent; color: var(--ink); border-color: var(--field-line); font-weight: 500; }
+  button.small { min-height: 30px; padding: var(--s1) var(--s3); font-size: var(--fs-sm); }
+  button:disabled { opacity: 0.55; cursor: default; }
+  @media (prefers-reduced-motion: reduce) { *, ::view-transition-old(root), ::view-transition-new(root) { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
+  .row { display: grid; gap: var(--s3); margin-bottom: var(--s3); }
+  .row.c2 { grid-template-columns: 2fr 1fr; }
+  .row.c3 { grid-template-columns: repeat(3, 1fr); align-items: end; margin-bottom: var(--s2); }
+  .row.cf { grid-template-columns: minmax(0, 300px) auto; justify-content: start; align-items: end; margin-bottom: 0; }
+  .company { display: grid; grid-template-columns: 1fr 2fr auto; gap: var(--s2); margin-bottom: var(--s2); }
+  .actions { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); flex-wrap: wrap; }
+  .msg { font-size: var(--fs-sm); color: var(--muted); margin: 0; }
+  .msg.err { color: var(--high); font-weight: 600; }
+  .msg.ok { color: var(--ok); font-weight: 600; }
+  .note { background: var(--med-bg); border: 1px solid var(--med-line); color: var(--ink); border-radius: var(--radius); padding: var(--s3) var(--s4); font-size: var(--fs-sm); margin: 0; }
+  .why { font-size: var(--fs-sm); color: var(--muted); border-left: 3px solid var(--line); padding-left: var(--s3); margin: 0 0 var(--s3); }
+  .empty { color: var(--muted); font-size: var(--fs-sm); padding: var(--s2) 0; }
+  .pill { display: inline-block; font-size: 0.6875rem; font-weight: 700; padding: 2px var(--s2); border-radius: 999px;
+          text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; justify-self: start; }
+  .pill.high, .pill.Hard { background: var(--high-bg); color: var(--high); }
+  .pill.medium, .pill.Medium { background: var(--med-bg); color: var(--med); }
+  .pill.info { background: var(--info-bg); color: var(--info); }
+  .pill.Easy { background: var(--ok-bg); color: var(--ok); }
+  ul.insights { list-style: none; margin: 0; padding: 0; }
+  ul.insights li { display: grid; grid-template-columns: 76px 1fr; gap: var(--s3); align-items: start; padding: var(--s3) 0; border-top: 1px solid var(--line); }
+  ul.insights li:first-child { border-top: 0; padding-top: 0; }
+  ul.insights li.empty { display: block; }
+  ul.insights .kind { font-size: var(--fs-xs); color: var(--muted); font-family: var(--mono); }
+  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
+  th { text-align: left; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); white-space: nowrap; }
+  td { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); vertical-align: middle; }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .meter { height: 8px; background: var(--track); border-radius: 999px; overflow: hidden; min-width: 96px; }
+  .meter i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
+  .weight { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .dots { letter-spacing: 2px; color: var(--accent); margin-left: var(--s2); }
+  .dots s { color: var(--track); text-decoration: none; }
+  .topics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
+  .topic { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s4); min-width: 0; }
+  .topic .th { display: flex; justify-content: space-between; gap: var(--s3); align-items: baseline; flex-wrap: wrap; }
+  .topic .th a { font-size: var(--fs-xs); }
+  .topic .meta { font-size: var(--fs-xs); color: var(--muted); margin-bottom: var(--s2); }
+  .prob { border-top: 1px solid var(--line); padding: var(--s3) 0 var(--s1); }
+  .prob .head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+  .prob .head a { font-weight: 600; flex: 1; min-width: 140px; padding: var(--s1) 0; }
+  .prob select { width: auto; min-height: 30px; padding: 2px var(--s2); font-size: var(--fs-sm); }
+  .hints { margin: var(--s2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s2); }
+  .hints li { background: var(--accent-soft); border-radius: var(--radius-sm); padding: var(--s2) var(--s3); font-size: var(--fs-sm); }
+  .hints li b { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); display: block; }
+  .hintbar { display: flex; align-items: center; gap: var(--s3); margin: var(--s2) 0; font-size: var(--fs-xs); color: var(--muted); flex-wrap: wrap; }
+  #solvedHere:not(:empty) { margin-top: var(--s4); }
+  .cfgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); margin-top: var(--s4); }
+  .cfgrid ul { margin: 0 0 var(--s3); padding-left: 18px; }
+  .cfgrid li { padding: 2px 0; }
+  .stat { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.02em; margin: 0 0 var(--s1); }
+  .gapabove { margin-top: var(--s3); }
+  .flag { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
+  details.labels { margin-top: var(--s3); font-size: var(--fs-sm); color: var(--muted); }
+  details.labels summary { cursor: pointer; padding: var(--s1) 0; color: var(--ink); }
+  details.labels p { margin: var(--s1) 0 0; }
+  .gapbelow { margin-bottom: var(--s4); }
+  footer { color: var(--muted); font-size: var(--fs-xs); text-align: center; }
+
+  /* ---- narrow screens: everything becomes one column ---- */
+  @media (max-width: 820px) {
+    .two, .topics, .cfgrid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 600px) {
+    .bar { padding: var(--s3) var(--s4); }
+    main { padding: var(--s4) var(--s3) var(--s6); gap: var(--s4); }
+    section.card { padding: var(--s4); }
+    .tag { flex-basis: 100%; }
+    .who input { width: 0; flex: 1; min-width: 72px; }
+    .who { flex-basis: 100%; }
+    .company, .row.c2 { grid-template-columns: 1fr; }
+    ul.insights li { grid-template-columns: 1fr; gap: var(--s1); }
+    /* Narrow-screen form of the gap table: each row becomes a small card and
+       each cell is labelled from its data-label, so nothing scrolls sideways.
+       The header row is hidden visually but kept for screen readers. */
+    table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+    table, tbody, tr, td { display: block; }
+    tbody tr { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
+    tbody tr:last-child { border-bottom: 0; }
+    td { border: 0; padding: 2px 0; display: flex; justify-content: space-between; align-items: center; gap: var(--s3); text-align: right; }
+    td[data-label]::before { content: attr(data-label); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
+    td:first-child { font-weight: 600; font-size: var(--fs-md); text-align: left; }
+    td.empty { display: block; text-align: left; font-weight: 400; font-size: var(--fs-sm); }
+    .meter { flex: 1; max-width: 60%; }
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="bar">
+    <h1 class="brand">prep<span>gap</span></h1>
+    <p class="tag">What to practise next, measured against the goal you set.</p>
+    <div class="who">
+      <label for="user">User</label>
+      <input id="user" maxlength="32" placeholder="e.g. asha" autocomplete="off" spellcheck="false">
+      <button id="load" class="ghost">Load</button>
+      <button id="theme" class="ghost" type="button"></button>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+  <p class="note">
+    <b>Provisional numbers.</b> Topic weights, targets and insight thresholds are hand-written starting
+    points, not measured interview frequencies for any company or role. They are meant to be edited:
+    topics you list under a company gain weight, the timeline scales targets, and a full custom goal can
+    be supplied as JSON on the command line (<code>--goal-file</code>).
+    The user name above is only a label, not a login: do not expose this server publicly.
+  </p>
+
+  <div class="two">
+    <section class="card" aria-labelledby="h-goal">
+      <h2 id="h-goal"><span class="n" aria-hidden="true">1</span>Your goal</h2>
+      <p class="sub">The report ranks topics against this. Nothing here is inferred about any company.</p>
+      <div class="row c2">
+        <div><label for="role">Role type</label><select id="role"></select></div>
+        <div><label for="weeks">Weeks left</label><input id="weeks" type="number" min="1" max="104" value="12" inputmode="numeric"></div>
+      </div>
+      <fieldset>
+        <legend>Target companies and the topics you believe they ask</legend>
+        <div id="companies"></div>
+        <button id="addco" class="ghost small" type="button">+ Add company</button>
+        <details class="labels">
+          <summary>Topic names that match the Skills panel</summary>
+          <p id="knownTopics"></p>
+          <p>Common short forms (DP, heap, BFS, DFS, DSU, hashmap) are mapped to these. Any other spelling is
+            kept as typed and only counts if your pasted Skills panel uses the same name.</p>
+        </details>
+      </fieldset>
+      <div class="actions"><button id="saveProfile">Save goal</button><span id="profileMsg" class="msg" role="status"></span></div>
+    </section>
+
+    <section class="card" aria-labelledby="h-skills">
+      <h2 id="h-skills"><span class="n" aria-hidden="true">2</span>Your LeetCode skills</h2>
+      <p class="why">Paste-based on purpose: LeetCode's terms forbid automated scraping, so this app never
+        contacts LeetCode. Copy the <b>Skills</b> panel from your own profile page and paste it here.</p>
+      <label for="skills">Skills panel text</label>
+      <textarea id="skills" spellcheck="false" placeholder="Advanced&#10;Dynamic Programming x17&#10;Backtracking x6&#10;Intermediate&#10;Hash Table x55&#10;..."></textarea>
+      <div class="row c3 gapabove">
+        <div><label for="easy">Easy solved</label><input id="easy" type="number" min="0" inputmode="numeric" aria-describedby="diffhelp"></div>
+        <div><label for="medium">Medium solved</label><input id="medium" type="number" min="0" inputmode="numeric" aria-describedby="diffhelp"></div>
+        <div><label for="hard">Hard solved</label><input id="hard" type="number" min="0" inputmode="numeric" aria-describedby="diffhelp"></div>
+      </div>
+      <p id="diffhelp" class="msg">Optional: the Easy / Medium / Hard counts shown on your profile. They enable the difficulty-mix insight.
+        Left empty, the last saved counts are kept.</p>
+      <div class="actions"><button id="saveSkills">Save and analyse</button><span id="skillsMsg" class="msg" role="status"></span></div>
+    </section>
+  </div>
+
+  <section class="card" aria-labelledby="h-insights">
+    <h2 id="h-insights"><span class="n" aria-hidden="true">3</span>Insights</h2>
+    <p class="sub">Rule-based statements with the numbers behind them. LeetCode only counts accepted problems,
+      so "weak" here can only mean under-practised, not failed.</p>
+    <ul id="insights" class="insights" aria-live="polite"></ul>
+  </section>
+
+  <section class="card" aria-labelledby="h-gaps">
+    <h2 id="h-gaps"><span class="n" aria-hidden="true">4</span>Gap table</h2>
+    <p class="sub">priority = weight &times; gap, where gap = 1 &minus; solved &divide; target (never below 0).
+      Weights and targets are provisional. Rows overlap: one problem can count toward several topics
+      (a binary-tree problem usually counts for Tree, Binary Tree and DFS or BFS), so the rows are not
+      separate amounts of work.</p>
+    <p id="gapsNote" class="msg gapbelow" role="status"></p>
+    <table aria-describedby="h-gaps">
+      <thead><tr><th scope="col">Topic</th><th scope="col">Coverage</th><th scope="col" class="num">Solved / target</th><th scope="col">Weight</th><th scope="col" class="num">Priority</th></tr></thead>
+      <tbody id="gaps"></tbody>
+    </table>
+  </section>
+
+  <section class="card" aria-labelledby="h-practice">
+    <h2 id="h-practice"><span class="n" aria-hidden="true">5</span>Practise next</h2>
+    <p class="sub">Up to three problems for each of your largest gaps (six topics at most; Tree, Binary Tree,
+      DFS and BFS share one slot because they overlap, a hand-chosen grouping). Links open the problem on
+      LeetCode in a new tab. Problem links and difficulty labels were entered by hand and are not verified
+      against LeetCode; if a link fails, use the topic link. Hints are written for this project and reveal
+      one step at a time; each new reveal is logged so hint use can be measured later.</p>
+    <div id="practice" class="topics"></div>
+    <div id="solvedHere"></div>
+  </section>
+
+  <section class="card" aria-labelledby="h-cf">
+    <h2 id="h-cf"><span class="n" aria-hidden="true">6</span>Codeforces sync</h2>
+    <p class="sub">Uses the official public Codeforces API with your public handle (no password or key).
+      Takes about 8 seconds: calls are spaced 2 seconds apart to respect their rate limit, and one sync
+      per user is allowed per minute.
+      The LeetCode-topic to Codeforces-tag mapping is approximate and provisional.</p>
+    <div class="row cf">
+      <div><label for="handle">Codeforces handle</label><input id="handle" maxlength="24" autocomplete="off" spellcheck="false"></div>
+      <button id="syncCf">Sync</button>
+    </div>
+    <div class="actions"><span id="cfMsg" class="msg" role="status"></span></div>
+    <div id="cf" aria-live="polite"></div>
+  </section>
+
+  <footer>prepgap is a learning project. It links to LeetCode and Codeforces and copies no problem content from either.</footer>
+</main>
+
+<script>
+"use strict";
+// ---- tiny helpers -----------------------------------------------------------
+const $ = id => document.getElementById(id);
+// el("a", {href: u, class: "x"}, "text", childNode...) -> element. Strings become
+// text nodes, so server data is never parsed as HTML.
+function el(tag, attrs, ...kids) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
+    else e.setAttribute(k, v);
+  }
+  for (const k of kids) if (k != null) e.append(k);
+  return e;
+}
+// External links: new tab, and noopener so the opened site gets no handle on this page.
+const ext = (url, text) => el("a", {href: url, target: "_blank", rel: "noopener noreferrer"}, text);
+function say(id, text, cls) { const m = $(id); m.textContent = text; m.className = "msg " + (cls || ""); }
+
+async function api(path, body) {
+  const r = await fetch(path, body === undefined ? {} :
+    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    // FastAPI sends {detail: "text"} for our errors and {detail: [{msg, loc}]} for schema errors.
+    const d = data.detail;
+    throw new Error(Array.isArray(d) ? d.map(x => `${(x.loc || []).slice(-1)}: ${x.msg}`).join("; ") : (d || r.statusText));
+  }
+  return data;
+}
+
+// The user label is the only thing kept in the browser (to prefill the box).
+let user = localStorage.getItem("prepgap-user") || "";
+function needUser() {
+  user = $("user").value.trim();
+  if (!/^[A-Za-z0-9_-]{1,32}$/.test(user)) { $("user").focus(); throw new Error("Enter a user name first (letters, digits, _ or -)."); }
+  localStorage.setItem("prepgap-user", user);
+  return `/api/${encodeURIComponent(user)}`;
+}
+
+// ---- 1. goal form -----------------------------------------------------------
+function companyRow(name = "", topics = []) {
+  const row = el("div", {class: "company"},
+    el("input", {placeholder: "Company", maxlength: 60, value: name, "aria-label": "Company name"}),
+    el("input", {placeholder: "Topics, comma separated (e.g. Graph, Trie)", value: topics.join(", "), "aria-label": "Topics"}),
+    el("button", {class: "ghost small", type: "button", "aria-label": "Remove this company", onclick: () => row.remove()}, "Remove"));
+  $("companies").append(row);
+}
+function readCompanies() {
+  const out = {};
+  for (const row of $("companies").children) {
+    const [name, topics] = row.querySelectorAll("input");
+    const list = topics.value.split(",").map(t => t.trim()).filter(Boolean);
+    if (name.value.trim() && list.length) out[name.value.trim()] = list;
+  }
+  return out;
+}
+function fillProfile(p) {
+  $("role").value = p.role; $("weeks").value = p.weeks;
+  $("companies").replaceChildren();
+  for (const [c, ts] of Object.entries(p.companies || {})) companyRow(c, ts);
+  if (!$("companies").children.length) companyRow();
+}
+
+// ---- 3-5. report rendering --------------------------------------------------
+function renderInsights(rep) {
+  const box = $("insights"); box.replaceChildren();
+  if (!rep.has_skills) return box.append(el("li", {class: "empty"}, "Paste your Skills panel in step 2 to see insights."));
+  if (!rep.insights.length) return box.append(el("li", {class: "empty"}, "No rule was triggered by the current data."));
+  for (const i of rep.insights)
+    box.append(el("li", null, el("span", {class: "pill " + i.severity}, i.severity),
+      el("div", null, el("div", null, i.text), el("div", {class: "kind"}, i.kind))));
+}
+function renderGaps(rep) {
+  const body = $("gaps"); body.replaceChildren();
+  const miss = rep.missing_goal_topics || [];
+  $("gapsNote").textContent = miss.length
+    ? `${miss.length} goal topic(s) do not appear in your paste and are counted as 0. The Skills panel hides topics behind "Show more": expand it and paste again if you have solved any of them.`
+    : "";
+  if (!rep.has_skills) return body.append(el("tr", null, el("td", {colspan: 5, class: "empty"}, "No skills saved yet. Without them every topic would show as a 100% gap, which is not a finding.")));
+  for (const g of rep.gaps) {
+    const bar = el("i"); bar.style.width = Math.round((1 - g.gap) * 100) + "%";
+    // The bar and dots are decoration (aria-hidden); the same facts are in the
+    // "solved / target" and "n / 5" text, so nothing depends on colour or shape alone.
+    const dots = el("span", {class: "dots", "aria-hidden": "true"}, "\u25CF".repeat(g.weight), el("s", null, "\u25CF".repeat(5 - g.weight)));
+    // "not in paste" is said in words: a missing topic is counted as 0 but was not measured as 0.
+    body.append(el("tr", null, el("td", null, el("div", null, ext(topicUrl(rep, g.topic), g.topic),
+        g.in_paste ? null : el("span", {class: "flag"}, "not in your paste, counted as 0"))),
+      el("td", {"data-label": "Coverage"}, el("div", {class: "meter", "aria-hidden": "true"}, bar)),
+      el("td", {class: "num", "data-label": "Solved / target"}, `${g.solved} / ${g.target}`),
+      el("td", {"data-label": "Weight"}, el("span", {class: "weight"}, `${g.weight} / 5`, dots)),
+      el("td", {class: "num", "data-label": "Priority"}, g.priority.toFixed(2))));
+  }
+}
+// The gap rows carry no URL; practice entries do. For other topics build the
+// same LeetCode tag URL the server does (report.leetcode_topic_url).
+function topicUrl(rep, topic) {
+  const p = rep.practice.find(x => x.topic === topic);
+  return p ? p.topic_url : "https://leetcode.com/tag/" + encodeURIComponent(topic.toLowerCase().replace(/[()]/g, "").replace(/ /g, "-")) + "/";
+}
+
+function problemNode(p) {
+  const hints = el("ol", {class: "hints", "aria-live": "polite"});
+  const addHint = (n, text) => hints.append(el("li", null, el("b", null, ["Nudge", "Approach", "Key step"][n - 1] + ` (hint ${n} of 3)`), text));
+  p.hints.forEach((h, i) => addHint(i + 1, h));
+  let shown = p.max_hint;
+  const info = el("span", {role: "status"});
+  const btn = el("button", {class: "ghost small", type: "button", "aria-label": "Show next hint for " + p.title});
+  const refresh = () => {
+    btn.textContent = shown < 3 ? `Show hint ${shown + 1} of 3` : "All hints shown";
+    btn.disabled = shown >= 3;
+    info.textContent = shown === 0 ? "Try without a hint first." : "";
+  };
+  btn.addEventListener("click", async () => {
+    btn.disabled = true;
+    try {
+      const r = await api(needUser() + "/hint", {slug: p.slug, level: shown + 1});
+      shown = r.level; addHint(r.level, r.hint);
+      if (sel.value === "todo") sel.value = "attempting";   // the server stores the same change (see /hint)
+    } catch (e) { info.textContent = e.message; }
+    refresh();
+  });
+  const sel = el("select", {"aria-label": "Status of " + p.title},
+    ...[["todo", "To do"], ["attempting", "Attempting"], ["solved", "Solved"]].map(([v, t]) => el("option", {value: v}, t)));
+  sel.value = p.status;
+  sel.addEventListener("change", async () => {
+    try { await api(needUser() + "/progress", {slug: p.slug, status: sel.value}); await loadReport({fillForm: false}); }
+    catch (e) { info.textContent = e.message; }
+  });
+  refresh();
+  return el("div", {class: "prob"},
+    el("div", {class: "head"}, ext(p.url, p.title), el("span", {class: "pill " + p.difficulty}, p.difficulty), sel),
+    hints, el("div", {class: "hintbar"}, btn, info));
+}
+function renderPractice(rep) {
+  const box = $("practice"); box.replaceChildren();
+  $("solvedHere").replaceChildren();
+  if (!rep.has_skills) return box.append(el("div", {class: "empty"}, "Appears after you save your skills."));
+  // Empty state: every target met means there is no gap to list (not "six gaps of 0").
+  if (!rep.practice.length) box.append(el("div", {class: "empty"}, "All targets in this goal are met, so no topic is listed as a gap. Raise the goal (longer timeline, company topics) to see more."));
+  for (const t of rep.practice) {
+    const g = rep.gaps.find(x => x.topic === t.topic);
+    const card = el("div", {class: "topic"},
+      el("div", {class: "th"}, el("h3", null, t.topic), ext(t.topic_url, `All ${t.topic} problems on LeetCode`)),
+      el("div", {class: "meta"}, `${g.solved} of ${g.target} solved \u00B7 weight ${g.weight} \u00B7 priority ${g.priority.toFixed(2)}`));
+    if (t.also_counts_toward.length) card.append(el("div", {class: "meta"},
+      `These problems usually also count toward: ${t.also_counts_toward.join(", ")} (overlapping topics share one slot; hand-chosen grouping).`));
+    if (!t.problems.length) card.append(el("div", {class: "empty"}, "No curated problems for this topic yet. Use the LeetCode topic link above."));
+    for (const p of t.problems) card.append(problemNode(p));
+    box.append(card);
+  }
+  if (rep.solved_here.length) {
+    const list = el("div", {class: "topic"}, el("div", {class: "th"}, el("h3", null, `Marked solved here (${rep.solved_here.length})`)),
+      el("div", {class: "meta"}, "Change the status to move a problem back into the practice list."));
+    for (const p of rep.solved_here) list.append(problemNode(p));
+    $("solvedHere").append(list);
+  }
+}
+
+// fillForm: overwrite the goal form (and the difficulty boxes) with what is
+// saved. True only for the explicit Load and the first load.
+// Saving the goal or skills, or changing a problem's status, must NOT do it: that used to
+// wipe goal edits the user had typed but not saved yet.
+async function loadReport({fillForm = true} = {}) {
+  const base = needUser();
+  // Loading state: say so in the three report areas instead of leaving stale content.
+  $("insights").replaceChildren(el("li", {class: "empty"}, "Loading report..."));
+  let rep;
+  try { rep = await api(base + "/report"); }
+  catch (e) {  // error state: do not leave "Loading..." on screen
+    $("insights").replaceChildren(el("li", {class: "empty msg err"}, "Could not load the report: " + e.message));
+    throw e;
+  }
+  if (fillForm) {
+    fillProfile(rep.profile);
+    // Show the saved difficulty split so the user can see (and correct) what the insight uses.
+    const d = rep.difficulty;
+    for (const [id, key] of [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]) $(id).value = d ? d[key] : "";
+  }
+  if (rep.cf_handle && !$("handle").value) $("handle").value = rep.cf_handle;
+  renderInsights(rep); renderGaps(rep); renderPractice(rep);
+  return rep;
+}
+
+// ---- 6. Codeforces ----------------------------------------------------------
+function renderCf(d) {
+  const weak = el("div", null, el("h4", null, "Weakest tags (solve rate, with sample size)"));
+  if (d.weak_tags.length) {
+    const ul = el("ul");
+    for (const w of d.weak_tags) ul.append(el("li", null, `${w.tag}: ${w.solved} of ${w.attempted} attempted problems solved (${Math.round(w.solve_rate * 100)}%; plausibly no higher than ${Math.round(w.rate_upper * 100)}%)`));
+    weak.append(ul, el("div", {class: "msg"}, d.note));
+  } else weak.append(el("div", {class: "empty"}, `No tag qualifies: a tag needs ${d.min_attempted}+ attempted problems and a solve rate below 100% (provisional rule; a 0-of-3 tag is not evidence). Suggestions follow your LeetCode gap topics instead.`));
+  const sug = el("div", null, el("h4", null, "Suggested problems"),
+    el("div", {class: "msg gapbelow"}, "The rating band is a provisional choice: the median shown here up to 200 above it, or 800-1200 without history."));
+  for (const s of d.suggestions) {
+    // Name the Codeforces tag that was really queried: "Backtracking" problems are in fact "brute force" results.
+    const what = s.basis === "gap-topic" ? `${s.for} \u2192 closest Codeforces tag: ${s.cf_tag} (approximate)` : `Codeforces tag: ${s.cf_tag}`;
+    sug.append(el("div", {class: "msg"}, `${what} \u00B7 rating ${s.lo}-${s.hi}`));
+    const ul = el("ul");
+    for (const p of s.problems) ul.append(el("li", null, ext(p.url, p.name), ` (${p.rating})`));
+    if (!s.problems.length) ul.append(el("li", {class: "empty"}, "No unsolved problem found in this band."));
+    sug.append(ul);
+  }
+  if (!d.suggestions.length) sug.append(el("div", {class: "empty"}, "None available."));
+  $("cf").replaceChildren(el("div", {class: "cfgrid"},
+    el("div", null, el("h4", null, "Median rating of solved problems"), el("p", {class: "stat"}, String(d.level)),
+      el("p", {class: "msg gapbelow"}, "Not your Codeforces rating. It is the median rating of the rated problems you solved (800 if none), so it reflects which problems you chose. Provisional."), weak),
+    sug));
+}
+
+// ---- wiring -----------------------------------------------------------------
+// Wrap a click handler: disable the button while it runs, show errors in a message slot.
+function action(btnId, msgId, working, fn) {
+  $(btnId).addEventListener("click", async () => {
+    $(btnId).disabled = true; say(msgId, working);
+    try { say(msgId, (await fn()) || "", "ok"); } catch (e) { say(msgId, e.message, "err"); }
+    $(btnId).disabled = false;
+  });
+}
+action("load", "profileMsg", "Loading...", async () => { await loadReport(); return "Loaded."; });
+action("saveProfile", "profileMsg", "Saving...", async () => {
+  const r = await api(needUser() + "/profile", {role: $("role").value, weeks: Number($("weeks").value), companies: readCompanies()});
+  await loadReport({fillForm: false});   // the form already shows exactly what was just saved
+  // A typo would otherwise sit at a 100% gap forever, so name what did not match.
+  return r.unknown_topics.length
+    ? `Goal saved. Not a known Skills-panel label, kept as typed: ${r.unknown_topics.join(", ")}. It only counts if your paste uses the same name.`
+    : "Goal saved.";
+});
+action("saveSkills", "skillsMsg", "Parsing...", async () => {
+  const body = {text: $("skills").value};
+  const [e, m, h] = ["easy", "medium", "hard"].map(k => $(k).value.trim());
+  // Send the difficulty split only if at least one box was filled: all-empty means "not given", not "zero".
+  if (e || m || h) body.difficulty = {Easy: Number(e) || 0, Medium: Number(m) || 0, Hard: Number(h) || 0};
+  const r = await api(needUser() + "/skills", body);
+  await loadReport({fillForm: false});
+  for (const [id, key] of [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]) if (r.difficulty) $(id).value = r.difficulty[key];
+  const miss = r.missing_goal_topics.length;
+  return `Saved ${r.parsed} topics.` + (miss ? ` ${miss} goal topic(s) were not in the paste (counted as 0; see the gap table).` : "")
+    + (r.difficulty_carried_forward ? " Difficulty counts kept from your last save." : "");
+});
+action("syncCf", "cfMsg", "Contacting Codeforces (about 8 seconds)...", async () => {
+  renderCf(await api(needUser() + "/codeforces", {handle: $("handle").value.trim()}));
+  return "Synced.";
+});
+$("addco").addEventListener("click", () => companyRow());
+
+// ---- theme toggle -----------------------------------------------------------
+// The button names the theme you would switch TO, and aria-pressed tells
+// assistive technology whether dark is on, so state is not shown by colour alone.
+function paintThemeButton() {
+  const dark = document.documentElement.dataset.theme === "dark";
+  $("theme").textContent = dark ? "Light" : "Dark";
+  $("theme").setAttribute("aria-label", "Use " + (dark ? "light" : "dark") + " theme");
+  $("theme").setAttribute("aria-pressed", String(dark));
+}
+$("theme").addEventListener("click", () => {
+  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+  const apply = () => { document.documentElement.dataset.theme = next; paintThemeButton(); };
+  try { localStorage.setItem("prepgap-theme", next); } catch (e) { /* private mode: choice lasts for this page only */ }
+  // Wipe only where the API exists AND the user has not asked for less motion.
+  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(apply);
+  else apply();
+});
+paintThemeButton();
+
+(async function init() {
+  $("user").value = user;
+  const {roles, topics} = await api("/api/roles");
+  $("knownTopics").textContent = topics.join(", ");
+  for (const r of roles) $("role").append(el("option", {value: r}, r));
+  $("role").value = "sde-general";
+  companyRow();
+  const blank = {has_skills: false, insights: [], gaps: [], practice: [], solved_here: [], missing_goal_topics: []};
+  renderInsights(blank); renderGaps(blank); renderPractice(blank);
+  if (user) loadReport().catch(e => say("profileMsg", e.message, "err"));
+})();
+</script>
+</body>
+</html>

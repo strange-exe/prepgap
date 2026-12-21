@@ -1,0 +1,512 @@
+[
+  {
+    "slug": "find-center-of-star-graph",
+    "title": "Find Center of Star Graph",
+    "difficulty": "Easy",
+    "primary": "Graph",
+    "topics": ["Graph", "Array"],
+    "hints": [
+      "In a star, one node takes part in every single edge. How many edges do you really need to look at to spot it?",
+      "You do not need to build an adjacency list or count degrees for all nodes; comparing just two edges is enough because the center must be in both.",
+      "Take the first two edges: the one node that appears in both of them is the center."
+    ]
+  },
+  {
+    "slug": "find-the-town-judge",
+    "title": "Find the Town Judge",
+    "difficulty": "Easy",
+    "primary": "Graph",
+    "topics": ["Graph", "Array", "Hash Table"],
+    "hints": [
+      "Describe each person with two numbers: how many people they trust, and how many people trust them. What would those two numbers be for the judge?",
+      "Treat each trust pair as a directed edge and count in-degree and out-degree per person in two arrays; no traversal is needed.",
+      "The judge is the single person whose in-degree is n - 1 and whose out-degree is 0; if nobody matches, there is no judge."
+    ]
+  },
+  {
+    "slug": "clone-graph",
+    "title": "Clone Graph",
+    "difficulty": "Medium",
+    "primary": "Graph",
+    "topics": ["Graph", "Depth-First Search", "Hash Table"],
+    "hints": [
+      "The graph can contain cycles, so a walk will arrive at the same node more than once. What goes wrong if you build a fresh copy every time you arrive?",
+      "Traverse with DFS or BFS and keep a hash map from each original node to its copy, so every original is copied exactly once.",
+      "Create the copy and store it in the map before you visit its neighbours; when a neighbour is already in the map, link to that existing copy instead of recursing again."
+    ]
+  },
+  {
+    "slug": "network-delay-time",
+    "title": "Network Delay Time",
+    "difficulty": "Medium",
+    "primary": "Graph",
+    "topics": ["Graph", "Heap (Priority Queue)", "Breadth-First Search", "Shortest Path"],
+    "hints": [
+      "The moment everyone has the signal is decided by the node that hears it last, and each node hears it along its fastest route from the source.",
+      "This is single-source shortest paths with non-negative edge weights, which is what Dijkstra's algorithm with a min-heap solves.",
+      "Repeatedly pop the unsettled node with the smallest known distance and relax its outgoing edges; the answer is the largest final distance, or -1 if some node was never reached."
+    ]
+  },
+  {
+    "slug": "is-graph-bipartite",
+    "title": "Is Graph Bipartite?",
+    "difficulty": "Medium",
+    "primary": "Graph",
+    "topics": ["Graph", "Depth-First Search", "Breadth-First Search"],
+    "hints": [
+      "Once you put one node in a group, the group of each of its neighbours is forced. Follow that chain and see where it can break.",
+      "Two-colour the graph with BFS or DFS, and start a new traversal from every node that is still uncoloured because the graph may be disconnected.",
+      "Give each uncoloured neighbour the opposite colour of the current node; if you ever find an edge whose two ends already have the same colour, the graph is not bipartite."
+    ]
+  },
+  {
+    "slug": "word-ladder",
+    "title": "Word Ladder",
+    "difficulty": "Hard",
+    "primary": "Graph",
+    "topics": ["Graph", "Breadth-First Search", "Hash Table"],
+    "hints": [
+      "Picture each word as a place and a one-letter change as a single step between two places. You are asked for the fewest steps, not for all routes.",
+      "Fewest steps in an unweighted graph means BFS, level by level, starting from the begin word; the graph is implicit so you never have to build all edges up front.",
+      "Find a word's neighbours by replacing each position with each of the 26 letters and checking membership in a set of the dictionary; remove a word from the set the first time it is reached, and remember the answer counts words, so the start is already 1."
+    ]
+  },
+
+  {
+    "slug": "climbing-stairs",
+    "title": "Climbing Stairs",
+    "difficulty": "Easy",
+    "primary": "Dynamic Programming",
+    "topics": ["Dynamic Programming"],
+    "hints": [
+      "Look only at the very last move onto the top step. From which steps could that move have started?",
+      "Use dynamic programming: the number of ways to reach a step depends only on the counts for the two steps below it, so small answers build larger ones.",
+      "ways(n) = ways(n - 1) + ways(n - 2), with one way each for step 0 and step 1; you only ever need to keep the last two values."
+    ]
+  },
+  {
+    "slug": "min-cost-climbing-stairs",
+    "title": "Min Cost Climbing Stairs",
+    "difficulty": "Easy",
+    "primary": "Dynamic Programming",
+    "topics": ["Dynamic Programming", "Array"],
+    "hints": [
+      "You pay a step's cost when you leave it, and the top is one position past the last index. You may start on index 0 or 1 for free.",
+      "Use dynamic programming over positions, where the state is the cheapest total paid to arrive at that position.",
+      "The cheapest way to arrive at position i is the smaller of (arriving at i - 1 plus cost[i - 1]) and (arriving at i - 2 plus cost[i - 2]); positions 0 and 1 cost 0 to arrive at, and the answer is the value for position n."
+    ]
+  },
+  {
+    "slug": "house-robber",
+    "title": "House Robber",
+    "difficulty": "Medium",
+    "primary": "Dynamic Programming",
+    "topics": ["Dynamic Programming", "Array"],
+    "hints": [
+      "For the last house there are only two possibilities: you take it or you skip it. What does each choice leave you allowed to do with the houses before it?",
+      "Use dynamic programming over prefixes: let the state be the best total obtainable from the first i houses.",
+      "The best for the first i houses is the larger of the best for the first i - 1 (skip house i) and the best for the first i - 2 plus house i's value (take it)."
+    ]
+  },
+  {
+    "slug": "coin-change",
+    "title": "Coin Change",
+    "difficulty": "Medium",
+    "primary": "Dynamic Programming",
+    "topics": ["Dynamic Programming", "Array"],
+    "hints": [
+      "Always grabbing the largest coin can give a worse answer: with coins 1, 3, 4 and amount 6 it uses three coins where two would do. So every coin has to be considered as the last one used.",
+      "Use dynamic programming over every amount from 0 up to the target, storing the fewest coins needed for each amount; coins may be reused freely.",
+      "The fewest coins for amount a is 1 plus the minimum of the stored value for a - c over every coin c that fits; amount 0 needs 0 coins, and an amount that stays at 'infinity' is unreachable."
+    ]
+  },
+  {
+    "slug": "longest-increasing-subsequence",
+    "title": "Longest Increasing Subsequence",
+    "difficulty": "Medium",
+    "primary": "Dynamic Programming",
+    "topics": ["Dynamic Programming", "Array", "Binary Search"],
+    "hints": [
+      "Every increasing subsequence ends at some particular element. To extend one with a new element, what is the only thing you need to know about where it currently ends?",
+      "Use dynamic programming where the state is the length of the longest increasing subsequence that ends exactly at index i; this gives a quadratic solution, and a binary-search refinement exists once that works.",
+      "The value for index i is 1 plus the largest value among earlier indices holding a strictly smaller number, or 1 if there is none; the answer is the maximum over all indices, not the value at the last one."
+    ]
+  },
+  {
+    "slug": "burst-balloons",
+    "title": "Burst Balloons",
+    "difficulty": "Hard",
+    "primary": "Dynamic Programming",
+    "topics": ["Dynamic Programming", "Array"],
+    "hints": [
+      "Deciding which balloon to burst first is messy because the neighbours of the remaining balloons change. Try asking instead which balloon in a stretch is burst last.",
+      "Use interval dynamic programming over open ranges, after padding the array with a 1 at each end so the boundaries behave like ordinary balloons.",
+      "If balloon k is the last one burst strictly between l and r, it earns value[l] * value[k] * value[r], plus the best for the open range (l, k) and the best for (k, r), which are now independent; take the maximum over k and fill ranges from short to long."
+    ]
+  },
+
+  {
+    "slug": "binary-watch",
+    "title": "Binary Watch",
+    "difficulty": "Easy",
+    "primary": "Backtracking",
+    "topics": ["Backtracking", "Bit Manipulation"],
+    "hints": [
+      "There are only ten lights in total, four for hours and six for minutes, so the number of possible displays is tiny.",
+      "Either backtrack over which lights are switched on, or turn it around and enumerate every valid time (hours 0-11, minutes 0-59) and count the set bits of each.",
+      "Keep a time when the set bits of the hour plus the set bits of the minute equal the requested count; print the hour without a leading zero and the minute always with two digits."
+    ]
+  },
+  {
+    "slug": "subsets",
+    "title": "Subsets",
+    "difficulty": "Medium",
+    "primary": "Backtracking",
+    "topics": ["Backtracking", "Array", "Bit Manipulation"],
+    "hints": [
+      "Each element is independently either in a subset or not. How many subsets does that make for n elements?",
+      "Use backtracking over the index: a decision tree of depth n with an include branch and an exclude branch at every level.",
+      "At index i, recurse once without the element, then add it, recurse again, and remove it afterwards; when the index passes the end, record a copy of the current list (a copy, because the list keeps changing)."
+    ]
+  },
+  {
+    "slug": "permutations",
+    "title": "Permutations",
+    "difficulty": "Medium",
+    "primary": "Backtracking",
+    "topics": ["Backtracking", "Array"],
+    "hints": [
+      "Fill the arrangement one position at a time. Which numbers are still allowed at the next position?",
+      "Use backtracking: build the arrangement position by position while tracking which numbers are already used in the current partial arrangement.",
+      "For every unused number: mark it used, append it, recurse, then undo both the append and the mark; record a copy when the arrangement reaches length n."
+    ]
+  },
+  {
+    "slug": "combination-sum",
+    "title": "Combination Sum",
+    "difficulty": "Medium",
+    "primary": "Backtracking",
+    "topics": ["Backtracking", "Array"],
+    "hints": [
+      "A number may be reused, and the same numbers in a different order count as one combination. How can you generate each combination in only one order?",
+      "Use backtracking that carries a start index and the remaining target; only looking at candidates from the start index onward fixes the order.",
+      "When you pick the candidate at index i, recurse with the same index i (so it can be picked again) and a reduced target; stop when the remaining target is negative and record a copy when it is exactly zero."
+    ]
+  },
+  {
+    "slug": "word-search",
+    "title": "Word Search",
+    "difficulty": "Medium",
+    "primary": "Backtracking",
+    "topics": ["Backtracking", "Depth-First Search", "Array"],
+    "hints": [
+      "The path may begin at any cell and cannot use a cell twice, but a cell used in one failed attempt is free again for the next attempt.",
+      "Run a depth-first search with backtracking from every cell, matching the word one character at a time.",
+      "Mark the current cell as used before exploring its four neighbours for the next character and unmark it when you return; succeed as soon as every character has been matched."
+    ]
+  },
+  {
+    "slug": "n-queens",
+    "title": "N-Queens",
+    "difficulty": "Hard",
+    "primary": "Backtracking",
+    "topics": ["Backtracking", "Array"],
+    "hints": [
+      "Every row must hold exactly one queen, so the real decision is which column to use in each row.",
+      "Use backtracking row by row, with three sets recording the occupied columns and the occupied diagonals in each direction, so a square can be checked in constant time.",
+      "Squares on one diagonal share the same row - column, and squares on the other diagonal share the same row + column; place a queen only if its column and both of those values are free, recurse to the next row, then remove it."
+    ]
+  },
+
+  {
+    "slug": "assign-cookies",
+    "title": "Assign Cookies",
+    "difficulty": "Easy",
+    "primary": "Greedy",
+    "topics": ["Greedy", "Array", "Two Pointers"],
+    "hints": [
+      "A large cookie is wasted on a child who would have been content with a small one.",
+      "Be greedy after sorting both lists: walk them with two pointers and always try to satisfy the least demanding remaining child with the smallest cookie that works.",
+      "Go through the cookies from smallest to largest; if the current cookie satisfies the current child, count it and move to the next child, otherwise that cookie is useless for everyone left and you just move to the next cookie."
+    ]
+  },
+  {
+    "slug": "lemonade-change",
+    "title": "Lemonade Change",
+    "difficulty": "Easy",
+    "primary": "Greedy",
+    "topics": ["Greedy", "Array"],
+    "hints": [
+      "Only a 20 gives you a real choice about how to make change. Which of your bills is useful in more situations?",
+      "Simulate the queue while counting the 5s and 10s you hold, and make the greedy choice when there is more than one way to give change.",
+      "For a 20, prefer handing back one 10 and one 5 over three 5s, because 5s are needed for every kind of change and 10s are not; fail the moment the required change cannot be made."
+    ]
+  },
+  {
+    "slug": "jump-game",
+    "title": "Jump Game",
+    "difficulty": "Medium",
+    "primary": "Greedy",
+    "topics": ["Greedy", "Array", "Dynamic Programming"],
+    "hints": [
+      "You only need to know whether the end is reachable, not the route. If some index is reachable, so is every index before it.",
+      "A greedy single pass is enough: keep the furthest index reachable so far instead of tracking individual jumps.",
+      "At each index i, if i is beyond the furthest reach you are stuck; otherwise extend the furthest reach to the larger of its current value and i plus the jump length at i."
+    ]
+  },
+  {
+    "slug": "gas-station",
+    "title": "Gas Station",
+    "difficulty": "Medium",
+    "primary": "Greedy",
+    "topics": ["Greedy", "Array"],
+    "hints": [
+      "Suppose you start at station A and first run dry just before reaching station B. What does that say about starting at any station between A and B?",
+      "A greedy single pass works: keep a running tank for the current candidate start, and separately the total of gas minus cost over the whole circuit.",
+      "When the running tank goes negative at station i, no station from the candidate through i can be the start, so set the candidate to i + 1 and reset the tank; if the overall total is non-negative the final candidate is the answer, otherwise there is none."
+    ]
+  },
+  {
+    "slug": "partition-labels",
+    "title": "Partition Labels",
+    "difficulty": "Medium",
+    "primary": "Greedy",
+    "topics": ["Greedy", "String", "Hash Table"],
+    "hints": [
+      "If a part contains some letter, it has to stretch at least as far as the final occurrence of that letter.",
+      "Record the last index of each letter in a table, then make one greedy scan that closes each part as early as it legally can.",
+      "While scanning, keep the end of the current part as the maximum last-occurrence of every letter seen in it; when the scan index equals that end, cut there and start a new part."
+    ]
+  },
+  {
+    "slug": "candy",
+    "title": "Candy",
+    "difficulty": "Hard",
+    "primary": "Greedy",
+    "topics": ["Greedy", "Array"],
+    "hints": [
+      "Each child has two separate requirements, one about the left neighbour and one about the right. Satisfying both in a single sweep is awkward; handling them one at a time is not.",
+      "Use a greedy two-pass approach: one sweep fixes the left-neighbour rule, a second sweep in the opposite direction fixes the right-neighbour rule without breaking the first.",
+      "Start everyone at 1; going left to right, a child rated higher than the left neighbour gets that neighbour's count plus 1; going right to left, a child rated higher than the right neighbour gets the larger of their current count and the right neighbour's count plus 1."
+    ]
+  },
+
+  {
+    "slug": "counting-words-with-a-given-prefix",
+    "title": "Counting Words With a Given Prefix",
+    "difficulty": "Easy",
+    "primary": "Trie",
+    "topics": ["Trie", "String", "Array"],
+    "hints": [
+      "Only the first few characters of each word matter, exactly as many as the prefix is long.",
+      "A direct check per word is enough here; to practise the trie version, store in each node how many inserted words pass through it.",
+      "Add 1 to the counter of every node along a word's path as you insert it; then walk the prefix from the root and the counter on the final node is the answer, or 0 if the path breaks."
+    ]
+  },
+  {
+    "slug": "map-sum-pairs",
+    "title": "Map Sum Pairs",
+    "difficulty": "Medium",
+    "primary": "Trie",
+    "topics": ["Trie", "String", "Hash Table", "Design"],
+    "hints": [
+      "A sum query cares about every key that begins a certain way, and inserting a key that already exists replaces its value instead of adding to it.",
+      "Keep a trie in which each node stores the total value of all keys passing through it, together with a hash map from each key to its current value.",
+      "On insert, compute the change as the new value minus the key's old value (0 if the key is new) and add that change to every node on the key's path; a sum query walks the prefix and returns the total on the final node, or 0 if the path breaks."
+    ]
+  },
+  {
+    "slug": "implement-trie-prefix-tree",
+    "title": "Implement Trie (Prefix Tree)",
+    "difficulty": "Medium",
+    "primary": "Trie",
+    "topics": ["Trie", "String", "Hash Table", "Design"],
+    "hints": [
+      "Words that begin the same way should share storage for that beginning. Notice that the two lookup operations differ in only one condition.",
+      "Build a tree of nodes where each node maps a character to a child node and carries a flag saying whether a word ends there.",
+      "Insert walks the word, creating missing children, and sets the flag on the last node; both lookups walk the same path and fail if a child is missing, and the full-word search additionally requires the flag on the final node."
+    ]
+  },
+  {
+    "slug": "design-add-and-search-words-data-structure",
+    "title": "Design Add and Search Words Data Structure",
+    "difficulty": "Medium",
+    "primary": "Trie",
+    "topics": ["Trie", "String", "Depth-First Search", "Design"],
+    "hints": [
+      "Without dots this is an ordinary dictionary lookup. A dot simply means you do not know which branch to follow at that position.",
+      "Store the words in a trie and make the search a depth-first search, so a dot can fan out over several branches.",
+      "On a normal letter follow that single child; on a dot try every child recursively and succeed if any of them succeeds; when the pattern is used up, the current node must be marked as the end of a word."
+    ]
+  },
+  {
+    "slug": "replace-words",
+    "title": "Replace Words",
+    "difficulty": "Medium",
+    "primary": "Trie",
+    "topics": ["Trie", "String", "Hash Table"],
+    "hints": [
+      "For each word of the sentence you want the shortest dictionary root that the word starts with, if there is one.",
+      "Put all roots into a trie; walking a word through it meets shorter roots before longer ones, which is exactly the order you want.",
+      "Walk each word letter by letter and stop at the first node marked as the end of a root, replacing the word with the letters read so far; if the path breaks before any such node, keep the word unchanged."
+    ]
+  },
+  {
+    "slug": "word-search-ii",
+    "title": "Word Search II",
+    "difficulty": "Hard",
+    "primary": "Trie",
+    "topics": ["Trie", "Backtracking", "Array"],
+    "hints": [
+      "Running a separate grid search for every word repeats the same walking for words that begin the same way.",
+      "Insert all words into a trie, then do one backtracking depth-first search from each cell that moves through the grid and the trie together, so shared prefixes are explored once.",
+      "Step to a neighbouring cell only if the current trie node has a child for that cell's letter; when you land on a node that completes a word, record it and clear that marker so it is not reported twice; mark cells as used on the way down and restore them on the way back."
+    ]
+  },
+
+  {
+    "slug": "find-if-path-exists-in-graph",
+    "title": "Find if Path Exists in Graph",
+    "difficulty": "Easy",
+    "primary": "Union Find",
+    "topics": ["Union Find", "Graph", "Depth-First Search"],
+    "hints": [
+      "You are not asked for the path itself, only whether the two nodes belong to the same connected piece of the graph.",
+      "Union Find answers exactly that 'same group?' question; a plain DFS or BFS from the source also works.",
+      "Union the two endpoints of every edge, then the answer is whether the source and the destination end up with the same root."
+    ]
+  },
+  {
+    "slug": "number-of-provinces",
+    "title": "Number of Provinces",
+    "difficulty": "Medium",
+    "primary": "Union Find",
+    "topics": ["Union Find", "Graph", "Depth-First Search"],
+    "hints": [
+      "A province is a set of cities linked directly or through other cities, so you are counting groups rather than connections.",
+      "Use Union Find over the cities, or run a DFS from each unvisited city and count how many times you had to start one.",
+      "Begin with a count equal to the number of cities; for every pair the matrix marks as connected, union them and subtract 1 only when that union actually joined two different roots."
+    ]
+  },
+  {
+    "slug": "redundant-connection",
+    "title": "Redundant Connection",
+    "difficulty": "Medium",
+    "primary": "Union Find",
+    "topics": ["Union Find", "Graph"],
+    "hints": [
+      "A tree on n nodes has n - 1 edges and this graph has exactly one more. If you add the edges one at a time, what is special about the moment the extra one arrives?",
+      "Process the edges in the given order with Union Find, which tells you whether two nodes are already connected before you add an edge between them.",
+      "An edge whose endpoints already share a root would close a cycle; the first edge where that happens is the answer, and it is also the edge of that cycle that appears latest in the input."
+    ]
+  },
+  {
+    "slug": "accounts-merge",
+    "title": "Accounts Merge",
+    "difficulty": "Medium",
+    "primary": "Union Find",
+    "topics": ["Union Find", "Hash Table", "String"],
+    "hints": [
+      "Two different people can have the same name, so a matching name proves nothing; only a shared email shows that two accounts belong to one person.",
+      "Use Union Find to group emails, with a hash map from each email to an id and to its owner's name; sharing is transitive, which is what union handles for you.",
+      "Union every email in an account with the first email of that account; afterwards collect all emails by their root, sort each group, and put the owner's name in front."
+    ]
+  },
+  {
+    "slug": "satisfiability-of-equality-equations",
+    "title": "Satisfiability of Equality Equations",
+    "difficulty": "Medium",
+    "primary": "Union Find",
+    "topics": ["Union Find", "String", "Graph"],
+    "hints": [
+      "Equalities chain together (a equals b and b equals c forces a equals c) but inequalities do not, so the order in which you look at the equations matters.",
+      "Use Union Find over the 26 lowercase letters and go through the equations in two passes.",
+      "First union the two sides of every equality; then check every inequality and fail if its two sides have the same root, which also covers a variable said to differ from itself."
+    ]
+  },
+  {
+    "slug": "making-a-large-island",
+    "title": "Making A Large Island",
+    "difficulty": "Hard",
+    "primary": "Union Find",
+    "topics": ["Union Find", "Depth-First Search", "Array"],
+    "hints": [
+      "Turning one water cell into land can join up to four neighbouring islands. You want each island's size instantly, and you must not count one island twice when it touches the cell on two sides.",
+      "First group the land into islands and store a size per island, using Union Find with component sizes or a DFS that labels each island with an id.",
+      "For each water cell, gather the distinct island ids among its four neighbours and add their sizes plus 1 for the cell itself; take the maximum, and if the grid has no water the answer is the whole grid."
+    ]
+  },
+
+  {
+    "slug": "course-schedule",
+    "title": "Course Schedule",
+    "difficulty": "Medium",
+    "primary": "Topological Sort",
+    "topics": ["Topological Sort", "Graph", "Breadth-First Search"],
+    "hints": [
+      "Draw each prerequisite as an arrow between two courses. What shape in that drawing makes finishing impossible?",
+      "This is cycle detection in a directed graph; Kahn's algorithm, which counts incoming arrows per course, does it without recursion.",
+      "Repeatedly take a course with no remaining prerequisites and reduce the prerequisite count of every course that depends on it; everything can be finished exactly when the number of courses taken equals the total."
+    ]
+  },
+  {
+    "slug": "course-schedule-ii",
+    "title": "Course Schedule II",
+    "difficulty": "Medium",
+    "primary": "Topological Sort",
+    "topics": ["Topological Sort", "Graph", "Breadth-First Search"],
+    "hints": [
+      "It is the same feasibility question as before, but now you must output an order. A course may be written down as soon as all of its prerequisites have been.",
+      "Use Kahn's algorithm with a queue of courses whose remaining prerequisite count is zero; the order in which courses leave the queue is a valid order.",
+      "Append each course to the result when it leaves the queue and enqueue a dependent course the moment its count reaches zero; if the result ends up shorter than the number of courses there is a cycle, so return an empty list."
+    ]
+  },
+  {
+    "slug": "find-eventual-safe-states",
+    "title": "Find Eventual Safe States",
+    "difficulty": "Medium",
+    "primary": "Topological Sort",
+    "topics": ["Topological Sort", "Graph", "Depth-First Search"],
+    "hints": [
+      "A node is safe exactly when every edge leaving it goes to a safe node, and nodes with no outgoing edges are safe to begin with. That suggests working backwards from those.",
+      "Reverse the edges and run Kahn's algorithm using each node's original out-degree as its counter; a three-state DFS that detects cycles is the alternative.",
+      "Start from the nodes with out-degree zero; each time a node is confirmed safe, lower the counter of every node that points to it, and a node becomes safe when its counter reaches zero. Return the safe nodes in increasing order."
+    ]
+  },
+  {
+    "slug": "minimum-height-trees",
+    "title": "Minimum Height Trees",
+    "difficulty": "Medium",
+    "primary": "Topological Sort",
+    "topics": ["Topological Sort", "Graph", "Breadth-First Search"],
+    "hints": [
+      "The best roots sit in the middle of the longest path in the tree, which means there can be only one or two of them.",
+      "Peel the tree from the outside in, the way a topological sort removes nodes, but using node degree: strip away the leaves one whole layer at a time.",
+      "Remove all current leaves (degree 1) together and lower their neighbours' degrees, which exposes the next layer of leaves; stop when at most two nodes remain, and those are the answer. A single-node tree needs its own case."
+    ]
+  },
+  {
+    "slug": "find-all-possible-recipes-from-given-supplies",
+    "title": "Find All Possible Recipes from Given Supplies",
+    "difficulty": "Medium",
+    "primary": "Topological Sort",
+    "topics": ["Topological Sort", "Graph", "Hash Table"],
+    "hints": [
+      "A finished recipe can itself be an ingredient of another recipe, so making one may unlock more. Two recipes that each need the other can never be made.",
+      "Build a graph with an edge from each ingredient to every recipe that uses it and run Kahn's algorithm, where a recipe's counter is its number of ingredients.",
+      "Start the queue with the supplies; each time an item becomes available, lower the counter of every recipe that uses it, and a recipe whose counter reaches zero is made and joins the queue as a new available item."
+    ]
+  },
+  {
+    "slug": "longest-increasing-path-in-a-matrix",
+    "title": "Longest Increasing Path in a Matrix",
+    "difficulty": "Hard",
+    "primary": "Topological Sort",
+    "topics": ["Topological Sort", "Depth-First Search", "Dynamic Programming"],
+    "hints": [
+      "A move is only allowed onto a strictly larger value, so a path can never come back to a cell it has already used. No visited-set is needed, and the best path from a cell does not depend on how you got there.",
+      "Treat the cells as a directed acyclic graph with edges from smaller to larger neighbours; use DFS with memoisation, or peel the graph layer by layer in topological order and count the layers.",
+      "The longest path starting at a cell is 1 plus the largest such value among its strictly larger neighbours, or 1 if it has none; cache the result per cell so each is computed once, and the answer is the maximum over all cells."
+    ]
+  }
+]

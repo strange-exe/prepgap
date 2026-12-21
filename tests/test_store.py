@@ -1,0 +1,84 @@
+import os
+import tempfile
+import unittest
+
+from prepgap.store import Store
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        self.s = Store(":memory:")
+        self.addCleanup(self.s.close)
+
+    def test_profile_roundtrip_and_overwrite(self):
+        self.assertIsNone(self.s.get_profile("u"))
+        self.s.save_profile("u", {"role": "backend", "weeks": 8, "companies": {"X": ["Graph"]}})
+        self.s.save_profile("u", {"role": "backend", "weeks": 4, "companies": {}})
+        self.assertEqual(self.s.get_profile("u")["weeks"], 4)
+        self.assertIsNone(self.s.get_profile("other"))
+
+    def test_skills_latest_wins_and_history_kept(self):
+        self.assertEqual(self.s.get_skills("u"), ({}, None))
+        self.s.save_skills("u", {"Array": 10}, {"Easy": 8, "Medium": 2, "Hard": 0})
+        self.s.save_skills("u", {"Array": 12}, None)
+        self.assertEqual(self.s.get_skills("u"), ({"Array": 12}, None))
+        hist = self.s.skills_history("u")
+        self.assertEqual([h["solved"]["Array"] for h in hist], [10, 12])
+        self.assertEqual(hist[0]["difficulty"]["Easy"], 8)
+
+    def test_progress_and_max_hint(self):
+        self.s.set_progress("u", "two-sum", "attempting")
+        self.s.log_hint("u", "two-sum", 3)
+        self.s.log_hint("u", "two-sum", 1)  # re-opening a shallower hint must not lower the max
+        self.s.set_progress("u", "two-sum", "solved")  # status change must not erase hint history
+        p = self.s.progress("u")
+        self.assertEqual(p["two-sum"]["status"], "solved")
+        self.assertEqual(p["two-sum"]["max_hint"], 3)
+        self.assertTrue(p["two-sum"]["updated"])
+
+    def test_no_hint_is_zero_and_hint_only_is_attempting(self):
+        self.s.set_progress("u", "a", "todo")
+        self.s.log_hint("u", "b", 2)
+        p = self.s.progress("u")
+        self.assertEqual(p["a"]["max_hint"], 0)
+        self.assertEqual((p["b"]["status"], p["b"]["max_hint"]), ("attempting", 2))
+
+    def test_validation(self):
+        with self.assertRaises(ValueError):
+            self.s.set_progress("u", "a", "done")
+        for bad in (0, 4):
+            with self.assertRaises(ValueError):
+                self.s.log_hint("u", "a", bad)
+        self.assertEqual(self.s.progress("u"), {})
+
+    def test_users_are_isolated(self):
+        self.s.set_progress("u1", "a", "solved")
+        self.s.set_cf_handle("u1", "tourist")
+        self.assertEqual(self.s.progress("u2"), {})
+        self.assertIsNone(self.s.get_cf_handle("u2"))
+        self.s.set_cf_handle("u1", "other")
+        self.assertEqual(self.s.get_cf_handle("u1"), "other")
+
+    def test_file_db_persists_across_instances(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "p.db")
+            a = Store(path)
+            a.set_progress("u", "a", "solved")
+            a.close()
+            b = Store(path)
+            self.addCleanup(b.close)
+            self.assertEqual(b.progress("u")["a"]["status"], "solved")
+
+    def test_skills_history_is_capped_per_user(self):
+        from unittest import mock
+        from prepgap import store
+        with mock.patch.object(store, "MAX_SNAPSHOTS", 3):
+            for i in range(5):
+                self.s.save_skills("u", {"Array": i})
+            self.s.save_skills("other", {"Array": 99})
+        self.assertEqual([h["solved"]["Array"] for h in self.s.skills_history("u")], [2, 3, 4])
+        self.assertEqual(len(self.s.skills_history("other")), 1)   # another user's rows untouched
+
+
+if __name__ == "__main__":
+    unittest.main()

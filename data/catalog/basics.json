@@ -1,0 +1,637 @@
+[
+  {
+    "slug": "best-time-to-buy-and-sell-stock",
+    "title": "Best Time to Buy and Sell Stock",
+    "difficulty": "Easy",
+    "primary": "Array",
+    "topics": [
+      "Array",
+      "Dynamic Programming"
+    ],
+    "hints": [
+      "For any day you might sell on, which earlier day would you have wanted to buy on?",
+      "A single left-to-right pass is enough: carry the cheapest price seen so far, so each day's best sale is known in constant time.",
+      "At each day, the candidate profit is today's price minus the running minimum; keep the largest candidate, then update the minimum with today's price."
+    ]
+  },
+  {
+    "slug": "majority-element",
+    "title": "Majority Element",
+    "difficulty": "Easy",
+    "primary": "Array",
+    "topics": [
+      "Array",
+      "Hash Table"
+    ],
+    "hints": [
+      "The answer occupies more than half the positions. What happens if you cross out pairs of different values?",
+      "Counting with a hash map works in linear space; the Boyer-Moore voting idea does it in constant space by letting different values cancel each other.",
+      "Keep one candidate and a counter: matching values raise the counter, others lower it, and when it reaches zero the next value becomes the candidate. The majority value cannot be fully cancelled, so it is the candidate left at the end."
+    ]
+  },
+  {
+    "slug": "product-of-array-except-self",
+    "title": "Product of Array Except Self",
+    "difficulty": "Medium",
+    "primary": "Array",
+    "topics": [
+      "Array",
+      "Prefix Sum"
+    ],
+    "hints": [
+      "The answer for a position splits into two independent parts: everything to its left and everything to its right.",
+      "Use prefix and suffix products. Two passes in opposite directions give both parts without any division.",
+      "First pass: store in the output the product of all elements before each index. Second pass from the right: multiply each entry by a running product of the elements after it, updating that running product as you go."
+    ]
+  },
+  {
+    "slug": "maximum-subarray",
+    "title": "Maximum Subarray",
+    "difficulty": "Medium",
+    "primary": "Array",
+    "topics": [
+      "Array",
+      "Dynamic Programming"
+    ],
+    "hints": [
+      "Think about the best subarray that ends exactly at a given index. How does it relate to the best one ending at the previous index?",
+      "This is a one-dimensional dynamic programme (Kadane's algorithm): each position only needs the best sum ending just before it.",
+      "The best sum ending here is the current value plus the previous best-ending sum only if that previous sum is positive; otherwise start fresh at the current value. The answer is the largest of these over all positions."
+    ]
+  },
+  {
+    "slug": "merge-intervals",
+    "title": "Merge Intervals",
+    "difficulty": "Medium",
+    "primary": "Array",
+    "topics": [
+      "Array",
+      "Sorting"
+    ],
+    "hints": [
+      "In the given order, an interval may overlap with one far away in the list. Which ordering would make overlapping intervals neighbours?",
+      "Sort by start point. After sorting, each interval can only merge with the most recently built group, so one linear sweep finishes the job.",
+      "Compare each interval's start with the end of the last interval in the result: if it starts at or before that end, extend the end to the larger of the two ends; otherwise append it as a new group."
+    ]
+  },
+  {
+    "slug": "first-missing-positive",
+    "title": "First Missing Positive",
+    "difficulty": "Hard",
+    "primary": "Array",
+    "topics": [
+      "Array",
+      "Hash Table"
+    ],
+    "hints": [
+      "With n numbers, the answer must lie between 1 and n+1. Values outside 1..n can never be the answer and never block it.",
+      "You need a presence table for 1..n but no extra memory, so use the array itself as that table: index i-1 is the natural home for value i.",
+      "Repeatedly swap each value in 1..n into its home slot until the slot already holds the right value. Then the first index whose value is not index+1 gives the answer, or n+1 if every slot is correct."
+    ]
+  },
+  {
+    "slug": "longest-common-prefix",
+    "title": "Longest Common Prefix",
+    "difficulty": "Easy",
+    "primary": "String",
+    "topics": [
+      "String"
+    ],
+    "hints": [
+      "A common prefix can never be longer than the shortest word, and it fails at the first position where any two words disagree.",
+      "Scan column by column: compare the same character position across all words. No extra data structure is needed.",
+      "Take characters from the first word one position at a time and stop as soon as some word is too short or has a different character there; everything before that position is the answer."
+    ]
+  },
+  {
+    "slug": "valid-anagram",
+    "title": "Valid Anagram",
+    "difficulty": "Easy",
+    "primary": "String",
+    "topics": [
+      "String",
+      "Hash Table"
+    ],
+    "hints": [
+      "Order of letters does not matter here. What does matter about each letter?",
+      "Compare letter frequencies with a count table (an array of 26 or a hash map). Sorting both strings also works but costs more time.",
+      "If the lengths differ the answer is no. Otherwise add one per letter of the first string and subtract one per letter of the second; the strings are anagrams exactly when every count ends at zero."
+    ]
+  },
+  {
+    "slug": "longest-palindromic-substring",
+    "title": "Longest Palindromic Substring",
+    "difficulty": "Medium",
+    "primary": "String",
+    "topics": [
+      "String",
+      "Two Pointers",
+      "Dynamic Programming"
+    ],
+    "hints": [
+      "Every palindrome is symmetric about a middle point. How many possible middle points does a string of length n have?",
+      "Expand around each centre with two pointers moving outward. There are 2n-1 centres (each character and each gap), and each expansion is linear, giving quadratic time and constant space.",
+      "For each centre, move left and right outward while both are in range and the characters match; record the longest span seen. Handle odd and even lengths by starting the pair at (i, i) and at (i, i+1)."
+    ]
+  },
+  {
+    "slug": "string-to-integer-atoi",
+    "title": "String to Integer (atoi)",
+    "difficulty": "Medium",
+    "primary": "String",
+    "topics": [
+      "String"
+    ],
+    "hints": [
+      "The difficulty is not the algorithm but the order of the rules. List the phases the input goes through before you write anything.",
+      "Treat it as a small sequential parser: skip leading spaces, read at most one sign, then consume digits until the first non-digit.",
+      "Before appending each digit, check whether the accumulated value would pass the 32-bit limit; if so, return the limit for that sign immediately instead of letting the number overflow."
+    ]
+  },
+  {
+    "slug": "multiply-strings",
+    "title": "Multiply Strings",
+    "difficulty": "Medium",
+    "primary": "String",
+    "topics": [
+      "String"
+    ],
+    "hints": [
+      "Recall long multiplication by hand. When digit i of one number meets digit j of the other, which place values of the result can it affect?",
+      "Simulate grade-school multiplication into an integer array of length m+n, which is the maximum possible length of the product.",
+      "Indexing from the left and working from the last digits backwards, the product of the digits at i and j is added to position i+j+1 (the less significant of the two). Keep that sum's units digit at i+j+1 and add its tens digit to position i+j. Strip leading zeros at the end, keeping a single 0 if the product is zero."
+    ]
+  },
+  {
+    "slug": "text-justification",
+    "title": "Text Justification",
+    "difficulty": "Hard",
+    "primary": "String",
+    "topics": [
+      "String",
+      "Greedy"
+    ],
+    "hints": [
+      "Split the task into two separate questions: which words go on each line, and how the spaces on that line are distributed.",
+      "Choose words greedily: keep adding words while they fit with at least one space between them. Then format the line from the leftover space.",
+      "For a full line with g gaps and e extra spaces, every gap gets e // g spaces and the leftmost e % g gaps get one more. The last line and any single-word line are instead left-aligned and padded on the right."
+    ]
+  },
+  {
+    "slug": "two-sum",
+    "title": "Two Sum",
+    "difficulty": "Easy",
+    "primary": "Hash Table",
+    "topics": [
+      "Array",
+      "Hash Table"
+    ],
+    "hints": [
+      "For a given number, the partner it needs is completely determined. The real question is how fast you can check whether that partner exists.",
+      "Use a hash map from value to index, giving constant-time lookup of the needed partner and a single pass overall.",
+      "For each element, look up target minus the element among values seen earlier; if found, return both indices. Insert the current element only after the lookup so an element is never paired with itself."
+    ]
+  },
+  {
+    "slug": "contains-duplicate",
+    "title": "Contains Duplicate",
+    "difficulty": "Easy",
+    "primary": "Hash Table",
+    "topics": [
+      "Array",
+      "Hash Table"
+    ],
+    "hints": [
+      "You only need to know whether a value has appeared before, not where or how often.",
+      "A hash set answers 'seen before?' in constant time. Sorting and comparing neighbours is the alternative that trades time for memory.",
+      "Walk the array once; if the current value is already in the set, stop with true, otherwise add it. Reaching the end means all values are distinct."
+    ]
+  },
+  {
+    "slug": "group-anagrams",
+    "title": "Group Anagrams",
+    "difficulty": "Medium",
+    "primary": "Hash Table",
+    "topics": [
+      "String",
+      "Hash Table"
+    ],
+    "hints": [
+      "Words in the same group need something identical that you can compute from each word alone.",
+      "Use a hash map keyed by a canonical form of the word, so all anagrams collide into the same bucket.",
+      "The canonical key can be the word with its letters sorted, or a tuple of its 26 letter counts (which avoids the sort). Append each word to the list stored under its key and return the lists."
+    ]
+  },
+  {
+    "slug": "longest-consecutive-sequence",
+    "title": "Longest Consecutive Sequence",
+    "difficulty": "Medium",
+    "primary": "Hash Table",
+    "topics": [
+      "Array",
+      "Hash Table"
+    ],
+    "hints": [
+      "Sorting would solve it but is too slow for the required bound. Which numbers can be the very first element of a run?",
+      "Put all numbers in a hash set so membership tests are constant time, then count runs only from their starting points.",
+      "A number x starts a run exactly when x-1 is not in the set. From each such start, count upward while the next number is present. Each number is visited a bounded number of times, so the total work stays linear."
+    ]
+  },
+  {
+    "slug": "subarray-sum-equals-k",
+    "title": "Subarray Sum Equals K",
+    "difficulty": "Medium",
+    "primary": "Hash Table",
+    "topics": [
+      "Array",
+      "Hash Table",
+      "Prefix Sum"
+    ],
+    "hints": [
+      "Negative numbers are allowed, so growing and shrinking a window does not work. Express a subarray sum as a difference of two running totals.",
+      "Combine prefix sums with a hash map that counts how many times each prefix sum has occurred so far.",
+      "At each position with running sum s, the number of subarrays ending here with sum k equals the stored count of prefix sum s-k. Add that to the answer, then record s. Start the map with prefix sum 0 counted once."
+    ]
+  },
+  {
+    "slug": "top-k-frequent-elements",
+    "title": "Top K Frequent Elements",
+    "difficulty": "Medium",
+    "primary": "Hash Table",
+    "topics": [
+      "Array",
+      "Hash Table",
+      "Heap (Priority Queue)"
+    ],
+    "hints": [
+      "There are two stages: measuring how often each value occurs, then selecting the k largest measurements without fully sorting them.",
+      "Count with a hash map. For selection, keep a min-heap of size k, or use bucketing by frequency since no frequency can exceed n.",
+      "With buckets: create n+1 lists where list f holds the values occurring f times, then read buckets from the highest frequency downward until k values are collected. This gives linear time."
+    ]
+  },
+  {
+    "slug": "valid-palindrome",
+    "title": "Valid Palindrome",
+    "difficulty": "Easy",
+    "primary": "Two Pointers",
+    "topics": [
+      "String",
+      "Two Pointers"
+    ],
+    "hints": [
+      "You do not need to build a cleaned copy of the text; you only need to compare characters that mirror each other.",
+      "Use two pointers starting at the ends and moving inward, comparing case-insensitively.",
+      "Advance each pointer past any character that is not a letter or digit before comparing. A mismatch means false; the pointers meeting or crossing means true."
+    ]
+  },
+  {
+    "slug": "move-zeroes",
+    "title": "Move Zeroes",
+    "difficulty": "Easy",
+    "primary": "Two Pointers",
+    "topics": [
+      "Array",
+      "Two Pointers"
+    ],
+    "hints": [
+      "Think of it as packing the non-zero values toward the front while keeping their order; the zeros then take whatever is left.",
+      "Use a read pointer that scans everything and a write pointer that marks where the next non-zero value belongs.",
+      "Whenever the read pointer sees a non-zero value, swap it with the element at the write pointer and advance the write pointer. Everything before the write pointer is always the non-zero values in their original order."
+    ]
+  },
+  {
+    "slug": "3sum",
+    "title": "3Sum",
+    "difficulty": "Medium",
+    "primary": "Two Pointers",
+    "topics": [
+      "Array",
+      "Two Pointers",
+      "Sorting"
+    ],
+    "hints": [
+      "If one of the three numbers is fixed, the remaining task is a pair-sum search. What ordering of the array makes that search and duplicate handling easy?",
+      "Sort the array, fix the first number with a loop, and find the other two with pointers moving inward from both ends of the remaining range.",
+      "If the three values sum too low, move the left pointer right; too high, move the right pointer left. After recording a hit, skip over equal values on both sides, and skip repeated values of the fixed number too, so no triple repeats."
+    ]
+  },
+  {
+    "slug": "container-with-most-water",
+    "title": "Container With Most Water",
+    "difficulty": "Medium",
+    "primary": "Two Pointers",
+    "topics": [
+      "Array",
+      "Two Pointers",
+      "Greedy"
+    ],
+    "hints": [
+      "The area is the width times the shorter of the two lines. If you narrow the container, which line is worth keeping?",
+      "Start two pointers at the widest container and move inward greedily, discarding one line per step.",
+      "Always move the pointer at the shorter line. Any narrower container that keeps the shorter line cannot beat the current area, because its height is capped by that line and its width is smaller, so discarding it loses nothing."
+    ]
+  },
+  {
+    "slug": "sort-colors",
+    "title": "Sort Colors",
+    "difficulty": "Medium",
+    "primary": "Two Pointers",
+    "topics": [
+      "Array",
+      "Two Pointers",
+      "Sorting"
+    ],
+    "hints": [
+      "There are only three distinct values, so the final array is three blocks. You need to know where two boundaries are.",
+      "Use three-way partitioning (the Dutch national flag scheme) with a low, a middle and a high pointer in one pass.",
+      "Maintain: everything before low is 0, everything after high is 2, and between low and mid is 1. A 0 at mid swaps with low and both advance; a 1 just advances mid; a 2 swaps with high and only high moves, because the swapped-in value is still unexamined."
+    ]
+  },
+  {
+    "slug": "trapping-rain-water",
+    "title": "Trapping Rain Water",
+    "difficulty": "Hard",
+    "primary": "Two Pointers",
+    "topics": [
+      "Array",
+      "Two Pointers",
+      "Stack"
+    ],
+    "hints": [
+      "Look at a single column in isolation. What two quantities decide how much water sits on top of it?",
+      "Water above a column is the smaller of the tallest bar to its left and the tallest bar to its right, minus its own height. Two inward-moving pointers with running maxima compute this in constant extra space.",
+      "Process the side whose current bar is lower. That side's running maximum is certainly the limiting wall, because a bar at least as tall exists on the other side, so add (running max minus height) and step that pointer inward."
+    ]
+  },
+  {
+    "slug": "maximum-average-subarray-i",
+    "title": "Maximum Average Subarray I",
+    "difficulty": "Easy",
+    "primary": "Sliding Window",
+    "topics": [
+      "Array",
+      "Sliding Window"
+    ],
+    "hints": [
+      "Consecutive length-k segments share all but two elements. How much of the previous sum can you reuse?",
+      "Use a fixed-size sliding window that keeps a running sum, and maximise the sum rather than the average since k is constant.",
+      "Compute the sum of the first k elements, then for each step add the entering element and subtract the one leaving. Track the largest sum and divide by k once at the end."
+    ]
+  },
+  {
+    "slug": "contains-duplicate-ii",
+    "title": "Contains Duplicate II",
+    "difficulty": "Easy",
+    "primary": "Sliding Window",
+    "topics": [
+      "Array",
+      "Hash Table",
+      "Sliding Window"
+    ],
+    "hints": [
+      "Only values within the last k positions can form a valid pair with the current element. Older ones are irrelevant.",
+      "Keep a hash set holding exactly the values of the previous k positions, i.e. a sliding window of membership.",
+      "For each index, if the value is already in the set, return true; otherwise add it, and once the set holds more than k values remove the one from k positions back. Storing each value's latest index in a map is an equivalent alternative."
+    ]
+  },
+  {
+    "slug": "longest-substring-without-repeating-characters",
+    "title": "Longest Substring Without Repeating Characters",
+    "difficulty": "Medium",
+    "primary": "Sliding Window",
+    "topics": [
+      "String",
+      "Hash Table",
+      "Sliding Window"
+    ],
+    "hints": [
+      "When extending a valid substring creates a repeat, how far must the left edge move to make it valid again?",
+      "Use a variable-size sliding window plus a map from each character to the index where it was last seen.",
+      "When the incoming character was last seen inside the current window, jump the left edge to one past that earlier position (never move it backwards). After each step the window is repeat-free, so compare its length with the best."
+    ]
+  },
+  {
+    "slug": "longest-repeating-character-replacement",
+    "title": "Longest Repeating Character Replacement",
+    "difficulty": "Medium",
+    "primary": "Sliding Window",
+    "topics": [
+      "String",
+      "Hash Table",
+      "Sliding Window"
+    ],
+    "hints": [
+      "For a fixed window, which characters would you choose to replace, and how many replacements does that take?",
+      "Slide a window while keeping letter counts inside it; the window is feasible when its length minus the count of its most common letter is at most k.",
+      "Grow the right edge each step and shrink from the left while the feasibility condition fails. The stored maximum letter count may be left stale when shrinking: the answer only improves when a genuinely larger count appears, so a stale value never produces a wrong result."
+    ]
+  },
+  {
+    "slug": "minimum-size-subarray-sum",
+    "title": "Minimum Size Subarray Sum",
+    "difficulty": "Medium",
+    "primary": "Sliding Window",
+    "topics": [
+      "Array",
+      "Sliding Window",
+      "Binary Search"
+    ],
+    "hints": [
+      "All numbers are positive, so adding an element always increases a sum and removing one always decreases it.",
+      "That monotonic behaviour makes a variable-size sliding window valid: both edges only ever move right, giving linear time.",
+      "Extend the right edge and add to the running sum; while the sum meets the target, record the window length and then drop the leftmost element. Return 0 if no window ever qualified."
+    ]
+  },
+  {
+    "slug": "minimum-window-substring",
+    "title": "Minimum Window Substring",
+    "difficulty": "Hard",
+    "primary": "Sliding Window",
+    "topics": [
+      "String",
+      "Hash Table",
+      "Sliding Window"
+    ],
+    "hints": [
+      "A window is acceptable when it holds enough of every required character, counting repeats. Re-checking all counts each step is too slow, so what single number could summarise 'acceptable'?",
+      "Use a sliding window with a required-count table and a counter of how many distinct characters currently meet their quota.",
+      "Expand right until every quota is met, then shrink from the left while the window stays acceptable, recording the smallest window. Change the met counter only at the moment a character's window count reaches or falls just below its required count."
+    ]
+  },
+  {
+    "slug": "binary-search",
+    "title": "Binary Search",
+    "difficulty": "Easy",
+    "primary": "Binary Search",
+    "topics": [
+      "Array",
+      "Binary Search"
+    ],
+    "hints": [
+      "Because the values are sorted, comparing the target with a single element tells you which side it cannot be on.",
+      "Halve the candidate range each step by comparing with the middle element, giving logarithmic time.",
+      "Fix one precise meaning for the bounds, for example 'the target, if present, lies between lo and hi inclusive', and loop while lo <= hi, moving a bound to mid+1 or mid-1. Keeping that meaning consistent is what prevents off-by-one errors."
+    ]
+  },
+  {
+    "slug": "first-bad-version",
+    "title": "First Bad Version",
+    "difficulty": "Easy",
+    "primary": "Binary Search",
+    "topics": [
+      "Binary Search"
+    ],
+    "hints": [
+      "The versions form a run of good ones followed by a run of bad ones. You are looking for the boundary, not for a specific value.",
+      "Binary search on the predicate: one check at the midpoint tells you which side of the boundary you are on.",
+      "If the midpoint is bad, the answer is the midpoint or earlier, so keep it in range (hi = mid); if it is good, the answer is strictly later (lo = mid + 1). When the bounds meet, that position is the first bad version."
+    ]
+  },
+  {
+    "slug": "search-in-rotated-sorted-array",
+    "title": "Search in Rotated Sorted Array",
+    "difficulty": "Medium",
+    "primary": "Binary Search",
+    "topics": [
+      "Array",
+      "Binary Search"
+    ],
+    "hints": [
+      "Cut a rotated sorted array at any point: at least one of the two pieces is still in plain sorted order.",
+      "Use a modified binary search that first identifies the sorted half, then uses its endpoints to decide where the target can be.",
+      "If the left end is at most the middle value, the left half is sorted: go left when the target lies between those two values, otherwise go right. If not, the right half is sorted and the mirrored test applies."
+    ]
+  },
+  {
+    "slug": "find-minimum-in-rotated-sorted-array",
+    "title": "Find Minimum in Rotated Sorted Array",
+    "difficulty": "Medium",
+    "primary": "Binary Search",
+    "topics": [
+      "Array",
+      "Binary Search"
+    ],
+    "hints": [
+      "The minimum is the single place where the order drops. Which fixed element can you compare the middle against to tell which side of the drop you are on?",
+      "Binary search comparing the middle value with the rightmost value of the current range.",
+      "If the middle value is greater than the right end, the drop and therefore the minimum is strictly to the right (lo = mid + 1). Otherwise the minimum is at the middle or to its left (hi = mid). Stop when the bounds meet."
+    ]
+  },
+  {
+    "slug": "koko-eating-bananas",
+    "title": "Koko Eating Bananas",
+    "difficulty": "Medium",
+    "primary": "Binary Search",
+    "topics": [
+      "Array",
+      "Binary Search"
+    ],
+    "hints": [
+      "If a certain eating speed finishes in time, every faster speed does too. The search is over speeds, not over the piles.",
+      "Binary search on the answer: the feasibility of a speed is monotonic, so look for the smallest feasible speed between 1 and the largest pile.",
+      "For a candidate speed, the hours needed are the sum over piles of pile divided by speed, rounded up. If that total fits within the limit, try slower speeds (hi = mid); otherwise go faster (lo = mid + 1)."
+    ]
+  },
+  {
+    "slug": "median-of-two-sorted-arrays",
+    "title": "Median of Two Sorted Arrays",
+    "difficulty": "Hard",
+    "primary": "Binary Search",
+    "topics": [
+      "Array",
+      "Binary Search"
+    ],
+    "hints": [
+      "The median splits the combined numbers into a left half and a right half of fixed sizes. Once you decide how many elements of one array go left, the count from the other array is forced.",
+      "Binary search over the cut position in the shorter array, which gives time logarithmic in the smaller length.",
+      "A cut is correct when the last left element of each array is not greater than the first right element of the other array. If the first array's left element is too large, move its cut left; otherwise move it right. The median comes from the largest left value and the smallest right value, with infinities standing in at the edges."
+    ]
+  },
+  {
+    "slug": "single-number",
+    "title": "Single Number",
+    "difficulty": "Easy",
+    "primary": "Bit Manipulation",
+    "topics": [
+      "Array",
+      "Bit Manipulation"
+    ],
+    "hints": [
+      "You want an operation under which two equal values cancel each other regardless of the order they arrive in.",
+      "Exclusive-or has exactly that property: a value XORed with itself gives zero, and XOR is commutative and associative.",
+      "XOR every element together. All paired values cancel to zero, and zero XOR the lone value leaves that value as the result."
+    ]
+  },
+  {
+    "slug": "number-of-1-bits",
+    "title": "Number of 1 Bits",
+    "difficulty": "Easy",
+    "primary": "Bit Manipulation",
+    "topics": [
+      "Bit Manipulation"
+    ],
+    "hints": [
+      "Checking all 32 positions works. Can you instead do an amount of work proportional to the number of set bits?",
+      "Use the fact that subtracting one from a number flips its lowest set bit and every bit below it.",
+      "ANDing n with n-1 therefore clears exactly the lowest set bit. Repeat until n is zero and count the repetitions."
+    ]
+  },
+  {
+    "slug": "sum-of-two-integers",
+    "title": "Sum of Two Integers",
+    "difficulty": "Medium",
+    "primary": "Bit Manipulation",
+    "topics": [
+      "Bit Manipulation"
+    ],
+    "hints": [
+      "Add two binary digits by hand: one operation gives the digit you write down, another tells you whether there is a carry.",
+      "XOR produces the sum ignoring carries; AND shifted left by one produces the carries. Addition is those two parts combined.",
+      "Repeat: replace the pair with (XOR of the two, carry) until the carry becomes zero. In a language with unbounded integers, mask to 32 bits each round and convert the final value back to a signed number."
+    ]
+  },
+  {
+    "slug": "single-number-ii",
+    "title": "Single Number II",
+    "difficulty": "Medium",
+    "primary": "Bit Manipulation",
+    "topics": [
+      "Array",
+      "Bit Manipulation"
+    ],
+    "hints": [
+      "Plain XOR cancels pairs, not triples. Look at one bit position on its own across all the numbers: what can you say about how many ones it has?",
+      "Count set bits per position modulo 3. Values appearing three times contribute a multiple of three at every position.",
+      "For each of the 32 positions, the count of ones modulo 3 is the unique value's bit at that position; assemble the answer from those bits, treating the top bit as the sign. The same idea can be compressed into two state variables acting as a per-bit counter modulo 3."
+    ]
+  },
+  {
+    "slug": "bitwise-and-of-numbers-range",
+    "title": "Bitwise AND of Numbers Range",
+    "difficulty": "Medium",
+    "primary": "Bit Manipulation",
+    "topics": [
+      "Bit Manipulation"
+    ],
+    "hints": [
+      "Within a run of consecutive numbers, low bits flip often. A bit that takes both values somewhere in the range contributes zero to the AND.",
+      "The result is the common leading bits of the two endpoints, with every lower position set to zero.",
+      "Shift both endpoints right together until they are equal, counting the shifts, then shift the common value back left by that count. Below the first position where the endpoints differ, every bit takes both values inside the range."
+    ]
+  },
+  {
+    "slug": "single-number-iii",
+    "title": "Single Number III",
+    "difficulty": "Medium",
+    "primary": "Bit Manipulation",
+    "topics": [
+      "Array",
+      "Bit Manipulation"
+    ],
+    "hints": [
+      "XORing everything leaves the XOR of the two unique values. It is non-zero, so what does any set bit in it tell you about those two values?",
+      "Use one set bit of that XOR to partition all numbers into two groups; each group then reduces to the paired-cancellation problem.",
+      "Isolate the lowest set bit of the total XOR (x AND negative x). The two unique values differ at that bit, so they fall into different groups while equal pairs stay together; XOR each group separately to get the two answers."
+    ]
+  }
+]
