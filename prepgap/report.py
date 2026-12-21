@@ -25,7 +25,11 @@ def gaps(solved: dict[str, int], goal: dict[str, tuple[int, int]]) -> list[dict]
         if target < 1:  # goals.validate_goal catches this for files; guard for direct callers
             raise ValueError(f"goal topic {topic!r}: target must be at least 1, got {target}")
         n = solved.get(topic, 0)
-        gap = 1 - min(1.0, n / target)
+        # min() on the INTEGERS first. `n / target` overflows a float once n
+        # has a few hundred digits, and one such stored count made the whole
+        # report answer 500. The importer now bounds counts; this keeps rows
+        # that were saved before that from breaking the report.
+        gap = 1 - min(n, target) / target
         rows.append({"topic": topic, "solved": n, "target": target, "weight": weight,
                      "gap": round(gap, 2), "priority": round(weight * gap, 2),
                      "in_paste": topic in solved})

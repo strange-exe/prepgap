@@ -1,4 +1,17 @@
 __pycache__/
 *.pyc
 .venv/
+# Local databases, and the side files SQLite writes next to them. A rollback
+# journal or write-ahead log holds copies of table pages: usernames and
+# password hashes included.
 *.db
+*.db-journal
+*.db-wal
+*.db-shm
+*.sqlite*
+# Environment files hold DATABASE_URL (with the database password) and the
+# OAuth client secrets. Every variant is ignored (.env.local, .env.production,
+# ...); only the template with empty values is kept in the repository.
+.env
+.env.*
+!.env.example

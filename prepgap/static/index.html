@@ -4,580 +4,346 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>prepgap - interview prep gap report</title>
-<script>
-  // Runs before the page paints, so a saved "dark" choice never flashes light
-  // first. No saved choice = follow the operating system setting.
-  (function () {
-    var t = null;
-    try { t = localStorage.getItem("prepgap-theme"); } catch (e) {}
-    if (t !== "light" && t !== "dark") t = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-    document.documentElement.dataset.theme = t;
-  })();
-</script>
+<script src="/static/theme.js"></script>
 <!--
-  One self-contained page: no CDN, no external fonts, no build step.
-  WHY: the student can open this single file and read every line that runs.
-  All text coming from the server is inserted with textContent (never
-  innerHTML), so a pasted topic or company name cannot inject markup.
+  One self-contained page: no CDN, no build step, one self-hosted font
+  (Bricolage Grotesque, SIL OFL 1.1, licence in /fonts/OFL.txt).
+  There is NO inline script or style in this file, on purpose: the server's
+  Content-Security-Policy only allows scripts and styles from our own files
+  (/static/theme.js, app.js, app.css), so injected markup could not run code.
+  theme.js is loaded here in <head>, without defer, so it runs before first
+  paint. Every string that comes from the user or the server is inserted with
+  textContent / createElement, never innerHTML.
 -->
-<style>
-  /* ---- design tokens: one colour set, one type scale, one spacing scale ----
-     Everything below uses these variables, so the dark theme is only a second
-     set of values, and a contrast fix happens in one place.
-     Text colours are chosen for >= 4.5:1 against the surface they sit on. */
-  :root {
-    color-scheme: light dark;
-    --bg: #f5f4ef; --card: #ffffff; --ink: #1c1f24; --muted: #5a616c; --line: #dddad0; --field-line: #8b8f97;
-    --accent: #2b47c9; --accent-soft: #e9edfb; --track: #e4e2da; --btn: #1c1f24; --btn-ink: #ffffff;
-    --high: #a3221b; --high-bg: #fbeceb; --med: #7a4f00; --med-bg: #fdf3dc; --med-line: #e6cf95;
-    --info: #414b57; --info-bg: #eceef1; --ok: #17603a; --ok-bg: #e4f2e9;
-    --fs-xs: 0.75rem; --fs-sm: 0.8125rem; --fs-md: 0.9375rem; --fs-lg: 1.0625rem; --fs-xl: 1.625rem;
-    --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px;
-    --radius: 12px; --radius-sm: 8px;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  }
-  /* Dark values. Applied by data-theme, which the head script sets from the
-     saved choice or else from prefers-color-scheme. The media query repeats
-     them only for the no-JavaScript case, where no attribute is ever set. */
-  :root[data-theme="dark"] {
-    color-scheme: dark;
-    --bg: #121418; --card: #1b1e24; --ink: #e9ebee; --muted: #a4abb6; --line: #30353e; --field-line: #7b828e;
-    --accent: #9db0ff; --accent-soft: #232b4a; --track: #2c313a; --btn: #e9ebee; --btn-ink: #15171b;
-    --high: #ff9d94; --high-bg: #3d1c1a; --med: #f2c36b; --med-bg: #3a2c0e; --med-line: #5c4717;
-    --info: #c3cad4; --info-bg: #2a2f38; --ok: #86d6a5; --ok-bg: #173324;
-  }
-  :root[data-theme="light"] { color-scheme: light; }
-  @media (prefers-color-scheme: dark) {
-    :root:not([data-theme]) {
-      --bg: #121418; --card: #1b1e24; --ink: #e9ebee; --muted: #a4abb6; --line: #30353e; --field-line: #7b828e;
-      --accent: #9db0ff; --accent-soft: #232b4a; --track: #2c313a; --btn: #e9ebee; --btn-ink: #15171b;
-      --high: #ff9d94; --high-bg: #3d1c1a; --med: #f2c36b; --med-bg: #3a2c0e; --med-line: #5c4717;
-      --info: #c3cad4; --info-bg: #2a2f38; --ok: #86d6a5; --ok-bg: #173324;
-    }
-  }
-  /* Theme wipe (View Transitions API): the new theme is revealed left to right
-     over a snapshot of the old one. The default cross-fade is switched off so
-     only the clip-path moves. Browsers without the API just switch instantly. */
-  ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
-  ::view-transition-new(root) { animation: wipe 380ms ease-out; }
-  @keyframes wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--ink); font-size: var(--fs-md); line-height: 1.5; }
-  a { color: var(--accent); text-underline-offset: 2px; }
-  code { font-family: var(--mono); font-size: 0.92em; }
-  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .skip { position: absolute; left: var(--s2); top: -60px; background: var(--btn); color: var(--btn-ink); padding: var(--s2) var(--s3); border-radius: var(--radius-sm); z-index: 10; }
-  .skip:focus { top: var(--s2); }
-  header.top { background: var(--card); border-bottom: 1px solid var(--line); }
-  .bar { max-width: 1080px; margin: 0 auto; padding: var(--s3) var(--s5); display: flex; align-items: center; gap: var(--s2) var(--s4); flex-wrap: wrap; }
-  .brand { font-weight: 700; font-size: 1.1875rem; letter-spacing: -0.02em; margin: 0; }
-  .brand span { color: var(--accent); }
-  .tag { color: var(--muted); font-size: var(--fs-sm); flex: 1; min-width: 180px; margin: 0; }
-  .who { display: flex; gap: var(--s2); align-items: center; }
-  .who label { margin: 0; }
-  .who input { width: 150px; }
-  #theme { min-width: 64px; }
-  main { max-width: 1080px; margin: 0 auto; padding: var(--s5) var(--s5) var(--s6); display: grid; gap: var(--s5); }
-  .two { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); align-items: start; }
-  section.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s5); min-width: 0; }
-  h2 { font-size: var(--fs-lg); margin: 0 0 var(--s1); letter-spacing: -0.01em; display: flex; align-items: center; gap: var(--s3); }
-  h2 .n { width: 24px; height: 24px; border-radius: 50%; background: var(--btn); color: var(--btn-ink); font-size: var(--fs-xs);
-          display: inline-flex; align-items: center; justify-content: center; flex: none; }
-  h3 { font-size: var(--fs-md); margin: 0; }
-  h4 { font-size: var(--fs-sm); margin: 0 0 var(--s2); }
-  .sub { color: var(--muted); font-size: var(--fs-sm); margin: 0 0 var(--s4); max-width: 75ch; }
-  label, legend { display: block; font-size: var(--fs-xs); font-weight: 600; color: var(--muted); margin-bottom: var(--s1);
-          text-transform: uppercase; letter-spacing: 0.04em; padding: 0; }
-  fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-  input, select, textarea, button { font: inherit; color: inherit; }
-  input, select, textarea { width: 100%; min-height: 38px; padding: var(--s2) var(--s3); border: 1px solid var(--field-line);
-          border-radius: var(--radius-sm); background: var(--card); }
-  ::placeholder { color: var(--muted); opacity: 1; }
-  /* One focus ring for every interactive element, visible in both themes. */
-  :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
-  textarea { min-height: 132px; resize: vertical; font-family: var(--mono); font-size: var(--fs-sm); }
-  button { cursor: pointer; min-height: 38px; border: 1px solid var(--btn); background: var(--btn); color: var(--btn-ink);
-          border-radius: var(--radius-sm); padding: var(--s2) var(--s4); font-weight: 600; transition: opacity 120ms; }
-  button:hover { opacity: 0.86; }
-  button.ghost { background: transparent; color: var(--ink); border-color: var(--field-line); font-weight: 500; }
-  button.small { min-height: 30px; padding: var(--s1) var(--s3); font-size: var(--fs-sm); }
-  button:disabled { opacity: 0.55; cursor: default; }
-  @media (prefers-reduced-motion: reduce) { *, ::view-transition-old(root), ::view-transition-new(root) { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
-  .row { display: grid; gap: var(--s3); margin-bottom: var(--s3); }
-  .row.c2 { grid-template-columns: 2fr 1fr; }
-  .row.c3 { grid-template-columns: repeat(3, 1fr); align-items: end; margin-bottom: var(--s2); }
-  .row.cf { grid-template-columns: minmax(0, 300px) auto; justify-content: start; align-items: end; margin-bottom: 0; }
-  .company { display: grid; grid-template-columns: 1fr 2fr auto; gap: var(--s2); margin-bottom: var(--s2); }
-  .actions { display: flex; align-items: center; gap: var(--s3); margin-top: var(--s4); flex-wrap: wrap; }
-  .msg { font-size: var(--fs-sm); color: var(--muted); margin: 0; }
-  .msg.err { color: var(--high); font-weight: 600; }
-  .msg.ok { color: var(--ok); font-weight: 600; }
-  .note { background: var(--med-bg); border: 1px solid var(--med-line); color: var(--ink); border-radius: var(--radius); padding: var(--s3) var(--s4); font-size: var(--fs-sm); margin: 0; }
-  .why { font-size: var(--fs-sm); color: var(--muted); border-left: 3px solid var(--line); padding-left: var(--s3); margin: 0 0 var(--s3); }
-  .empty { color: var(--muted); font-size: var(--fs-sm); padding: var(--s2) 0; }
-  .pill { display: inline-block; font-size: 0.6875rem; font-weight: 700; padding: 2px var(--s2); border-radius: 999px;
-          text-transform: uppercase; letter-spacing: 0.04em; white-space: nowrap; justify-self: start; }
-  .pill.high, .pill.Hard { background: var(--high-bg); color: var(--high); }
-  .pill.medium, .pill.Medium { background: var(--med-bg); color: var(--med); }
-  .pill.info { background: var(--info-bg); color: var(--info); }
-  .pill.Easy { background: var(--ok-bg); color: var(--ok); }
-  ul.insights { list-style: none; margin: 0; padding: 0; }
-  ul.insights li { display: grid; grid-template-columns: 76px 1fr; gap: var(--s3); align-items: start; padding: var(--s3) 0; border-top: 1px solid var(--line); }
-  ul.insights li:first-child { border-top: 0; padding-top: 0; }
-  ul.insights li.empty { display: block; }
-  ul.insights .kind { font-size: var(--fs-xs); color: var(--muted); font-family: var(--mono); }
-  table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
-  th { text-align: left; font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); white-space: nowrap; }
-  td { padding: var(--s2) var(--s3); border-bottom: 1px solid var(--line); vertical-align: middle; }
-  tbody tr:last-child td { border-bottom: 0; }
-  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
-  .meter { height: 8px; background: var(--track); border-radius: 999px; overflow: hidden; min-width: 96px; }
-  .meter i { display: block; height: 100%; background: var(--accent); border-radius: 999px; }
-  .weight { white-space: nowrap; font-variant-numeric: tabular-nums; }
-  .dots { letter-spacing: 2px; color: var(--accent); margin-left: var(--s2); }
-  .dots s { color: var(--track); text-decoration: none; }
-  .topics { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s4); }
-  .topic { border: 1px solid var(--line); border-radius: var(--radius); padding: var(--s4); min-width: 0; }
-  .topic .th { display: flex; justify-content: space-between; gap: var(--s3); align-items: baseline; flex-wrap: wrap; }
-  .topic .th a { font-size: var(--fs-xs); }
-  .topic .meta { font-size: var(--fs-xs); color: var(--muted); margin-bottom: var(--s2); }
-  .prob { border-top: 1px solid var(--line); padding: var(--s3) 0 var(--s1); }
-  .prob .head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
-  .prob .head a { font-weight: 600; flex: 1; min-width: 140px; padding: var(--s1) 0; }
-  .prob select { width: auto; min-height: 30px; padding: 2px var(--s2); font-size: var(--fs-sm); }
-  .hints { margin: var(--s2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--s2); }
-  .hints li { background: var(--accent-soft); border-radius: var(--radius-sm); padding: var(--s2) var(--s3); font-size: var(--fs-sm); }
-  .hints li b { font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--accent); display: block; }
-  .hintbar { display: flex; align-items: center; gap: var(--s3); margin: var(--s2) 0; font-size: var(--fs-xs); color: var(--muted); flex-wrap: wrap; }
-  #solvedHere:not(:empty) { margin-top: var(--s4); }
-  .cfgrid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s5); margin-top: var(--s4); }
-  .cfgrid ul { margin: 0 0 var(--s3); padding-left: 18px; }
-  .cfgrid li { padding: 2px 0; }
-  .stat { font-size: var(--fs-xl); font-weight: 700; letter-spacing: -0.02em; margin: 0 0 var(--s1); }
-  .gapabove { margin-top: var(--s3); }
-  .flag { display: block; font-size: var(--fs-xs); font-weight: 400; color: var(--muted); }
-  details.labels { margin-top: var(--s3); font-size: var(--fs-sm); color: var(--muted); }
-  details.labels summary { cursor: pointer; padding: var(--s1) 0; color: var(--ink); }
-  details.labels p { margin: var(--s1) 0 0; }
-  .gapbelow { margin-bottom: var(--s4); }
-  footer { color: var(--muted); font-size: var(--fs-xs); text-align: center; }
-
-  /* ---- narrow screens: everything becomes one column ---- */
-  @media (max-width: 820px) {
-    .two, .topics, .cfgrid { grid-template-columns: 1fr; }
-  }
-  @media (max-width: 600px) {
-    .bar { padding: var(--s3) var(--s4); }
-    main { padding: var(--s4) var(--s3) var(--s6); gap: var(--s4); }
-    section.card { padding: var(--s4); }
-    .tag { flex-basis: 100%; }
-    .who input { width: 0; flex: 1; min-width: 72px; }
-    .who { flex-basis: 100%; }
-    .company, .row.c2 { grid-template-columns: 1fr; }
-    ul.insights li { grid-template-columns: 1fr; gap: var(--s1); }
-    /* Narrow-screen form of the gap table: each row becomes a small card and
-       each cell is labelled from its data-label, so nothing scrolls sideways.
-       The header row is hidden visually but kept for screen readers. */
-    table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-    table, tbody, tr, td { display: block; }
-    tbody tr { padding: var(--s3) 0; border-bottom: 1px solid var(--line); }
-    tbody tr:last-child { border-bottom: 0; }
-    td { border: 0; padding: 2px 0; display: flex; justify-content: space-between; align-items: center; gap: var(--s3); text-align: right; }
-    td[data-label]::before { content: attr(data-label); font-size: 0.6875rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); font-weight: 600; }
-    td:first-child { font-weight: 600; font-size: var(--fs-md); text-align: left; }
-    td.empty { display: block; text-align: left; font-weight: 400; font-size: var(--fs-sm); }
-    .meter { flex: 1; max-width: 60%; }
-  }
-</style>
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<a class="skip" href="#main">Skip to content</a>
+<svg class="sprite" width="0" height="0" aria-hidden="true" focusable="false">
+  <symbol id="i-ext" viewBox="0 0 16 16"><path d="M6 3H3v10h10v-3M9 3h4v4M13 3 7 9"/></symbol>
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="m4 4 8 8M12 4l-8 8"/></symbol>
+  <symbol id="i-user" viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.75"/><path d="M2.5 14a5.5 5.5 0 0 1 11 0"/></symbol>
+  <!-- Provider marks: our own simple line drawings (a letter G, a branch), not the companies' logos. -->
+  <symbol id="i-google" viewBox="0 0 16 16"><path d="M13.5 8h-5M13.5 8a5.5 5.5 0 1 1-1.61-3.89"/></symbol>
+  <symbol id="i-github" viewBox="0 0 16 16"><circle cx="4.5" cy="3.5" r="1.75"/><circle cx="4.5" cy="12.5" r="1.75"/><circle cx="11.5" cy="5" r="1.75"/><path d="M4.5 5.25v5.5M11.5 6.75c0 3-7 1.25-7 4"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/></symbol>
+</svg>
+<a class="skip" id="skip" href="#authView">Skip to content</a>
+
 <header class="top">
-  <div class="bar">
-    <h1 class="brand">prep<span>gap</span></h1>
-    <p class="tag">What to practise next, measured against the goal you set.</p>
-    <div class="who">
-      <label for="user">User</label>
-      <input id="user" maxlength="32" placeholder="e.g. asha" autocomplete="off" spellcheck="false">
-      <button id="load" class="ghost">Load</button>
-      <button id="theme" class="ghost" type="button"></button>
+  <div class="topbar">
+    <h1 class="brand">
+      <svg viewBox="0 0 22 22" aria-hidden="true" focusable="false"><rect x="1" y="3" width="8" height="4" rx="1" fill="currentColor"/><rect x="1" y="9" width="20" height="4" rx="1" fill="currentColor"/><rect x="1" y="15" width="13" height="4" rx="1" fill="currentColor"/><rect x="11" y="3" width="10" height="4" rx="1" fill="currentColor" opacity=".28"/><rect x="16" y="15" width="5" height="4" rx="1" fill="currentColor" opacity=".28"/></svg>
+      <span>prep<em>gap</em></span>
+    </h1>
+    <!-- Account menu: a plain disclosure (a button that shows two more buttons),
+         so Tab, Enter and Escape work the way they do everywhere else. -->
+    <div class="account" id="account" hidden>
+      <button id="accountBtn" class="btn quiet" type="button" aria-expanded="false" aria-controls="accountMenu">
+        <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-user"/></svg>
+        <span class="sr">Account: </span><span id="accountName" class="account-name"></span>
+        <svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg>
+      </button>
+      <div class="menu" id="accountMenu" hidden>
+        <p class="menu-who">Signed in as <b id="menuName"></b></p>
+        <button id="signOut" class="menu-item" type="button">Sign out</button>
+        <button id="deleteOpen" class="menu-item danger" type="button">Delete account&hellip;</button>
+      </div>
     </div>
+    <button id="theme" class="btn quiet icon-only" type="button" aria-label="Dark theme" aria-pressed="false" title="Switch theme">
+      <svg class="icon sun" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="3"/><path d="M8 1v1.5M8 13.5V15M1 8h1.5M13.5 8H15M3.05 3.05l1.06 1.06M11.89 11.89l1.06 1.06M3.05 12.95l1.06-1.06M11.89 4.11l1.06-1.06"/></svg>
+      <svg class="icon moon" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a6 6 0 1 0 7 7Z"/></svg>
+    </button>
   </div>
 </header>
 
-<main id="main">
-  <p class="note">
-    <b>Provisional numbers.</b> Topic weights, targets and insight thresholds are hand-written starting
-    points, not measured interview frequencies for any company or role. They are meant to be edited:
-    topics you list under a company gain weight, the timeline scales targets, and a full custom goal can
-    be supplied as JSON on the command line (<code>--goal-file</code>).
-    The user name above is only a label, not a login: do not expose this server publicly.
-  </p>
+<!-- Shown until the server has said whether there is a session. -->
+<div class="boot" id="boot">
+  <p id="bootMsg" class="msg" role="status">Loading&hellip;</p>
+  <div id="bootErrBox" class="status-line" hidden><span id="bootErr" class="err" role="alert"></span><button id="bootRetry" class="btn quiet sm" type="button">Try again</button></div>
+</div>
 
-  <div class="two">
-    <section class="card" aria-labelledby="h-goal">
-      <h2 id="h-goal"><span class="n" aria-hidden="true">1</span>Your goal</h2>
-      <p class="sub">The report ranks topics against this. Nothing here is inferred about any company.</p>
-      <div class="row c2">
-        <div><label for="role">Role type</label><select id="role"></select></div>
-        <div><label for="weeks">Weeks left</label><input id="weeks" type="number" min="1" max="104" value="12" inputmode="numeric"></div>
-      </div>
-      <fieldset>
-        <legend>Target companies and the topics you believe they ask</legend>
-        <div id="companies"></div>
-        <button id="addco" class="ghost small" type="button">+ Add company</button>
-        <details class="labels">
-          <summary>Topic names that match the Skills panel</summary>
-          <p id="knownTopics"></p>
-          <p>Common short forms (DP, heap, BFS, DFS, DSU, hashmap) are mapped to these. Any other spelling is
-            kept as typed and only counts if your pasted Skills panel uses the same name.</p>
-        </details>
-      </fieldset>
-      <div class="actions"><button id="saveProfile">Save goal</button><span id="profileMsg" class="msg" role="status"></span></div>
-    </section>
-
-    <section class="card" aria-labelledby="h-skills">
-      <h2 id="h-skills"><span class="n" aria-hidden="true">2</span>Your LeetCode skills</h2>
-      <p class="why">Paste-based on purpose: LeetCode's terms forbid automated scraping, so this app never
-        contacts LeetCode. Copy the <b>Skills</b> panel from your own profile page and paste it here.</p>
-      <label for="skills">Skills panel text</label>
-      <textarea id="skills" spellcheck="false" placeholder="Advanced&#10;Dynamic Programming x17&#10;Backtracking x6&#10;Intermediate&#10;Hash Table x55&#10;..."></textarea>
-      <div class="row c3 gapabove">
-        <div><label for="easy">Easy solved</label><input id="easy" type="number" min="0" inputmode="numeric" aria-describedby="diffhelp"></div>
-        <div><label for="medium">Medium solved</label><input id="medium" type="number" min="0" inputmode="numeric" aria-describedby="diffhelp"></div>
-        <div><label for="hard">Hard solved</label><input id="hard" type="number" min="0" inputmode="numeric" aria-describedby="diffhelp"></div>
-      </div>
-      <p id="diffhelp" class="msg">Optional: the Easy / Medium / Hard counts shown on your profile. They enable the difficulty-mix insight.
-        Left empty, the last saved counts are kept.</p>
-      <div class="actions"><button id="saveSkills">Save and analyse</button><span id="skillsMsg" class="msg" role="status"></span></div>
-    </section>
+<!-- ---- signed-out view --------------------------------------------------- -->
+<main class="auth" id="authView" tabindex="-1" hidden>
+  <div class="auth-intro">
+    <h2>See what your interview prep is missing.</h2>
+    <p>Set a goal, paste your LeetCode Skills panel, and get a ranked list of under-practised topics with problems and stepwise hints.</p>
   </div>
 
-  <section class="card" aria-labelledby="h-insights">
-    <h2 id="h-insights"><span class="n" aria-hidden="true">3</span>Insights</h2>
-    <p class="sub">Rule-based statements with the numbers behind them. LeetCode only counts accepted problems,
-      so "weak" here can only mean under-practised, not failed.</p>
-    <ul id="insights" class="insights" aria-live="polite"></ul>
-  </section>
-
-  <section class="card" aria-labelledby="h-gaps">
-    <h2 id="h-gaps"><span class="n" aria-hidden="true">4</span>Gap table</h2>
-    <p class="sub">priority = weight &times; gap, where gap = 1 &minus; solved &divide; target (never below 0).
-      Weights and targets are provisional. Rows overlap: one problem can count toward several topics
-      (a binary-tree problem usually counts for Tree, Binary Tree and DFS or BFS), so the rows are not
-      separate amounts of work.</p>
-    <p id="gapsNote" class="msg gapbelow" role="status"></p>
-    <table aria-describedby="h-gaps">
-      <thead><tr><th scope="col">Topic</th><th scope="col">Coverage</th><th scope="col" class="num">Solved / target</th><th scope="col">Weight</th><th scope="col" class="num">Priority</th></tr></thead>
-      <tbody id="gaps"></tbody>
-    </table>
-  </section>
-
-  <section class="card" aria-labelledby="h-practice">
-    <h2 id="h-practice"><span class="n" aria-hidden="true">5</span>Practise next</h2>
-    <p class="sub">Up to three problems for each of your largest gaps (six topics at most; Tree, Binary Tree,
-      DFS and BFS share one slot because they overlap, a hand-chosen grouping). Links open the problem on
-      LeetCode in a new tab. Problem links and difficulty labels were entered by hand and are not verified
-      against LeetCode; if a link fails, use the topic link. Hints are written for this project and reveal
-      one step at a time; each new reveal is logged so hint use can be measured later.</p>
-    <div id="practice" class="topics"></div>
-    <div id="solvedHere"></div>
-  </section>
-
-  <section class="card" aria-labelledby="h-cf">
-    <h2 id="h-cf"><span class="n" aria-hidden="true">6</span>Codeforces sync</h2>
-    <p class="sub">Uses the official public Codeforces API with your public handle (no password or key).
-      Takes about 8 seconds: calls are spaced 2 seconds apart to respect their rate limit, and one sync
-      per user is allowed per minute.
-      The LeetCode-topic to Codeforces-tag mapping is approximate and provisional.</p>
-    <div class="row cf">
-      <div><label for="handle">Codeforces handle</label><input id="handle" maxlength="24" autocomplete="off" spellcheck="false"></div>
-      <button id="syncCf">Sync</button>
+  <section class="auth-card" aria-label="Account">
+    <div class="tabs" role="tablist" aria-label="Sign in or create an account">
+      <button class="tab" role="tab" id="tab-login" type="button" aria-selected="true" aria-controls="panel-login">Sign in</button>
+      <button class="tab" role="tab" id="tab-signup" type="button" aria-selected="false" aria-controls="panel-signup" tabindex="-1">Create account</button>
     </div>
-    <div class="actions"><span id="cfMsg" class="msg" role="status"></span></div>
-    <div id="cf" aria-live="polite"></div>
+    <p id="authNotice" class="notice" role="status"></p>
+
+    <div class="auth-panel" role="tabpanel" id="panel-login" aria-labelledby="tab-login">
+      <form id="loginForm" class="auth-form" novalidate>
+        <div>
+          <label for="loginUser">Username</label>
+          <input id="loginUser" name="username" maxlength="32" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="loginUserErr">
+          <p id="loginUserErr" class="err mt-1" role="alert"></p>
+        </div>
+        <div>
+          <label for="loginPass">Password</label>
+          <div class="pw">
+            <input id="loginPass" name="password" type="password" maxlength="256" autocomplete="current-password" aria-describedby="loginPassErr">
+            <button class="btn quiet pw-toggle" type="button" data-for="loginPass" aria-controls="loginPass"><span>Show</span><span class="sr"> password</span></button>
+          </div>
+          <p id="loginPassErr" class="err mt-1" role="alert"></p>
+        </div>
+        <p id="loginErr" class="err" role="alert"></p>
+        <button id="loginBtn" class="btn wide" type="submit">Sign in</button>
+        <p class="help">Forgot your password? It cannot be reset: accounts have no email address.</p>
+      </form>
+    </div>
+
+    <div class="auth-panel" role="tabpanel" id="panel-signup" aria-labelledby="tab-signup" hidden>
+      <form id="signupForm" class="auth-form" novalidate>
+        <div>
+          <label for="signupUser">Username</label>
+          <input id="signupUser" name="username" maxlength="32" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="signupUserErr signupUserHelp">
+          <p id="signupUserErr" class="err mt-1" role="alert"></p>
+          <p id="signupUserHelp" class="help mt-1">3 to 32 characters: a-z, 0-9, _ or -. Shown in the page, so no need to use your real name.</p>
+        </div>
+        <div>
+          <label for="signupPass">Password</label>
+          <div class="pw">
+            <input id="signupPass" name="password" type="password" maxlength="256" autocomplete="new-password" aria-describedby="signupPassErr signupPassHelp">
+            <button class="btn quiet pw-toggle" type="button" data-for="signupPass" aria-controls="signupPass"><span>Show</span><span class="sr"> password</span></button>
+          </div>
+          <p id="signupPassErr" class="err mt-1" role="alert"></p>
+          <p id="signupPassHelp" class="help mt-1">At least 10 characters. No other rules: a few unrelated words work well.</p>
+        </div>
+        <p id="signupErr" class="err" role="alert"></p>
+        <button id="signupBtn" class="btn wide" type="submit">Create account</button>
+        <p class="help"><b>No password reset.</b> Accounts have no email address, so a forgotten password cannot be recovered. Save it in a password manager.</p>
+      </form>
+    </div>
+
+    <!-- Sign in with a provider. Hidden as a whole, and each button on its own,
+         until /api/auth/providers says the server has that provider configured.
+         Buttons, not links: the sign-in is started with a same-origin POST
+         (app.js), which another website cannot send. A plain link could be
+         followed from anywhere. -->
+    <div id="providers" class="providers" hidden>
+      <p class="or" aria-hidden="true"><span>or</span></p>
+      <ul class="provider-list" aria-label="Other ways to sign in">
+        <li id="p-google" hidden><button class="btn quiet wide" type="button" data-provider="google"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-google"/></svg><span>Continue with Google</span></button></li>
+        <li id="p-github" hidden><button class="btn quiet wide" type="button" data-provider="github"><svg class="icon" aria-hidden="true" focusable="false"><use href="#i-github"/></svg><span>Continue with GitHub</span></button></li>
+      </ul>
+      <p id="providerErr" class="err" role="alert"></p>
+      <p class="help">You sign in on their site. prepgap receives your account id and name from them, never your password, and does not store your email.</p>
+    </div>
+
+    <p class="auth-note">
+      <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-lock"/></svg>
+      <span>This password is for prepgap only. The app never asks for your LeetCode or Codeforces password.</span>
+    </p>
   </section>
 
-  <footer>prepgap is a learning project. It links to LeetCode and Codeforces and copies no problem content from either.</footer>
+  <ol class="auth-points" aria-label="How it works">
+    <li><i aria-hidden="true">1</i><div><b>Set a goal</b><span>A role type and the weeks you have left.</span></div></li>
+    <li><i aria-hidden="true">2</i><div><b>Paste your skills</b><span>Text you copy from your own profile. Nothing is fetched from LeetCode.</span></div></li>
+    <li><i aria-hidden="true">3</i><div><b>Work the gaps</b><span>Largest gaps first, with three-step hints. Weights and targets are provisional.</span></div></li>
+  </ol>
 </main>
 
-<script>
-"use strict";
-// ---- tiny helpers -----------------------------------------------------------
-const $ = id => document.getElementById(id);
-// el("a", {href: u, class: "x"}, "text", childNode...) -> element. Strings become
-// text nodes, so server data is never parsed as HTML.
-function el(tag, attrs, ...kids) {
-  const e = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (k === "class") e.className = v; else if (k.startsWith("on")) e.addEventListener(k.slice(2), v);
-    else e.setAttribute(k, v);
-  }
-  for (const k of kids) if (k != null) e.append(k);
-  return e;
-}
-// External links: new tab, and noopener so the opened site gets no handle on this page.
-const ext = (url, text) => el("a", {href: url, target: "_blank", rel: "noopener noreferrer"}, text);
-function say(id, text, cls) { const m = $(id); m.textContent = text; m.className = "msg " + (cls || ""); }
+<!-- Delete account: a modal <dialog>. showModal() traps focus and Escape closes it. -->
+<dialog id="deleteDialog" class="dialog" aria-labelledby="h-delete">
+  <form id="deleteForm" novalidate>
+    <h2 id="h-delete">Delete your account?</h2>
+    <p id="deleteText">This permanently deletes the account <b id="deleteName"></b> and everything saved under it: goal, skills history, problem progress, hint log and Codeforces handle. It cannot be undone.</p>
+    <!-- One of the two blocks is shown: accounts that sign in through a provider have no password. -->
+    <div id="deleteByName" hidden>
+      <label for="deleteUser">Type your username to confirm</label>
+      <input id="deleteUser" name="username" maxlength="32" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-describedby="deleteUserErr">
+      <p id="deleteUserErr" class="err mt-1" role="alert"></p>
+    </div>
+    <div id="deleteByPass">
+      <label for="deletePass">Password, to confirm</label>
+      <div class="pw">
+        <input id="deletePass" name="password" type="password" maxlength="256" autocomplete="current-password" aria-describedby="deleteErr">
+        <button class="btn quiet pw-toggle" type="button" data-for="deletePass" aria-controls="deletePass"><span>Show</span><span class="sr"> password</span></button>
+      </div>
+      <p id="deleteErr" class="err mt-1" role="alert"></p>
+    </div>
+    <div class="actions end">
+      <button id="deleteCancel" class="btn quiet" type="button">Cancel</button>
+      <button id="deleteBtn" class="btn danger" type="submit">Delete account</button>
+    </div>
+  </form>
+</dialog>
 
-async function api(path, body) {
-  const r = await fetch(path, body === undefined ? {} :
-    {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    // FastAPI sends {detail: "text"} for our errors and {detail: [{msg, loc}]} for schema errors.
-    const d = data.detail;
-    throw new Error(Array.isArray(d) ? d.map(x => `${(x.loc || []).slice(-1)}: ${x.msg}`).join("; ") : (d || r.statusText));
-  }
-  return data;
-}
+<div class="shell" id="appView" hidden>
+  <aside class="rail" aria-label="Setup">
+    <section class="lead" id="emptyLead" aria-labelledby="h-lead">
+      <h2 id="h-lead">No report yet</h2>
+      <p>Paste your LeetCode Skills panel below, or load the example data to see how it works.</p>
+    </section>
 
-// The user label is the only thing kept in the browser (to prefill the box).
-let user = localStorage.getItem("prepgap-user") || "";
-function needUser() {
-  user = $("user").value.trim();
-  if (!/^[A-Za-z0-9_-]{1,32}$/.test(user)) { $("user").focus(); throw new Error("Enter a user name first (letters, digits, _ or -)."); }
-  localStorage.setItem("prepgap-user", user);
-  return `/api/${encodeURIComponent(user)}`;
-}
+    <details class="setup" id="skillsBox" open>
+      <summary><h2 id="h-skills">Import skills</h2><span class="state" id="skillsState"></span>
+        <svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg></summary>
+      <form class="setup-body" id="skillsForm" novalidate aria-labelledby="h-skills">
+        <div>
+          <div class="label-row"><label for="skills">Skills panel text</label><span class="tag example" id="exampleTag" hidden>Example data, not saved</span></div>
+          <p id="skillsSaved" class="saved-note" hidden></p>
+          <textarea id="skills" name="skills" spellcheck="false" aria-describedby="skillsErr skillsHelp skillsSaved" placeholder="One topic per line, e.g. Trie x2"></textarea>
+          <p id="skillsErr" class="err" role="alert"></p>
+          <p id="skillsHelp" class="help">Copy the Skills panel from your LeetCode profile. Expand "Show more" first.</p>
+        </div>
+        <fieldset>
+          <legend>Solved by difficulty <span class="help fw-normal">(optional)</span></legend>
+          <div class="grid-3">
+            <div><label for="easy" class="help">Easy</label><input id="easy" name="easy" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
+            <div><label for="medium" class="help">Medium</label><input id="medium" name="medium" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
+            <div><label for="hard" class="help">Hard</label><input id="hard" name="hard" type="number" min="0" step="1" inputmode="numeric" aria-describedby="diffErr"></div>
+          </div>
+          <p id="diffErr" class="err mt-1" role="alert"></p>
+        </fieldset>
+        <div class="actions">
+          <button id="saveSkills" class="btn" type="submit">Save and analyse</button>
+          <button id="example" class="btn quiet" type="button">Load example data</button>
+        </div>
+        <span id="skillsMsg" class="msg" role="status"></span>
+        <details class="more">
+          <summary>Why paste?</summary>
+          <div><p>LeetCode's terms forbid automated scraping, so this app never contacts LeetCode. It reads the text you paste and builds links you open yourself.</p>
+            <p>Difficulty counts enable the difficulty-mix insight. Left empty, the last saved counts are kept.</p></div>
+        </details>
+      </form>
+    </details>
 
-// ---- 1. goal form -----------------------------------------------------------
-function companyRow(name = "", topics = []) {
-  const row = el("div", {class: "company"},
-    el("input", {placeholder: "Company", maxlength: 60, value: name, "aria-label": "Company name"}),
-    el("input", {placeholder: "Topics, comma separated (e.g. Graph, Trie)", value: topics.join(", "), "aria-label": "Topics"}),
-    el("button", {class: "ghost small", type: "button", "aria-label": "Remove this company", onclick: () => row.remove()}, "Remove"));
-  $("companies").append(row);
-}
-function readCompanies() {
-  const out = {};
-  for (const row of $("companies").children) {
-    const [name, topics] = row.querySelectorAll("input");
-    const list = topics.value.split(",").map(t => t.trim()).filter(Boolean);
-    if (name.value.trim() && list.length) out[name.value.trim()] = list;
-  }
-  return out;
-}
-function fillProfile(p) {
-  $("role").value = p.role; $("weeks").value = p.weeks;
-  $("companies").replaceChildren();
-  for (const [c, ts] of Object.entries(p.companies || {})) companyRow(c, ts);
-  if (!$("companies").children.length) companyRow();
-}
+    <details class="setup" id="goalBox" open>
+      <summary><h2 id="h-goal">Goal</h2><span class="state" id="goalState"></span>
+        <svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg></summary>
+      <form class="setup-body" id="goalForm" novalidate aria-labelledby="h-goal">
+        <div class="grid-2">
+          <div><label for="role">Role type</label><select id="role" name="role"></select></div>
+          <div><label for="weeks">Weeks left</label><input id="weeks" name="weeks" type="number" min="1" max="104" step="1" value="12" inputmode="numeric" aria-describedby="weeksErr"></div>
+          <p id="weeksErr" class="err span-all" role="alert"></p>
+        </div>
+        <fieldset>
+          <legend>Companies and topics <span class="tag">Provisional</span></legend>
+          <div id="companies"></div>
+          <p id="companiesErr" class="err mb-2" role="alert"></p>
+          <button id="addco" class="btn quiet sm" type="button">Add company</button>
+        </fieldset>
+        <details class="more">
+          <summary>Topic names that match</summary>
+          <div><p id="knownTopics"></p>
+            <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are mapped. Any other spelling is kept as typed and only counts if your paste uses the same name.</p></div>
+        </details>
+        <div class="actions">
+          <button id="saveProfile" class="btn" type="submit">Save goal</button>
+          <span id="profileMsg" class="msg" role="status"></span>
+        </div>
+        <p id="profileErr" class="err" role="alert"></p>
+      </form>
+    </details>
+  </aside>
 
-// ---- 3-5. report rendering --------------------------------------------------
-function renderInsights(rep) {
-  const box = $("insights"); box.replaceChildren();
-  if (!rep.has_skills) return box.append(el("li", {class: "empty"}, "Paste your Skills panel in step 2 to see insights."));
-  if (!rep.insights.length) return box.append(el("li", {class: "empty"}, "No rule was triggered by the current data."));
-  for (const i of rep.insights)
-    box.append(el("li", null, el("span", {class: "pill " + i.severity}, i.severity),
-      el("div", null, el("div", null, i.text), el("div", {class: "kind"}, i.kind))));
-}
-function renderGaps(rep) {
-  const body = $("gaps"); body.replaceChildren();
-  const miss = rep.missing_goal_topics || [];
-  $("gapsNote").textContent = miss.length
-    ? `${miss.length} goal topic(s) do not appear in your paste and are counted as 0. The Skills panel hides topics behind "Show more": expand it and paste again if you have solved any of them.`
-    : "";
-  if (!rep.has_skills) return body.append(el("tr", null, el("td", {colspan: 5, class: "empty"}, "No skills saved yet. Without them every topic would show as a 100% gap, which is not a finding.")));
-  for (const g of rep.gaps) {
-    const bar = el("i"); bar.style.width = Math.round((1 - g.gap) * 100) + "%";
-    // The bar and dots are decoration (aria-hidden); the same facts are in the
-    // "solved / target" and "n / 5" text, so nothing depends on colour or shape alone.
-    const dots = el("span", {class: "dots", "aria-hidden": "true"}, "\u25CF".repeat(g.weight), el("s", null, "\u25CF".repeat(5 - g.weight)));
-    // "not in paste" is said in words: a missing topic is counted as 0 but was not measured as 0.
-    body.append(el("tr", null, el("td", null, el("div", null, ext(topicUrl(rep, g.topic), g.topic),
-        g.in_paste ? null : el("span", {class: "flag"}, "not in your paste, counted as 0"))),
-      el("td", {"data-label": "Coverage"}, el("div", {class: "meter", "aria-hidden": "true"}, bar)),
-      el("td", {class: "num", "data-label": "Solved / target"}, `${g.solved} / ${g.target}`),
-      el("td", {"data-label": "Weight"}, el("span", {class: "weight"}, `${g.weight} / 5`, dots)),
-      el("td", {class: "num", "data-label": "Priority"}, g.priority.toFixed(2))));
-  }
-}
-// The gap rows carry no URL; practice entries do. For other topics build the
-// same LeetCode tag URL the server does (report.leetcode_topic_url).
-function topicUrl(rep, topic) {
-  const p = rep.practice.find(x => x.topic === topic);
-  return p ? p.topic_url : "https://leetcode.com/tag/" + encodeURIComponent(topic.toLowerCase().replace(/[()]/g, "").replace(/ /g, "-")) + "/";
-}
+  <main class="main" id="main" tabindex="-1">
+    <div class="status-line"><span id="reportMsg" role="status"></span></div>
+    <div id="reportErrBox" class="status-line" hidden><span id="reportErr" class="err" role="alert"></span><button id="retry" class="btn quiet sm" type="button">Try again</button></div>
 
-function problemNode(p) {
-  const hints = el("ol", {class: "hints", "aria-live": "polite"});
-  const addHint = (n, text) => hints.append(el("li", null, el("b", null, ["Nudge", "Approach", "Key step"][n - 1] + ` (hint ${n} of 3)`), text));
-  p.hints.forEach((h, i) => addHint(i + 1, h));
-  let shown = p.max_hint;
-  const info = el("span", {role: "status"});
-  const btn = el("button", {class: "ghost small", type: "button", "aria-label": "Show next hint for " + p.title});
-  const refresh = () => {
-    btn.textContent = shown < 3 ? `Show hint ${shown + 1} of 3` : "All hints shown";
-    btn.disabled = shown >= 3;
-    info.textContent = shown === 0 ? "Try without a hint first." : "";
-  };
-  btn.addEventListener("click", async () => {
-    btn.disabled = true;
-    try {
-      const r = await api(needUser() + "/hint", {slug: p.slug, level: shown + 1});
-      shown = r.level; addHint(r.level, r.hint);
-      if (sel.value === "todo") sel.value = "attempting";   // the server stores the same change (see /hint)
-    } catch (e) { info.textContent = e.message; }
-    refresh();
-  });
-  const sel = el("select", {"aria-label": "Status of " + p.title},
-    ...[["todo", "To do"], ["attempting", "Attempting"], ["solved", "Solved"]].map(([v, t]) => el("option", {value: v}, t)));
-  sel.value = p.status;
-  sel.addEventListener("change", async () => {
-    try { await api(needUser() + "/progress", {slug: p.slug, status: sel.value}); await loadReport({fillForm: false}); }
-    catch (e) { info.textContent = e.message; }
-  });
-  refresh();
-  return el("div", {class: "prob"},
-    el("div", {class: "head"}, ext(p.url, p.title), el("span", {class: "pill " + p.difficulty}, p.difficulty), sel),
-    hints, el("div", {class: "hintbar"}, btn, info));
-}
-function renderPractice(rep) {
-  const box = $("practice"); box.replaceChildren();
-  $("solvedHere").replaceChildren();
-  if (!rep.has_skills) return box.append(el("div", {class: "empty"}, "Appears after you save your skills."));
-  // Empty state: every target met means there is no gap to list (not "six gaps of 0").
-  if (!rep.practice.length) box.append(el("div", {class: "empty"}, "All targets in this goal are met, so no topic is listed as a gap. Raise the goal (longer timeline, company topics) to see more."));
-  for (const t of rep.practice) {
-    const g = rep.gaps.find(x => x.topic === t.topic);
-    const card = el("div", {class: "topic"},
-      el("div", {class: "th"}, el("h3", null, t.topic), ext(t.topic_url, `All ${t.topic} problems on LeetCode`)),
-      el("div", {class: "meta"}, `${g.solved} of ${g.target} solved \u00B7 weight ${g.weight} \u00B7 priority ${g.priority.toFixed(2)}`));
-    if (t.also_counts_toward.length) card.append(el("div", {class: "meta"},
-      `These problems usually also count toward: ${t.also_counts_toward.join(", ")} (overlapping topics share one slot; hand-chosen grouping).`));
-    if (!t.problems.length) card.append(el("div", {class: "empty"}, "No curated problems for this topic yet. Use the LeetCode topic link above."));
-    for (const p of t.problems) card.append(problemNode(p));
-    box.append(card);
-  }
-  if (rep.solved_here.length) {
-    const list = el("div", {class: "topic"}, el("div", {class: "th"}, el("h3", null, `Marked solved here (${rep.solved_here.length})`)),
-      el("div", {class: "meta"}, "Change the status to move a problem back into the practice list."));
-    for (const p of rep.solved_here) list.append(problemNode(p));
-    $("solvedHere").append(list);
-  }
-}
+    <section class="sheet" id="emptyState" aria-labelledby="h-empty">
+      <div class="empty">
+        <div>
+          <h2 id="h-empty">No report yet</h2>
+          <p id="emptyText">Paste your LeetCode Skills panel and the gaps against your goal appear here.</p>
+          <div class="actions">
+            <button id="emptyPaste" class="btn" type="button">Paste skills</button>
+            <button id="emptyExample" class="btn quiet" type="button">Load example data</button>
+          </div>
+        </div>
+        <div class="ghost" aria-hidden="true">
+          <div><b></b><span class="meter"><i class="w-82"></i></span></div>
+          <div><b></b><span class="meter"><i class="w-54"></i></span></div>
+          <div><b></b><span class="meter"><i class="w-31"></i></span></div>
+          <div><b></b><span class="meter"><i class="w-12"></i></span></div>
+          <div><b></b><span class="meter missing"></span></div>
+        </div>
+      </div>
+    </section>
 
-// fillForm: overwrite the goal form (and the difficulty boxes) with what is
-// saved. True only for the explicit Load and the first load.
-// Saving the goal or skills, or changing a problem's status, must NOT do it: that used to
-// wipe goal edits the user had typed but not saved yet.
-async function loadReport({fillForm = true} = {}) {
-  const base = needUser();
-  // Loading state: say so in the three report areas instead of leaving stale content.
-  $("insights").replaceChildren(el("li", {class: "empty"}, "Loading report..."));
-  let rep;
-  try { rep = await api(base + "/report"); }
-  catch (e) {  // error state: do not leave "Loading..." on screen
-    $("insights").replaceChildren(el("li", {class: "empty msg err"}, "Could not load the report: " + e.message));
-    throw e;
-  }
-  if (fillForm) {
-    fillProfile(rep.profile);
-    // Show the saved difficulty split so the user can see (and correct) what the insight uses.
-    const d = rep.difficulty;
-    for (const [id, key] of [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]) $(id).value = d ? d[key] : "";
-  }
-  if (rep.cf_handle && !$("handle").value) $("handle").value = rep.cf_handle;
-  renderInsights(rep); renderGaps(rep); renderPractice(rep);
-  return rep;
-}
+    <div class="sheet" id="report" hidden>
+      <header class="report-head">
+        <h2 id="h-report">Gap report</h2>
+        <span class="meta" id="reportMeta"></span>
+        <span class="tag">Provisional</span>
+        <details class="more">
+          <summary>How this is scored</summary>
+          <div>
+            <p><b>priority = weight &times; gap</b>, where gap = 1 &minus; solved &divide; target, never below 0. Topics are sorted by priority.</p>
+            <p>Weights, targets and insight thresholds are hand-written starting points, not measured interview frequencies for any company or role. Topics you list under a company gain weight; the timeline scales targets; a custom goal can be passed on the command line (<code>--goal-file</code>).</p>
+            <p>Rows overlap: one binary-tree problem usually counts for Tree, Binary Tree and DFS or BFS, so rows are not separate amounts of work. LeetCode counts accepted problems only, so a gap means under-practised, not failed.</p>
+          </div>
+        </details>
+      </header>
 
-// ---- 6. Codeforces ----------------------------------------------------------
-function renderCf(d) {
-  const weak = el("div", null, el("h4", null, "Weakest tags (solve rate, with sample size)"));
-  if (d.weak_tags.length) {
-    const ul = el("ul");
-    for (const w of d.weak_tags) ul.append(el("li", null, `${w.tag}: ${w.solved} of ${w.attempted} attempted problems solved (${Math.round(w.solve_rate * 100)}%; plausibly no higher than ${Math.round(w.rate_upper * 100)}%)`));
-    weak.append(ul, el("div", {class: "msg"}, d.note));
-  } else weak.append(el("div", {class: "empty"}, `No tag qualifies: a tag needs ${d.min_attempted}+ attempted problems and a solve rate below 100% (provisional rule; a 0-of-3 tag is not evidence). Suggestions follow your LeetCode gap topics instead.`));
-  const sug = el("div", null, el("h4", null, "Suggested problems"),
-    el("div", {class: "msg gapbelow"}, "The rating band is a provisional choice: the median shown here up to 200 above it, or 800-1200 without history."));
-  for (const s of d.suggestions) {
-    // Name the Codeforces tag that was really queried: "Backtracking" problems are in fact "brute force" results.
-    const what = s.basis === "gap-topic" ? `${s.for} \u2192 closest Codeforces tag: ${s.cf_tag} (approximate)` : `Codeforces tag: ${s.cf_tag}`;
-    sug.append(el("div", {class: "msg"}, `${what} \u00B7 rating ${s.lo}-${s.hi}`));
-    const ul = el("ul");
-    for (const p of s.problems) ul.append(el("li", null, ext(p.url, p.name), ` (${p.rating})`));
-    if (!s.problems.length) ul.append(el("li", {class: "empty"}, "No unsolved problem found in this band."));
-    sug.append(ul);
-  }
-  if (!d.suggestions.length) sug.append(el("div", {class: "empty"}, "None available."));
-  $("cf").replaceChildren(el("div", {class: "cfgrid"},
-    el("div", null, el("h4", null, "Median rating of solved problems"), el("p", {class: "stat"}, String(d.level)),
-      el("p", {class: "msg gapbelow"}, "Not your Codeforces rating. It is the median rating of the rated problems you solved (800 if none), so it reflects which problems you chose. Provisional."), weak),
-    sug));
-}
+      <dl class="summary" id="summary" aria-label="Summary"></dl>
 
-// ---- wiring -----------------------------------------------------------------
-// Wrap a click handler: disable the button while it runs, show errors in a message slot.
-function action(btnId, msgId, working, fn) {
-  $(btnId).addEventListener("click", async () => {
-    $(btnId).disabled = true; say(msgId, working);
-    try { say(msgId, (await fn()) || "", "ok"); } catch (e) { say(msgId, e.message, "err"); }
-    $(btnId).disabled = false;
-  });
-}
-action("load", "profileMsg", "Loading...", async () => { await loadReport(); return "Loaded."; });
-action("saveProfile", "profileMsg", "Saving...", async () => {
-  const r = await api(needUser() + "/profile", {role: $("role").value, weeks: Number($("weeks").value), companies: readCompanies()});
-  await loadReport({fillForm: false});   // the form already shows exactly what was just saved
-  // A typo would otherwise sit at a 100% gap forever, so name what did not match.
-  return r.unknown_topics.length
-    ? `Goal saved. Not a known Skills-panel label, kept as typed: ${r.unknown_topics.join(", ")}. It only counts if your paste uses the same name.`
-    : "Goal saved.";
-});
-action("saveSkills", "skillsMsg", "Parsing...", async () => {
-  const body = {text: $("skills").value};
-  const [e, m, h] = ["easy", "medium", "hard"].map(k => $(k).value.trim());
-  // Send the difficulty split only if at least one box was filled: all-empty means "not given", not "zero".
-  if (e || m || h) body.difficulty = {Easy: Number(e) || 0, Medium: Number(m) || 0, Hard: Number(h) || 0};
-  const r = await api(needUser() + "/skills", body);
-  await loadReport({fillForm: false});
-  for (const [id, key] of [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]]) if (r.difficulty) $(id).value = r.difficulty[key];
-  const miss = r.missing_goal_topics.length;
-  return `Saved ${r.parsed} topics.` + (miss ? ` ${miss} goal topic(s) were not in the paste (counted as 0; see the gap table).` : "")
-    + (r.difficulty_carried_forward ? " Difficulty counts kept from your last save." : "");
-});
-action("syncCf", "cfMsg", "Contacting Codeforces (about 8 seconds)...", async () => {
-  renderCf(await api(needUser() + "/codeforces", {handle: $("handle").value.trim()}));
-  return "Synced.";
-});
-$("addco").addEventListener("click", () => companyRow());
+      <section aria-labelledby="h-insights">
+        <div class="sec-head"><h3 id="h-insights">Insights</h3><p>Rules with the numbers behind them.</p></div>
+        <ul id="insights" class="insights"></ul>
+      </section>
 
-// ---- theme toggle -----------------------------------------------------------
-// The button names the theme you would switch TO, and aria-pressed tells
-// assistive technology whether dark is on, so state is not shown by colour alone.
-function paintThemeButton() {
-  const dark = document.documentElement.dataset.theme === "dark";
-  $("theme").textContent = dark ? "Light" : "Dark";
-  $("theme").setAttribute("aria-label", "Use " + (dark ? "light" : "dark") + " theme");
-  $("theme").setAttribute("aria-pressed", String(dark));
-}
-$("theme").addEventListener("click", () => {
-  const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-  const apply = () => { document.documentElement.dataset.theme = next; paintThemeButton(); };
-  try { localStorage.setItem("prepgap-theme", next); } catch (e) { /* private mode: choice lasts for this page only */ }
-  // Wipe only where the API exists AND the user has not asked for less motion.
-  if (document.startViewTransition && !matchMedia("(prefers-reduced-motion: reduce)").matches) document.startViewTransition(apply);
-  else apply();
-});
-paintThemeButton();
+      <section aria-labelledby="h-gaps">
+        <div class="sec-head"><h3 id="h-gaps">Coverage</h3><p>Solved against target, largest priority first.</p><span class="tag">Provisional weights and targets</span></div>
+        <p id="gapsNote" class="caveat-line" hidden></p>
+        <table class="cov" role="table" aria-labelledby="h-gaps">
+          <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">Topic</th><th scope="col" role="columnheader">Coverage</th><th scope="col" role="columnheader" class="r">Solved / target</th><th scope="col" role="columnheader">Weight</th><th scope="col" role="columnheader" class="r">Priority</th></tr></thead>
+          <tbody id="gaps" role="rowgroup"></tbody>
+          <tbody id="gapsMet" role="rowgroup" hidden></tbody>
+        </table>
+        <button id="metToggle" class="btn quiet sm" type="button" aria-expanded="false" aria-controls="gapsMet" hidden><span id="metLabel"></span><svg class="icon chev" aria-hidden="true" focusable="false"><use href="#i-chev"/></svg></button>
+      </section>
 
-(async function init() {
-  $("user").value = user;
-  const {roles, topics} = await api("/api/roles");
-  $("knownTopics").textContent = topics.join(", ");
-  for (const r of roles) $("role").append(el("option", {value: r}, r));
-  $("role").value = "sde-general";
-  companyRow();
-  const blank = {has_skills: false, insights: [], gaps: [], practice: [], solved_here: [], missing_goal_topics: []};
-  renderInsights(blank); renderGaps(blank); renderPractice(blank);
-  if (user) loadReport().catch(e => say("profileMsg", e.message, "err"));
-})();
-</script>
+      <section aria-labelledby="h-practice">
+        <div class="sec-head"><h3 id="h-practice">Practise next</h3><p>Up to three problems for each of your largest gaps.</p><span class="tag">Provisional picks</span></div>
+        <div id="practice" class="groups"></div>
+        <details class="more sec-foot">
+          <summary>About these picks and hints</summary>
+          <div>
+            <p>Six topics at most. Tree, Binary Tree, DFS and BFS share one slot because they overlap (a hand-chosen grouping).</p>
+            <p>Links and difficulty labels were entered by hand and are not verified against LeetCode. If a link fails, use the topic link.</p>
+            <p>Hints are written for this project and reveal one step at a time. Each new reveal is logged so hint use can be measured later.</p>
+          </div>
+        </details>
+      </section>
+    </div>
+
+    <section class="sheet" aria-labelledby="h-cf">
+      <div>
+        <div class="sec-head"><h2 id="h-cf" class="sec">Codeforces</h2><p>Optional. Finds weak tags from your public submissions.</p><span class="tag">Provisional tag mapping</span></div>
+        <form class="cf-form" id="cfForm" novalidate>
+          <div><label for="handle">Codeforces handle</label><input id="handle" name="handle" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="cfErr"></div>
+          <button id="syncCf" class="btn" type="submit">Sync</button>
+        </form>
+        <p id="cfErr" class="err mt-2" role="alert"></p>
+        <div class="cf-progress" id="cfProgress" hidden>
+          <div class="track" aria-hidden="true"><i id="cfBar"></i></div>
+        </div>
+        <p id="cfMsg" class="msg mt-2" role="status"></p>
+        <div id="cf" class="cf-out"></div>
+        <details class="more sec-foot">
+          <summary>How sync works</summary>
+          <div>
+            <p>Uses the official public Codeforces API with your public handle. No password or key.</p>
+            <p>It takes about 8 seconds: calls are spaced 2 seconds apart to respect their rate limit, and one sync per account is allowed per minute.</p>
+            <p>The LeetCode-topic to Codeforces-tag mapping is approximate.</p>
+          </div>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <footer>A learning project. It links to LeetCode and Codeforces and copies no problem content from either. Display type: Bricolage Grotesque (<a href="/fonts/OFL.txt">SIL OFL</a>).</footer>
+</div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script src="/static/app.js"></script>
 </body>
 </html>

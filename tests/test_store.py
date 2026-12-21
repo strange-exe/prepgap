@@ -2,13 +2,13 @@ import os
 import tempfile
 import unittest
 
+import support
 from prepgap.store import Store
 
 
 class StoreTest(unittest.TestCase):
     def setUp(self):
-        self.s = Store(":memory:")
-        self.addCleanup(self.s.close)
+        self.s = support.new_store(self)
 
     def test_profile_roundtrip_and_overwrite(self):
         self.assertIsNone(self.s.get_profile("u"))
@@ -59,6 +59,7 @@ class StoreTest(unittest.TestCase):
         self.s.set_cf_handle("u1", "other")
         self.assertEqual(self.s.get_cf_handle("u1"), "other")
 
+    @unittest.skipIf(support.PG_URL, "about SQLite files")
     def test_file_db_persists_across_instances(self):
         with tempfile.TemporaryDirectory() as d:
             path = os.path.join(d, "p.db")

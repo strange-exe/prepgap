@@ -8,39 +8,39 @@ sub-command would force a sub-command word in front of the old usage and
 break it. (Cost: a skills file literally named "serve" needs "./serve".)
 """
 import argparse
-import ipaddress
+import os
 import sys
 
 
 def serve(argv: list[str]) -> None:
+    from . import config
+    production = config.is_production(os.environ)
     ap = argparse.ArgumentParser(prog="prepgap serve", description="Run the prepgap web app")
-    # 127.0.0.1 by default: the app has no login, so it must not be reachable
-    # from other machines unless the user explicitly asks for that.
-    ap.add_argument("--host", default="127.0.0.1")
-    ap.add_argument("--port", type=int, default=8000)
-    ap.add_argument("--allow-remote", action="store_true",
-                    help="required to bind a non-loopback address; the app has NO authentication")
+    # Defaults (config.server_options): 127.0.0.1:8000 for development. With
+    # PREPGAP_ENV=production: 0.0.0.0 and the port in $PORT, because the host's
+    # HTTPS proxy connects from outside the container. The app itself speaks
+    # plain HTTP either way; over a network that is only safe behind such a proxy.
+    ap.add_argument("--host", default=None)
+    ap.add_argument("--port", type=int, default=None)
     a = ap.parse_args(argv)
-    if not _is_loopback(a.host):
-        # The app has no accounts: anyone who can reach it can read or
-        # overwrite any user's rows and trigger Codeforces calls. So a public
-        # bind must be a deliberate, typed-out decision, never an accident.
-        if not a.allow_remote:
-            ap.error(f"--host {a.host} would expose the app to other machines, and it has no "
-                     "authentication. Add --allow-remote only if you accept that.")
-        print(f"WARNING: serving on {a.host} WITHOUT authentication. Anyone who can reach this "
-              "address can read or overwrite every user's data.", file=sys.stderr)
+    if production:
+        # Checked before anything is imported or opened, so the host's deploy
+        # log shows these few lines and not a traceback.
+        problems = config.production_problems(os.environ)
+        if problems:
+            sys.exit(config.refusal(problems))
+    options = config.server_options(os.environ, a.host, a.port)
+    if options["host"] not in ("127.0.0.1", "localhost", "::1") and not production:
+        print(f"NOTE: serving on {options['host']} without PREPGAP_ENV=production. Session cookies are not "
+              "marked Secure and no HSTS header is sent. For anything public, put an HTTPS proxy "
+              "in front and set PREPGAP_ENV=production.", file=sys.stderr)
+    import logging
+
     import uvicorn  # imported here so the plain CLI works without web dependencies
-    uvicorn.run("prepgap.web:create_app", factory=True, host=a.host, port=a.port)
-
-
-def _is_loopback(host: str) -> bool:
-    if host == "localhost":
-        return True
-    try:
-        return ipaddress.ip_address(host).is_loopback
-    except ValueError:
-        return False  # some other hostname: assume it is reachable from outside
+    from .oauth import RedactQuery
+    # The provider callback URL carries a one-time code: keep it out of the access log.
+    logging.getLogger("uvicorn.access").addFilter(RedactQuery())
+    uvicorn.run("prepgap.web:create_app", factory=True, **options)
 
 
 def report(argv: list[str]) -> None:

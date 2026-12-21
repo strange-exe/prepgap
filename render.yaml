@@ -1,0 +1,46 @@
+# Render Blueprint: describes the one web service this app needs.
+# In the Render dashboard: New > Blueprint, then pick this repository.
+# Step-by-step instructions: docs/DEPLOY.md
+#
+# There is NO database block on purpose. The database lives on Neon
+# (DATABASE_URL below). Render's own free Postgres is deleted 30 days after
+# it is created, which would take every account with it.
+#
+# No secret is written in this file. `sync: false` means "ask for the value in
+# the dashboard and keep it there": Render prompts for it when the Blueprint is
+# first created.
+services:
+  - type: web
+    name: prepgap
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    # With PREPGAP_ENV=production the app also switches on Secure cookies and
+    # HSTS, reads the client address from the proxy's header, and refuses to
+    # start if DATABASE_URL or PREPGAP_BASE_URL is missing (prepgap/config.py).
+    startCommand: python -m prepgap serve --host 0.0.0.0 --port $PORT
+    # Render calls this path to decide whether a deploy is healthy. It answers
+    # 200 only if the app can reach its database.
+    healthCheckPath: /healthz
+    envVars:
+      - key: PREPGAP_ENV
+        value: production
+      # The Python version the test suite was run with.
+      - key: PYTHON_VERSION
+        value: "3.13.18"
+      # Neon's POOLED connection string (its host name contains "-pooler").
+      - key: DATABASE_URL
+        sync: false
+      # The public address of this service: https://<name>.onrender.com, no path.
+      - key: PREPGAP_BASE_URL
+        sync: false
+      # Optional: "Sign in with Google / GitHub". Leave empty to keep them off
+      # (README, "Sign-in providers").
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GITHUB_CLIENT_ID
+        sync: false
+      - key: GITHUB_CLIENT_SECRET
+        sync: false

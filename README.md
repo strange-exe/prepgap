@@ -5,7 +5,13 @@ your LeetCode Skills panel, and it shows which topics are under-practised
 relative to that goal, with a short list of problems and stepwise hints for
 each. It is an education and portfolio project, not a product.
 
-![Screenshot of the report page](docs/screenshot.png)
+![The gap report on a desktop screen, light theme](docs/desktop-light.png)
+
+| Dark theme | Phone |
+| --- | --- |
+| ![The gap report in the dark theme](docs/desktop-dark.png) | ![The gap report on a 390 px wide phone](docs/phone-light.png) |
+
+![The signed-out view with the sign-in form](docs/signin-light.png)
 
 ## What it does
 
@@ -82,9 +88,23 @@ goal as JSON on the command line (`--goal-file`, `{"Topic": [weight, target]}`).
 pip install -r requirements.txt
 python3 -m prepgap serve              # http://127.0.0.1:8000
 python3 -m prepgap serve --port 8765
-python3 -m prepgap serve --host 0.0.0.0 --allow-remote   # refused without the flag: there is no login
 PREPGAP_DB=/path/to/file.db python3 -m prepgap serve   # default ./prepgap.db
+PREPGAP_ENV=production python3 -m prepgap serve        # only behind an HTTPS proxy, see below
+DATABASE_URL=postgresql://... python3 -m prepgap serve # Postgres instead of the SQLite file
 ```
+
+To put it on the internet (Render free web service + Neon Postgres), follow
+[docs/DEPLOY.md](docs/DEPLOY.md).
+
+Open the page, choose "Create account", and pick a username and a password.
+The server still binds to 127.0.0.1 by default. For anything reachable by
+other people, put a reverse proxy that terminates HTTPS in front of it and set
+`PREPGAP_ENV=production`: session cookies are then marked `Secure` (and named
+with the `__Host-` prefix) and a `Strict-Transport-Security` header is sent.
+Without HTTPS, passwords and session cookies cross the network in clear text.
+No secret is needed for password accounts: there is no signing key, because
+sessions are random tokens looked up in the database. The only secrets are the
+optional provider client secrets (see "Sign-in providers").
 
 The original command-line report still works and needs no dependencies:
 
@@ -93,10 +113,17 @@ python3 -m prepgap data/skills_sample.txt
 python3 -m prepgap data/skills_sample.txt --goal backend --top 4
 ```
 
-Tests (standard library `unittest`; no network is used):
+Tests (standard library `unittest`; no network is used; SQLite):
 
 ```
 python3 -m unittest discover -s tests
+```
+
+The same suite can be pointed at a Postgres server you run yourself (each test
+gets its own schema and drops it afterwards; use a throwaway database):
+
+```
+PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 -m unittest discover -s tests
 ```
 
 ## Layout
@@ -109,18 +136,264 @@ python3 -m unittest discover -s tests
 | `prepgap/insights.py` | rule-based insights |
 | `prepgap/catalog.py`, `data/catalog/` | curated problems and original hints |
 | `prepgap/cf.py` | Codeforces official API and per-tag statistics |
-| `prepgap/store.py` | SQLite persistence |
-| `prepgap/web.py`, `prepgap/static/index.html` | FastAPI app and the single page |
+| `prepgap/store.py` | every query, written once (data, users, sessions, login-attempt log) |
+| `prepgap/db.py` | the two engines behind the store: SQLite and Postgres (placeholders, ids, connections, errors) |
+| `prepgap/config.py` | production rules: required settings, host and port, proxy headers |
+| `render.yaml`, `docs/DEPLOY.md` | Render Blueprint and the step-by-step deployment guide |
+| `prepgap/auth.py` | password hashing, session tokens, username and password rules, throttle limits |
+| `prepgap/oauth.py` | optional sign-in with Google or GitHub: configuration, state and PKCE, the token and userinfo calls |
+| `.env.example` | the list of environment variables, with empty values |
+| `prepgap/web.py` | FastAPI app: routes, the session dependency, CSRF check, security headers |
+| `prepgap/static/index.html`, `app.js`, `app.css`, `theme.js` | the single page; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |
+| `prepgap/static/fonts/` | self-hosted display font (Bricolage Grotesque, SIL OFL 1.1, Latin subset) and its licence |
+
+## Accounts and security
+
+**The model.** An account is a username (3-32 characters of `a-z 0-9 _ -`,
+stored lowercased) and a password (10-256 characters, no composition rules).
+Nothing else is collected. Every data route is `/api/me/...` and takes the
+user from the session cookie only; rows are keyed by the numeric account id,
+which never appears in a URL or request body, so one account has no way to
+name another's rows.
+
+| Concern | What the code does | Where |
+| --- | --- | --- |
+| Password storage | scrypt, N=2^15, r=8, p=3, 16-byte salt per user, stored as `scrypt$N$r$p$salt$hash` so parameters can be raised later; constant-time comparison | `auth.py` |
+| Username probing | the login answer and its hashing cost are the same for an unknown user and a wrong password | `auth.py`, `web.py` |
+| Guessing | per 15 minutes: 5 failures per username from one client address, 50 per username from all addresses together, 30 per address across usernames, then 429 with `Retry-After`. Each attempt is recorded BEFORE the password hash, in the same transaction as the check, so a parallel burst cannot outrun the count. Counters live in the database | `web.py` `login`, `reserve`; `store.py` `reserve_events` |
+| Cost of a request | request bodies over 64 kB are refused (413) before they are read; every login attempt, right or wrong, counts toward 60 per address per 15 minutes; at most 12 password hashes run or wait at once (others get 503); at most 10 live sessions per account | `web.py` `BodyLimit`, `auth.py` |
+| Error replies | a 422 names the field and the problem but never repeats the input; an unhandled error is a fixed 500 with the same security headers, logged by type and code path without its message | `web.py` `invalid_body`, `guard` |
+| Sessions | 256-bit random token in a cookie (`HttpOnly`, `SameSite=Lax`, `Path=/`, `Secure` in production); only its SHA-256 is stored; fixed 14-day life; a new token at every sign-in; sign-out deletes the row | `web.py`, `store.py` |
+| CSRF | `SameSite=Lax`, plus an Origin/Referer check against the request host, plus a required `application/json` content type on every write | `web.py` `csrf_problem` |
+| XSS | no `innerHTML` with user or server text; CSP `script-src 'self'` with no inline script or style | `app.js`, `web.py` `CSP` |
+| Other headers | `frame-ancestors 'none'`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, HSTS in production, `Cache-Control: no-store` on `/api` | `web.py` `guard` |
+| Deleting data | "Delete account" asks for the password again (or, for an account with no password, the typed username) and removes the user, every data row, every session and every provider link in one transaction | `store.py` `delete_user` |
+| Provider sign-in | off until configured; started only by a same-origin POST from the page; random `state` in a 10-minute `HttpOnly` cookie (`__Host-` prefix in production, so no other host can plant it), compared in constant time, single use; PKCE S256 for Google; callback URL from `PREPGAP_BASE_URL`, never from `Host`; accounts found by (provider, provider user id) only, never by email; fixed redirect targets | `oauth.py`, `web.py` `oauth_callback` |
+
+**Limits, stated plainly.**
+
+- **No password reset.** There is no email address on an account, so a
+  forgotten password cannot be recovered; the account and its data are lost.
+  The sign-in form says so. Use a password manager.
+- **The username lock can still be used against you, with more effort.** Five
+  failures lock a username only for the address they came from, so one
+  stranger no longer locks you out (and cannot block "Delete account", which
+  has its own counter). But 50 failures from several addresses together lock
+  the username for everyone for 15 minutes; about ten cooperating addresses
+  can do that. The other side of the same trade: guessing spread over many
+  addresses gets up to 50 tries per 15 minutes instead of 5. That is the
+  accepted price of stopping unlimited guessing without CAPTCHAs or email.
+- **Limits can refuse honest people.** A login that is still being hashed
+  holds its failure slots, the hash queue answers 503 when full, signing in
+  on an eleventh device ends the oldest session, and attempts that end in
+  "username taken" count toward the signup limit.
+- **Signup shows whether a username is taken** (a clear 409). Without email
+  there is no way to hide that; the login form stays generic.
+- **Address-based limits are coarse.** People behind one NAT share a limit,
+  and one person with many addresses (an IPv6 range, a botnet) has many
+  limits. Behind a reverse proxy the address comes from `X-Forwarded-For`,
+  read from the right (see "Limitations"). The numbers (5, 50, 30, 60 logins,
+  20 signups per hour, 10 Codeforces syncs) are provisional.
+- **Not built:** email verification, two-factor login, a check of passwords
+  against breach lists, changing a password or username, a "sign out
+  everywhere" button, an audit log, encryption of the SQLite file at rest.
+- **On `http://localhost` cookies are not separated by port.** A page served
+  from another local port can set this app's cookies, including the `state`
+  cookie of a provider sign-in. The `__Host-` prefix that prevents this needs
+  HTTPS, so it applies in production only. Do not run untrusted local web
+  servers next to a development copy.
+- **TLS is not provided by the app.** See "Run".
+- **Not reviewed by a security professional.** The tests in
+  `tests/test_auth.py` and `tests/test_hardening.py` (one class per audit finding) check the behaviours listed above; they do not prove
+  the absence of other flaws.
+- **Data from before accounts existed is not migrated.** Rows saved under the
+  old free-text labels stay in the file but no account can reach them. Start
+  with a fresh database file, or delete the old one.
+
+## Sign-in providers
+
+"Continue with Google" and "Continue with GitHub" are **off by default**. The
+buttons appear only when the server has the settings below; without them the
+page shows the username-and-password form alone.
+
+> **Not tested against the real providers.** No Google or GitHub credentials
+> exist for this project yet, so the real round trip has **not** been run. The
+> tests in `tests/test_oauth.py` use an in-process fake provider. Expect to
+> fix something on the first real attempt, and try it with a throwaway account.
+
+**1. Decide the base URL.** This is the public address of the app, scheme and
+host only: `https://prepgap.onrender.com` when deployed, or
+`http://localhost:8000` on your own machine. It must be `https` except for
+`localhost` / `127.0.0.1`. The two callback URLs are built from it:
+
+```
+<base>/api/auth/google/callback
+<base>/api/auth/github/callback
+```
+
+They must match what you register character for character (scheme, host,
+port, no trailing slash). Open the app at that same address: the sign-in
+cookie is tied to the host, so starting at `127.0.0.1` with a base URL of
+`localhost` ends in "that sign-in attempt expired".
+
+**2. Register with Google.** Google Cloud console > APIs & Services >
+Credentials > Create credentials > OAuth client ID. (A new project is first
+asked to fill in the OAuth consent screen.) Application type: **Web
+application**. Under "Authorized redirect URIs" add
+`<base>/api/auth/google/callback`. Copy the client ID and the client secret.
+
+**3. Register with GitHub.** GitHub > Settings > Developer settings > OAuth
+Apps > New OAuth App. "Homepage URL": `<base>`. "Authorization callback URL":
+`<base>/api/auth/github/callback`. Create it, then "Generate a new client
+secret". Copy the client ID and the secret. (An OAuth App, not a GitHub App.)
+
+**4. Set the environment variables.** The app reads them from the process
+environment only. It does not load `.env` files (no extra dependency), so
+either export them in the shell that starts the server:
+
+```
+export PREPGAP_BASE_URL=http://localhost:8000
+export GOOGLE_CLIENT_ID=...        # from step 2
+export GOOGLE_CLIENT_SECRET=...
+export GITHUB_CLIENT_ID=...        # from step 3
+export GITHUB_CLIENT_SECRET=...
+python3 -m prepgap serve
+```
+
+or enter the same names in your host's settings page (on Render: the
+service's "Environment" tab), together with `PREPGAP_ENV=production`.
+`.env.example` lists every variable with empty values. The two
+`*_CLIENT_SECRET` values are secrets: never commit them (`.env` is in
+`.gitignore`), never paste them into an issue or a chat.
+
+A provider is switched on only when **both** of its values **and**
+`PREPGAP_BASE_URL` are set. You can configure one provider and leave the
+other off. If the base URL is missing or malformed, the server logs one
+warning at start-up (provider names only) and keeps both off.
+`GET /api/auth/providers` shows what the server decided.
+
+**What happens on sign-in.** The first sign-in with a provider account
+creates a prepgap account with a username made from your provider login or
+display name (`Asha Rao` becomes `asha-rao`; a number is added if the name is
+taken) and no password. Later sign-ins with the same provider account reach
+the same prepgap account. What is stored: the provider's name and its numeric
+id for you. Not stored: your email, your provider access token (used once to
+ask "who is this?", then dropped), anything else from your profile.
+
+**Limits of this part.**
+
+- **Accounts are never joined.** Google and GitHub sign-ins are two separate
+  prepgap accounts even with the same email, and neither is joined to a
+  password account. This is deliberate: matching by email would let anyone
+  who can get that email shown at a provider take over the account. The cost:
+  there is no "link another sign-in method" yet, and no way to add a password
+  to a provider account.
+- **Losing the provider account loses the prepgap account.** There is no
+  other way in.
+- **Deleting a provider account** asks you to type the username. That guards
+  against a stray click; it is not a second proof of identity the way the
+  password is.
+- **Google's ID token is not read.** The user id comes from Google's userinfo
+  endpoint over TLS, which avoids hand-written token validation.
+- **PKCE is sent to Google only**, as specified for this project. The client
+  secret and `state` protect the GitHub flow.
+- **The limits are provisional:** 30 callbacks per client address per 15
+  minutes (only callbacks that pass the `state` check are counted, so another
+  website cannot use the budget up), and new provider accounts count toward
+  the 20-signups-per-hour limit.
+- **A sign-in is started by a POST from the page**, not by a link, so another
+  site cannot send a visitor into the flow. If the callback arrives while a
+  different account is signed in, the session is still replaced without a
+  question; that case is not handled specially.
+- **Signing out here does not sign you out of Google or GitHub**, and revoking
+  the app at the provider does not end an existing prepgap session (14 days at most).
+
+## Database
+
+**Two engines, one set of queries.** With `DATABASE_URL` set the app uses
+Postgres through psycopg 3; without it, a SQLite file (`PREPGAP_DB`, default
+`./prepgap.db`). SQLite stays the default because local use and the tests then
+need no server. Postgres is for deployment: a free web host wipes its disk on
+every restart, so a SQLite file there would lose every account.
+
+`store.py` holds each query once. `db.py` holds only what differs:
+
+| Difference | SQLite | Postgres | Where it is handled |
+| --- | --- | --- | --- |
+| Placeholders | `?` | `%s` | queries are written with `?`; `db.to_format_style` rewrites them |
+| Auto ids | `INTEGER PRIMARY KEY AUTOINCREMENT` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `{autoid}` in the schema |
+| Connections | one, behind a lock | a few short-lived ones, replaced when dropped | `db.Sqlite`, `db.Postgres` |
+| Errors | `sqlite3.IntegrityError` | `psycopg.IntegrityError`, `OperationalError` | both become `db.IntegrityError` / `db.Unavailable` |
+| Upsert | `ON CONFLICT ... DO UPDATE` | the same text | nothing to do |
+| Id of a new row | `RETURNING id` | the same text | nothing to do |
+| Timestamps | text or integer made in Python | the same | nothing to do: no engine date functions are used |
+
+Two details that are easy to trip over:
+
+- `user` is a reserved word in Postgres (a bare `user` means "the role I am
+  connected as", so `WHERE user = ...` runs without error and matches nothing).
+  Every query writes the column as `"user"`.
+- Values are always passed as parameters, on both engines. The placeholder
+  rewrite changes the markers only.
+
+**Tables are created at start-up** with `CREATE TABLE IF NOT EXISTS`. This is a
+deliberate simplification instead of a migration tool. It is enough while the
+schema only ever gains whole tables. It stops being enough the first time an
+existing table must change (a new column, a new constraint, a renamed column):
+`IF NOT EXISTS` sees the old table and does nothing, so a deployed database
+would silently keep the old shape. At that point the project needs numbered
+migration scripts and a table recording which have run (Alembic is the usual
+tool), and a backup before each one.
+
+**Connections to a hosted Postgres drop.** Neon suspends an idle database
+after 5 minutes, and every open connection dies with it. So `db.Postgres` keeps
+at most 2 idle connections for at most 4 minutes, holds at most 5 at once, and
+when the first statement of a transaction fails with a connection error it
+opens a new connection and runs the transaction once more. A failure later in
+a transaction is not retried, because it cannot know what was applied; the
+request gets a 503 with a "try again" message. These numbers are provisional.
+`psycopg_pool` is the maintained library for this and the better choice under
+real traffic.
+
+- Use Neon's **pooled** connection string (the host name contains `-pooler`).
+  It goes through PgBouncer, which lets many short connections share a few
+  database connections. Server-side prepared statements are switched off
+  (`prepare_threshold=None`) because they do not survive that sharing.
+- With `PREPGAP_ENV=production` the connection must use TLS: `sslmode=require`
+  is added if the URL does not already ask for it or for something stricter.
+  `require` encrypts but does not check the server's certificate;
+  `sslmode=verify-full` in the URL does, and is kept if you set it.
+- The database must use UTF8 encoding (Neon's default). Anything else is
+  refused at start-up.
+
+**What was tested.** The whole suite (251 tests) passes on SQLite, and passes
+against a real local PostgreSQL 16.15 through the opt-in run above, including
+a TLS connection and a reconnect after the server side was killed. It has
+**not** been run against Neon itself or through PgBouncer.
+
+`GET /healthz` answers `{"ok": true}` after one `SELECT 1`, or 503
+`{"ok": false}`. It needs no session and gives no other information.
 
 ## Limitations
 
-- **No authentication.** The "user" field is a plain label. Anyone who can
-  reach the server can read or overwrite any label's data. The server binds to
-  127.0.0.1 by default and refuses another address unless `--allow-remote` is
-  given. **Do not deploy it publicly before accounts exist** (roadmap item 1).
-  The request limits that exist (one Codeforces sync at a time, one per label
-  per minute, capped history per label) reduce accidents; they are not
-  protection, because labels are free to invent.
+- **Deployment is untested on the real services.** `render.yaml` has never
+  been loaded by Render and the app has never connected to Neon; see the
+  "Not verified" list in [docs/DEPLOY.md](docs/DEPLOY.md).
+- **The client address in production comes from `X-Forwarded-For`.** Behind
+  Render every connection arrives from Render's proxy. The app takes the
+  entry `PREPGAP_TRUSTED_PROXY_HOPS` places from the right (default 1): the
+  part the proxy wrote, never the part a client can write. That is safe
+  whether the proxy appends or replaces. What is NOT verified is the number
+  of hops on Render: if there are more proxies than the setting says, all
+  visitors appear to share one address and the per-address limits trip early
+  for everybody. DEPLOY.md step C4 is the check. Outside production the
+  header is ignored.
+- **No migrations and no backups.** See "Database" above. Nothing exports or
+  backs up the data.
+
+- **Accounts are deliberately minimal.** See "Accounts and security" below:
+  no email, so **no password reset**; no second factor; no admin tools.
+  Provider sign-in is untested against the real Google and GitHub.
 - **A topic missing from your paste is scored as 0.** The Skills panel hides
   topics behind "Show more", so "missing" is not "never solved". The gap table
   marks such rows and the insight says "do not appear in your paste", but the
@@ -165,8 +438,10 @@ python3 -m unittest discover -s tests
 
 ## Roadmap
 
-1. Accounts and login, so a label cannot be read or overwritten by others.
-   Required before any public deployment.
+1. Accounts: done (username and password, see "Accounts and security").
+   Sign-in with Google or GitHub is written but **untested against the real
+   providers** (see "Sign-in providers"). Next: run that round trip with real
+   credentials, linking a second sign-in method, and changing a password.
 2. Evaluate the priority score against the fewest-solved baseline. Plan,
    fixed before looking at results:
    - collect 5-10 real profiles (with consent), each with the owner's own
@@ -185,3 +460,5 @@ python3 -m unittest discover -s tests
 4. Per-topic weight and target editing in the page.
 5. Skills history view (snapshots are already stored on every paste).
 6. Catalog entries for the topics the other presets add.
+7. Deployment: do the first real deploy with docs/DEPLOY.md and tick off its
+   "Not verified" list; then schema migrations before the first table change.

@@ -1,3 +1,29 @@
-fastapi>=0.110
-uvicorn>=0.29
-httpx>=0.27  # only needed by tests (fastapi.testclient)
+# Exact versions: the set the test suite passed with on Python 3.13, installed
+# into an empty virtual environment. Pinned so that a deploy next month
+# installs what was tested, not whatever is newest that day.
+# To upgrade: change a number, run the tests, run `pip-audit -r requirements.txt`.
+
+# --- what prepgap imports ---
+fastapi==0.168.4
+uvicorn==0.54.0
+# Postgres driver, used only when DATABASE_URL is set. "binary" brings its own
+# copy of the libpq C library, so the host needs no system packages.
+psycopg[binary]==3.3.10
+httpx==0.29.0  # only needed by tests (fastapi.testclient)
+
+# --- what those four pull in (from `pip freeze`; pinned for the same reason) ---
+annotated-doc==0.0.7
+annotated-types==0.8.0
+anyio==4.16.0
+certifi==2026.11.20
+click==8.5.1
+h11==0.16.0
+httpcore==1.0.9
+idna==3.22
+opentelemetry-api==1.46.2
+psycopg-binary==3.3.10
+pydantic==2.14.4
+pydantic_core==2.50.5
+starlette==1.11.2
+typing-inspection==0.4.5
+typing_extensions==4.16.0

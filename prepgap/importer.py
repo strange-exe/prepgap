@@ -17,9 +17,13 @@ _NAME = r"[A-Za-z][A-Za-z0-9 \-&/'().+]*"
 # The count: lower/upper-case x or the multiplication sign, then digits with
 # optional thousands separators ("x 1,024").
 _COUNT = r"[xX×]\s*(\d[\d,]*)"
-# One chip, e.g. "Dynamic Programming x17". The name is matched lazily so
-# several chips on one line ("Backtracking x6 Quickselect x2") split correctly.
-_CHIP = re.compile(rf"({_NAME}?)\s*{_COUNT}")
+_COUNT_RE = re.compile(_COUNT)
+_NAME_CHARS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789 -&/'().+")
+_LETTERS = frozenset("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz")
+# The largest solved count that is believed. LeetCode has a few thousand
+# problems in total; anything far beyond that is a typo or an attack, and an
+# unbounded number caused real failures (see _int). PROVISIONAL number.
+MAX_COUNT = 100_000
 _COUNT_ONLY = re.compile(rf"{_COUNT}\W*")      # a line that is just "x17"
 _NAME_ONLY = re.compile(_NAME)                 # a line that could be a bare topic name
 # Section labels of the panel. No LeetCode topic starts with one of these
@@ -27,8 +31,47 @@ _NAME_ONLY = re.compile(_NAME)                 # a line that could be a bare top
 _HEADER = re.compile(r"^\W*(advanced|intermediate|fundamental|skills|show less|show more)\b\W*", re.I)
 
 
-def _int(digits: str) -> int:
-    return int(digits.replace(",", ""))
+def _int(digits: str) -> int | None:
+    """The count, or None when it is out of range (the chip is then skipped).
+
+    The length is checked BEFORE int(): Python refuses to convert more than
+    4300 digits (an unhandled error, so a 500), and a 400-digit count that was
+    stored made every later report fail in float arithmetic."""
+    digits = digits.replace(",", "")
+    if len(digits) > len(str(MAX_COUNT)):
+        return None
+    n = int(digits)
+    return n if n <= MAX_COUNT else None
+
+
+def _chips(line: str) -> list[tuple[str, int | None]]:
+    """Every "Name x12" on the line, as (name, count), left to right.
+
+    One pass: find the "x12" tokens, then walk BACKWARDS from each over the
+    characters a name may contain. Each character is looked at a bounded
+    number of times, so the cost grows in step with the length of the line.
+
+    An earlier version was one regex, `(name-lazily) x digits`, run with
+    findall. On a line with no count it tried every start position and from
+    each one scanned to the end of the line: quadratic. One 20,000-character
+    paste took about 4 seconds, and because the regex engine does not release
+    Python's global lock, the whole server stood still for that time.
+    """
+    out = []
+    prev_end = 0
+    for m in _COUNT_RE.finditer(line):
+        segment = line[prev_end:m.start()].rstrip()
+        prev_end = m.end()
+        start = None
+        for i in range(len(segment) - 1, -1, -1):
+            ch = segment[i]
+            if ch not in _NAME_CHARS:
+                break
+            if ch in _LETTERS:
+                start = i          # a name starts at a letter: keep the leftmost one
+        if start is not None:
+            out.append((segment[start:], _int(m.group(1))))
+    return out
 
 
 def parse_skills(text: str) -> dict[str, int]:
@@ -46,13 +89,15 @@ def parse_skills(text: str) -> dict[str, int]:
             continue                          # blank lines keep `pending`: "Trie\n\nx2" still pairs up
         only_count = _COUNT_ONLY.fullmatch(line)
         if only_count:
-            if pending:
-                out[pending] = _int(only_count.group(1))
+            n = _int(only_count.group(1))
+            if pending and n is not None:
+                out[pending] = n
             pending = None
             continue
-        chips = _CHIP.findall(line)
+        chips = _chips(line)
         for name, n in chips:
-            out[" ".join(name.split())] = _int(n)
+            if n is not None:
+                out[" ".join(name.split())] = n
         # A line with no chip may be a name whose count is on the next line.
         pending = " ".join(line.split()) if not chips and _NAME_ONLY.fullmatch(line) else None
     return out

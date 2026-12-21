@@ -5,26 +5,48 @@ calls the same functions the CLI and tests use (gaps, insights, problems_for,
 cf.*) and shapes the result as JSON. That keeps the logic testable without a
 server, and keeps this file about HTTP concerns only: validation and status codes.
 
-LIMITS, stated up front:
-- NO AUTHENTICATION. `user` in the URL is a plain label. Anyone who can reach
-  the server can read or overwrite any label's rows. Run it on localhost only.
+SECURITY MODEL, stated up front:
+- Accounts are a username and a password (auth.py). A session cookie says who
+  is asking. Data routes live under /api/me/ and take the user ONLY from that
+  session (`user_key` below): there is no user name or id in any URL or body,
+  so there is nothing a client could change to reach another user's rows.
+- One middleware (`guard`) runs before every route. It rejects cross-site
+  writes (CSRF), refuses /api/me/* without a session, and adds the security
+  headers to every response.
+- "Sign in with Google / GitHub" (oauth.py) is off until configured in the
+  environment. Its callback is the only GET that changes anything; the
+  `state` cookie check protects it (see `oauth_callback`).
+- Limits come before work: request bodies are capped before they are read
+  (`BodyLimit`), and every counted attempt is recorded BEFORE the slow
+  password hash, in one transaction with the check (`reserve`).
+- No email, so no password reset. Not built: email verification, 2FA, a
+  password-breach check, an admin view. TLS is the deployment's job: run it
+  behind an HTTPS proxy with PREPGAP_ENV=production (config.py, docs/DEPLOY.md).
 - LeetCode is never contacted. The app parses text the user pastes and builds
   links the user opens themselves. Codeforces is the only site we call, through
   its official public API.
 - Weights, targets and thresholds are PROVISIONAL (see goals.py, insights.py);
   every report carries "provisional": true so a client cannot forget to say so.
 """
+import hmac
+import logging
 import os
 import pathlib
 import re
 import threading
 import time
+import traceback
+from typing import Annotated
+from urllib.parse import urlsplit
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import cf
+from . import auth, cf, config, db, oauth
 from .catalog import load_catalog, problem_url, problems_for
 from .goals import PRESETS, Profile, build_goal, is_known, known_topics, profile_from_dict, profile_to_dict
 from .importer import parse_skills
@@ -37,13 +59,42 @@ TOP_GAPS = 6          # how many gap topics get a practice list
 PER_TOPIC = 3         # problems shown per topic: a short list is one a person finishes
 # Codeforces call spacing (1 call / 2 s) is enforced process-wide in cf._get.
 # The two limits below protect THIS server: a sync holds a worker thread for
-# several seconds, and the endpoint has no login in front of it.
-CF_COOLDOWN = 60.0    # seconds one user label must wait between syncs. PROVISIONAL.
+# several seconds, and accounts are free to create.
+CF_COOLDOWN = 60.0    # seconds one account must wait between syncs. PROVISIONAL.
 CF_WEAK_SHOWN = 3     # weak tags that get suggestions (each costs one API call)
+# Syncs per client address per auth.THROTTLE_WINDOW, across ALL accounts. The
+# cooldown above is per account and accounts are free, so without this a
+# handful of fresh accounts taking turns could hold the one upstream slot
+# permanently. A budget, not a cooldown: a campus shares one address. PROVISIONAL.
+CF_MAX_PER_IP = 10
+CF_WAIT = 10.0        # seconds a request waits for the upstream slot before giving up
+CF_WAITERS = 3        # requests allowed to wait at once; each one parks a worker thread
+# The largest request body read into memory, in bytes. The biggest honest body
+# is the 20,000-character skills paste (about 20 kB; 60 kB if every character
+# were a 3-byte one). See BodyLimit.
+MAX_BODY = 64 * 1024
 
-# The label ends up in URLs and as a database key, so keep it boring. This is
-# input hygiene, NOT security: there is no login behind it.
-_USER = re.compile(r"[A-Za-z0-9_-]{1,32}")
+# One wording for "no such user" and "wrong password". Two different messages
+# would let anyone test which usernames exist, one request at a time.
+BAD_LOGIN = "Wrong username or password."
+NOT_SIGNED_IN = "Sign in to continue."
+DB_DOWN = "The database is not reachable right now. Try again in a moment."
+BUSY = "The server is busy right now. Try again in a few seconds."
+TOO_LARGE = "That request is too large."
+SERVER_ERROR = "Something went wrong on the server. Try again."
+
+# Content-Security-Policy: the browser refuses to run or load anything this
+# list does not allow. Scripts and styles come only from our own files
+# ('self'): there is no 'unsafe-inline', so even if a bug ever let user text
+# reach the page as markup, an injected <script> or onclick= would not run.
+# That is why the page's JS and CSS live in /static/ files and not inline.
+#   frame-ancestors 'none'  nobody may put this page in a frame (clickjacking)
+#   base-uri 'none'         an injected <base> cannot redirect our relative URLs
+#   form-action 'self'      a form here cannot post (say, a password) elsewhere
+#   object-src 'none'       no plugins
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+       "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
+SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 # Codeforces handles: letters, digits, underscore, hyphen, dot; 3-24 characters.
 _HANDLE = re.compile(r"[A-Za-z0-9_.-]{3,24}")
 
@@ -57,7 +108,9 @@ class ProfileIn(BaseModel):
 
 class SkillsIn(BaseModel):
     text: str = Field(max_length=20_000)
-    difficulty: dict[str, int] | None = None
+    # An upper bound as well: Python integers have no size limit, so without
+    # one a 38-digit "Easy" count was accepted and stored.
+    difficulty: dict[str, Annotated[int, Field(le=100_000)]] | None = None
 
 
 class ProgressIn(BaseModel):
@@ -74,24 +127,615 @@ class CodeforcesIn(BaseModel):
     handle: str
 
 
-def create_app(db_path: str | None = None) -> FastAPI:
+# No Field(max_length=...) on the password: pydantic's error reply echoes the
+# rejected input back, and a password should not travel more than it must.
+# The length is checked by hand in auth.valid_password instead.
+class CredentialsIn(BaseModel):
+    username: str
+    password: str
+
+
+# One of the two, depending on the account: the password, or (for an account
+# that signs in through a provider and has no password) the typed username.
+class DeleteIn(BaseModel):
+    password: str | None = None
+    username: str | None = None
+
+
+def csrf_problem(request: Request) -> tuple[int, str] | None:
+    """Why a state-changing /api request must be refused, or None if it is fine.
+
+    CSRF = another site makes the visitor's browser send a request here, and
+    the browser helpfully attaches our cookie. Three layers stop that:
+
+    1. The session cookie is SameSite=Lax, so browsers do not attach it to a
+       cross-SITE POST at all. But "site" is wider than "origin": a page on
+       another port or a sibling subdomain counts as the same site.
+    2. So we also compare the Origin header (which page sent this?) with the
+       Host header (which server was asked?). Browsers set Origin on every
+       cross-origin POST and page scripts cannot forge it. Referer is the
+       fallback when Origin is absent. If neither is present the request did
+       not come from a page in a browser (curl, a test client), and such a
+       client has no victim's cookie to abuse.
+    3. The body must be application/json. An HTML <form> cannot send that
+       type, and a cross-origin fetch() with it triggers a CORS preflight,
+       which this app never approves (it sends no CORS headers).
+
+    Together these cover every way a foreign page can make a browser write to
+    this API, without the bookkeeping of a per-form CSRF token. It relies on
+    two rules kept elsewhere: GET never changes anything, and no CORS headers
+    are ever added.
+    """
+    host = request.headers.get("host", "").lower()
+    source = request.headers.get("origin") or request.headers.get("referer")
+    if source is not None and urlsplit(source).netloc.lower() != host:
+        # Also catches "Origin: null" (sandboxed frames, some redirects).
+        return 403, "Cross-origin request refused."
+    if request.headers.get("content-type", "").split(";")[0].strip().lower() != "application/json":
+        return 415, "Send the request body as application/json."
+    return None
+
+
+def security_headers(production: bool, is_api: bool) -> dict[str, str]:
+    """The headers every response carries, whoever writes the response."""
+    h = {"Content-Security-Policy": CSP,
+         "X-Content-Type-Options": "nosniff",     # do not guess types: a .txt is never run as script
+         "Referrer-Policy": "no-referrer",        # outgoing links do not tell other sites our URL
+         "X-Frame-Options": "DENY"}               # frame-ancestors for browsers that predate it
+    if production:
+        # "Only ever use HTTPS for this host, for a year." Sent in production
+        # only: on http://localhost it is ignored, and on a real host without
+        # TLS it would be a promise the server cannot keep.
+        h["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if is_api:
+        # Answers hold personal data: no browser or proxy cache may keep a copy.
+        h["Cache-Control"] = "no-store"
+    return h
+
+
+class BodyLimit:
+    """Refuse a request body larger than MAX_BODY before it is in memory.
+
+    WHY this is not a pydantic `max_length`: field limits are checked after
+    the WHOLE body has been received and parsed. One unauthenticated login
+    request with a 150 MB "password" was answered with a polite 401 and cost
+    the server 450 MB of memory, enough to get a small instance killed. The
+    login throttle did not help either: it also runs after the body is read.
+
+    Two checks, because a client chooses how it announces the size:
+      1. Content-Length says the size up front. Too big, or not a number:
+         answer 413 without reading a single byte of the body.
+      2. With chunked transfer encoding there is no Content-Length. So the
+         bytes are counted as they arrive, and past the cap we answer 413,
+         stop reading, and tell the app the client has gone away.
+
+    A plain ASGI middleware (not @app.middleware) because it has to stand
+    between the server and the code that reads the body.
+    """
+    def __init__(self, app, production: bool):
+        self.app = app
+        self.production = production
+
+    async def refuse(self, scope, send) -> None:
+        body = b'{"detail":"%s"}' % TOO_LARGE.encode("ascii")
+        headers = {"Content-Type": "application/json", "Content-Length": str(len(body)),
+                   **security_headers(self.production, scope["path"].startswith("/api/"))}
+        await send({"type": "http.response.start", "status": 413,
+                    "headers": [(k.lower().encode("ascii"), v.encode("ascii")) for k, v in headers.items()]})
+        await send({"type": "http.response.body", "body": body})
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        declared = [v for k, v in scope["headers"] if k == b"content-length"]
+        if declared and not (declared[0].isdigit() and int(declared[0]) <= MAX_BODY):
+            return await self.refuse(scope, send)
+        seen, refused, started = 0, False, False
+
+        async def limited_receive():
+            nonlocal seen, refused
+            if refused:
+                return {"type": "http.disconnect"}
+            message = await receive()
+            if message["type"] == "http.request":
+                seen += len(message.get("body", b""))
+                if seen > MAX_BODY:
+                    refused = True
+                    if not started:
+                        await self.refuse(scope, send)
+                    # The app is still waiting for the rest of the body. Tell
+                    # it the client is gone; whatever it answers is dropped below.
+                    return {"type": "http.disconnect"}
+            return message
+
+        async def guarded_send(message):
+            nonlocal started
+            if refused:
+                return
+            started = started or message["type"] == "http.response.start"
+            await send(message)
+
+        await self.app(scope, limited_receive, guarded_send)
+
+
+def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
+               database_url: str | None = None) -> FastAPI:
     """Build the app. A factory (not a module-level `app`) so that importing
-    this module never creates a database file, and each test gets its own DB."""
-    app = FastAPI(title="prepgap")
-    store = Store(db_path or os.environ.get("PREPGAP_DB", "prepgap.db"))
+    this module never creates a database file, and each test gets its own DB.
+    `oauth_endpoints` lets tests point "Google" and "GitHub" at a fake.
+
+    Which database: an explicit `db_path` (SQLite) or `database_url` (Postgres)
+    wins; that is how tests choose. A real start passes neither, and the
+    environment decides: DATABASE_URL if set, otherwise the SQLite file."""
+    # The generated /docs page loads scripts from a CDN, which the CSP (and the
+    # project's no-CDN rule) forbids. Switched off instead of loosening the policy.
+    app = FastAPI(title="prepgap", docs_url=None, redoc_url=None, openapi_url=None)
+    # Read once at start-up. "production" means: served over HTTPS.
+    production = config.is_production(os.environ)
+    # The __Host- prefix makes browsers accept the cookie only with Secure,
+    # Path=/ and no Domain, so another subdomain cannot plant or overwrite it.
+    # It needs HTTPS, so plain-http development uses the bare name.
+    cookie_name = "__Host-prepgap_session" if production else "prepgap_session"
+    if db_path or database_url:
+        store = Store(db_path, database_url=database_url)
+    else:
+        if production:
+            # Also checked in __main__ (for a tidy message before the server
+            # starts); repeated here so that another way of launching the app
+            # cannot skip it.
+            problems = config.production_problems(os.environ)
+            if problems:
+                raise RuntimeError(config.refusal(problems))
+        env_url = config.database_url(os.environ)
+        if env_url:
+            # require_tls: in production the connection to the database crosses
+            # the internet, so it must be encrypted (see db.pg_conninfo).
+            store = Store(database_url=env_url, require_tls=production)
+        else:
+            store = Store(os.environ.get("PREPGAP_DB", "prepgap.db"))
+    # Enabled sign-in providers, read once from the environment. Empty = all off.
+    providers = oauth.load(os.environ, oauth_endpoints)
+    # In production X-Forwarded-For is read counting this many entries from
+    # the right (config.client_address explains why from the right).
+    proxy_hops = config.trusted_proxy_hops(os.environ) or config.DEFAULT_PROXY_HOPS
+
+    def flow_cookies(provider: str) -> tuple[str, str]:
+        """Names of the two short-lived cookies of a sign-in in progress:
+        (state, PKCE verifier). `provider` has passed provider_or_404.
+
+        The callback trusts the state cookie to prove "this browser started
+        this sign-in", so nobody else may be able to PLANT that cookie. In
+        production the name carries the __Host- prefix: browsers then accept
+        it only from this exact host, over HTTPS, with Path=/ and no Domain
+        attribute. The earlier __Secure- prefix did not stop a sibling
+        subdomain (evil.example.com next to app.example.com) from setting the
+        cookie with Domain=example.com together with a matching `state` in the
+        URL, which signed the victim in to the ATTACKER's account ("cookie
+        tossing"). __Host- demands Path=/, so the provider is part of the
+        name instead of the path: Google's state still cannot be used at
+        GitHub's callback.
+
+        DEVELOPMENT LIMIT: on http://localhost no prefix is possible, and
+        cookies are not separated by port, so a page served from another local
+        port can still plant these (and the bare session cookie). Do not run
+        untrusted local web servers next to a development copy.
+        """
+        prefix = "__Host-" if production else ""
+        return f"{prefix}prepgap_oauth_state_{provider}", f"{prefix}prepgap_oauth_pkce_{provider}"
+    # Build the dummy hash now, not during the first login for an unknown user:
+    # that one request would otherwise take twice as long as every other.
+    auth.verify_password("", None)
     catalog = load_catalog()            # read once: the shipped files do not change at runtime
     by_slug = {p["slug"]: p for p in catalog}
-    # One Codeforces sync at a time for the whole process. Labels are free to
-    # invent, so a per-label cooldown alone would not stop someone from tying
-    # up every worker thread; this does. Busy callers get 429, they do not queue.
+    # One Codeforces sync at a time for the whole process. Accounts are free to
+    # create, so a per-account cooldown alone would not stop someone from tying
+    # up every worker thread; this does. A few callers may wait for the slot
+    # (see the route); the rest get 429.
     app.state.store = store             # reachable for tests and for a clean shutdown
     cf_busy = threading.Lock()
-    cf_last: dict[str, float] = {}      # user label -> time.monotonic() of last sync
+    cf_waiting = threading.BoundedSemaphore(CF_WAITERS)
+    cf_last: dict[str, float] = {}      # user id -> time.monotonic() of last sync
 
-    def check_user(user: str) -> str:
-        if not _USER.fullmatch(user):
-            raise HTTPException(422, "user must be 1-32 characters: letters, digits, _ or -")
+    # --- who is asking --------------------------------------------------------
+    def session_lookup(request: Request) -> dict | None:
+        token = request.cookies.get(cookie_name)
+        return store.session_user(auth.token_hash(token), auth.now()) if token else None
+
+    @app.middleware("http")
+    async def guard(request: Request, call_next):
+        path = request.url.path
+        is_api = path.startswith("/api/")
+        response = None
+        if is_api:
+            if request.method not in SAFE_METHODS:
+                problem = csrf_problem(request)
+                if problem:
+                    response = JSONResponse({"detail": problem[1]}, status_code=problem[0])
+            if response is None:
+                # The store call blocks briefly, so it runs on a worker thread
+                # and the event loop stays free for other requests.
+                try:
+                    request.state.user = await run_in_threadpool(session_lookup, request)
+                except db.Unavailable:
+                    response = db_down(request, None)
+            if response is None:
+                # Enforced HERE as well as in the route dependency: a data route
+                # added later without the dependency is still closed, and the
+                # answer is 401 before the body is even parsed.
+                if path.startswith("/api/me/") and request.state.user is None:
+                    response = JSONResponse({"detail": NOT_SIGNED_IN}, status_code=401)
+        if response is None:
+            try:
+                response = await call_next(request)
+            except Exception as e:
+                # Anything a route did not handle. Caught HERE so the answer
+                # still gets the security headers below: the server's built-in
+                # fallback reply is written outside this function and carried
+                # none of them. The client learns nothing about the cause. The
+                # log gets the exception TYPE and the code path, never the
+                # message: messages can quote user input (a pasted number, a name).
+                logging.getLogger("prepgap").error(
+                    "Unhandled %s in %s %s\n%s", type(e).__name__, request.method, path,
+                    "".join(traceback.format_tb(e.__traceback__)))
+                response = JSONResponse({"detail": SERVER_ERROR}, status_code=500)
+        for name, value in security_headers(production, is_api).items():
+            response.headers[name] = value
+        return response
+
+    # Added after `guard`, so it wraps it: the size check runs before anything else.
+    app.add_middleware(BodyLimit, production=production)
+
+    @app.exception_handler(RequestValidationError)
+    def invalid_body(request: Request, exc: RequestValidationError):
+        # FastAPI's own 422 reply repeats the rejected input ("input": ...).
+        # For {"password": "..."} with the username missing, that sent the
+        # password straight back; and a NaN in the body crashed the reply
+        # itself (NaN is not valid JSON) into a bare 500. Where and what is
+        # enough for the page; the input stays out.
+        detail = [{"loc": [part for part in err.get("loc", ()) if isinstance(part, (str, int))],
+                   "msg": str(err.get("msg", "")), "type": str(err.get("type", ""))}
+                  for err in exc.errors()]
+        return JSONResponse({"detail": detail}, status_code=422)
+
+    @app.exception_handler(db.Unavailable)
+    def db_down(request: Request, exc):
+        # 503 = "try again later", with a sentence the page can show. A hosted
+        # database that was asleep answers again within seconds. No detail
+        # about the failure leaves the server.
+        return JSONResponse({"detail": DB_DOWN}, status_code=503, headers={"Retry-After": "5"})
+
+    @app.get("/healthz", include_in_schema=False)
+    def healthz():
+        """For the host's health check: is the process up AND can it reach its
+        database? Public on purpose (the host has no session), so it says
+        nothing but yes or no: no version, no counts, no error text."""
+        try:
+            ok = store.ping()
+        except Exception:
+            logging.getLogger("prepgap").warning("Health check: the database did not answer.")
+            ok = False
+        return JSONResponse({"ok": ok}, status_code=200 if ok else 503, headers={"Cache-Control": "no-store"})
+
+    def require_user(request: Request) -> dict:
+        user = getattr(request.state, "user", None)
+        if user is None:
+            raise HTTPException(401, NOT_SIGNED_IN)
         return user
+
+    def user_key(account: dict = Depends(require_user)) -> str:
+        """THE one way a data route learns whose data to touch: the account id
+        of the session, as the string the Store keys rows by."""
+        return str(account["id"])
+
+    def public(account: dict) -> dict:
+        # What the page may know about the account. Never the hash.
+        return {"username": account["username"], "has_password": account["password_hash"] is not None}
+
+    def set_cookie(response: Response, token: str) -> None:
+        response.set_cookie(
+            cookie_name, token, max_age=auth.SESSION_SECONDS, path="/",
+            httponly=True,        # page scripts cannot read it, so an XSS bug cannot steal the session
+            samesite="lax",       # not sent on cross-site POSTs (see csrf_problem)
+            secure=production)    # HTTPS only in production; off for http://localhost development
+
+    def clear_cookie(response: Response) -> None:
+        response.delete_cookie(cookie_name, path="/", httponly=True, samesite="lax", secure=production)
+
+    def start_session(request: Request, response: Response, user_id: int) -> None:
+        # Always a NEW token at sign-in, and the old one (if any) is dropped.
+        # Reusing a token that existed before login would let someone who
+        # planted it in the victim's browser share the session ("fixation").
+        old = request.cookies.get(cookie_name)
+        if old:
+            store.delete_session(auth.token_hash(old))
+        token = auth.new_session_token()
+        t = auth.now()
+        store.create_session(auth.token_hash(token), user_id, t, t + auth.SESSION_SECONDS,
+                             keep=auth.MAX_SESSIONS_PER_USER)
+        set_cookie(response, token)
+
+    def client_ip(request: Request) -> str:
+        # The socket's peer address. Outside production X-Forwarded-For is NOT
+        # read at all: any client can write that header and pick a new
+        # "address" for every attempt. In production the peer is the host's
+        # proxy, so the address comes from the part of the header that the
+        # proxy itself wrote (config.client_address), never from the part a
+        # client can write.
+        peer = request.client.host if request.client else "unknown"
+        if not production:
+            return peer
+        return config.client_address(request.headers.getlist("x-forwarded-for"), peer, proxy_hops)
+
+    def reserve(wanted: list[tuple[str, int, int]], t: int) -> None:
+        """Count this attempt under every (key, limit, window), or answer 429.
+
+        Called BEFORE the expensive step (a hash, a call to a provider). The
+        check and the record are one transaction (Store.reserve_events), so
+        parallel requests cannot all read the same old count."""
+        blocked = store.reserve_events(wanted, t)
+        if blocked:
+            window, oldest = blocked
+            wait = max(1, oldest + window - t)
+            raise HTTPException(429, f"Too many attempts. Try again in {wait // 60 + 1} minutes.",
+                                headers={"Retry-After": str(wait)})
+
+    def busy(keys: list[str], t: int) -> HTTPException:
+        # The hash queue is full (auth.Busy): nothing was checked, so the
+        # attempt is un-counted, and the client is told to come back shortly.
+        store.release_events(keys, t)
+        return HTTPException(503, BUSY, headers={"Retry-After": "3"})
+
+    # --- accounts ---------------------------------------------------------------
+    # Plain `def` endpoints: FastAPI runs them on a worker thread, so the
+    # deliberately slow password hash (about 0.1-0.3 s) never blocks the event loop.
+    @app.post("/api/auth/signup", status_code=201)
+    def signup(body: CredentialsIn, request: Request, response: Response):
+        username = auth.normalise_username(body.username)
+        if not auth.valid_username(username):
+            raise HTTPException(422, auth.USERNAME_RULE)
+        if not auth.valid_password(body.password):
+            raise HTTPException(422, auth.PASSWORD_RULE)
+        t = auth.now()
+        ip_key = f"signup-ip:{client_ip(request)}"
+        # Reserved before the name check and the hash. Every attempt that gets
+        # this far counts, also one that ends in "taken" below: that is what
+        # limits testing usernames in bulk through this form.
+        reserve([(ip_key, auth.MAX_SIGNUPS_PER_IP, auth.SIGNUP_WINDOW)], t)
+        # This answer DOES reveal that a username exists. Accepted: a signup
+        # form cannot hide it without email ("check your inbox" is the usual
+        # trick), usernames here are public-style handles and not secrets, and
+        # telling the person clearly beats a vague failure. The login form
+        # stays generic, and the signup limit above slows bulk enumeration.
+        taken = HTTPException(409, "That username is taken. Choose another.")
+        if store.get_user_by_name(username):
+            raise taken                          # checked first so a taken name costs no hash
+        try:
+            password_hash = auth.hash_password(body.password)
+        except auth.Busy:
+            raise busy([ip_key], t) from None
+        user_id = store.create_user(username, password_hash)
+        if user_id is None:
+            raise taken                          # lost a race for the name: the UNIQUE constraint decided
+        start_session(request, response, user_id)
+        return {"user": {"username": username, "has_password": True}}
+
+    @app.post("/api/auth/login")
+    def login(body: CredentialsIn, request: Request, response: Response):
+        username = auth.normalise_username(body.username)
+        t = auth.now()
+        store.purge_expired(t, t - max(auth.THROTTLE_WINDOW, auth.SIGNUP_WINDOW))
+        ip = client_ip(request)
+        ip_key = f"login-ip:{ip}"
+        # Three kinds of counter, all taken together BEFORE the password is
+        # looked at. While any is full even the right password gets 429, so
+        # the lock leaks nothing about guesses.
+        #   tries      every attempt from this address, right or wrong
+        #   failures   from this address, for any username (password spraying)
+        #   failures   for this username: from this address (the lock a person
+        #              meets after five wrong tries) and from all addresses
+        #              together (the backstop; see auth.MAX_FAILS_PER_USER_ANY_ADDRESS)
+        # The failure slots are RESERVED now and given back on success. Counting
+        # only after the 0.2 s hash let a parallel burst try 44 passwords
+        # against a limit of 5: every request in the burst read the old count.
+        # Known cost: a login still being hashed holds its failure slots, so more
+        # than five SIMULTANEOUS logins to one account from one address see 429.
+        wanted = [(f"login-try-ip:{ip}", auth.MAX_LOGINS_PER_IP, auth.THROTTLE_WINDOW),
+                  (ip_key, auth.MAX_FAILS_PER_IP, auth.THROTTLE_WINDOW)]
+        # Only well-formed usernames get a counter, so the key cannot be a
+        # megabyte of junk. A malformed one still fails below like any other.
+        # The counters exist whether or not the account does, so the 429
+        # itself does not reveal which names are real.
+        named = auth.valid_username(username)
+        pair_key, name_key = f"login-pair:{username}|{ip}", f"login-user:{username}"
+        if named:
+            wanted += [(pair_key, auth.MAX_FAILS_PER_USER, auth.THROTTLE_WINDOW),
+                       (name_key, auth.MAX_FAILS_PER_USER_ANY_ADDRESS, auth.THROTTLE_WINDOW)]
+        reserve(wanted, t)
+        account = store.get_user_by_name(username) if named else None
+        try:
+            # verify_password always spends one full hash, user or no user (see auth.py).
+            ok = auth.verify_password(body.password, account["password_hash"] if account else None)
+        except auth.Busy:
+            raise busy([key for key, _, _ in wanted], t) from None
+        if not ok:
+            raise HTTPException(401, BAD_LOGIN)      # the reserved slots stay: they are the failure record
+        # Correct password: this was not a failure. Give back exactly the two
+        # shared slots this request took, and forget this address's earlier
+        # wrong tries for the name. The "tries" slot stays.
+        store.release_events([ip_key, name_key], t)
+        store.clear_events(pair_key)
+        start_session(request, response, account["id"])
+        return {"user": public(account)}
+
+    @app.post("/api/auth/logout")
+    def logout(request: Request, response: Response):
+        # Deleting the ROW is what ends the session; clearing the cookie only
+        # tidies the browser. A copied token is useless once its row is gone.
+        token = request.cookies.get(cookie_name)
+        if token:
+            store.delete_session(auth.token_hash(token))
+        clear_cookie(response)
+        return {"ok": True}
+
+    @app.get("/api/auth/me")
+    def me(account: dict = Depends(require_user)):
+        return {"user": public(account)}
+
+    @app.post("/api/auth/delete")
+    def delete_account(body: DeleteIn, response: Response, account: dict = Depends(require_user)):
+        if account["password_hash"] is None:
+            # A provider-only account has no password to ask for. Typing the
+            # username is NOT authentication (anyone at the open session can
+            # read it off the page): it only makes deletion a deliberate act
+            # and not a stray click. Sending the person through the provider
+            # again would be the stronger check; that is not built.
+            typed = auth.normalise_username(body.username or "")
+            if not hmac.compare_digest(typed.encode("utf-8"), account["username"].encode("utf-8")):
+                raise HTTPException(403, "That is not this account's username.")
+        else:
+            # The password is asked for again: a session left open on a shared
+            # computer (or a stolen cookie) must not be enough to destroy the account.
+            # Wrong guesses are limited like logins, but under a key of their own
+            # that only this account's sessions can advance. Sharing the login
+            # counter meant a stranger who failed five logins for this
+            # username also blocked the owner from deleting the account.
+            if body.password is None:
+                raise HTTPException(422, "Enter your password to confirm.")
+            t = auth.now()
+            key = f"delete-user:{account['id']}"
+            reserve([(key, auth.MAX_FAILS_PER_USER, auth.THROTTLE_WINDOW)], t)
+            try:
+                ok = auth.verify_password(body.password, account["password_hash"])
+            except auth.Busy:
+                raise busy([key], t) from None
+            if not ok:
+                # 403, not 401: the session is valid, the confirmation is not. The
+                # page treats 401 as "signed out" everywhere.
+                raise HTTPException(403, "Wrong password.")
+        store.delete_user(account["id"])   # all data rows, all sessions, identities, the user row
+        clear_cookie(response)
+        return {"deleted": True}
+
+    # --- sign in with a provider (oauth.py explains the flow) ---------------------
+    def provider_or_404(name: str) -> oauth.Provider:
+        if name not in providers:
+            # The same answer for "switched off" and "no such provider".
+            raise HTTPException(404, "not configured")
+        return providers[name]
+
+    def flow_cookie(response: Response, name: str, value: str) -> None:
+        response.set_cookie(
+            name, value, max_age=oauth.STATE_SECONDS,
+            path="/",             # required by the __Host- prefix (see flow_cookies)
+            httponly=True,
+            # Lax, not Strict: the browser ARRIVES at the callback from the
+            # provider's site, and a Strict cookie is not sent on that navigation.
+            samesite="lax",
+            secure=production)
+
+    def auth_redirect(provider: str, error: str | None = None) -> RedirectResponse:
+        # Both targets are fixed strings written here. Nothing from the request
+        # (no "next=" or "return_to=" parameter) decides where the browser goes,
+        # so this route cannot be used to bounce people to another site.
+        # 303 = "now GET this other page".
+        response = RedirectResponse("/" if error is None else f"/?auth_error={error}", status_code=303)
+        # Single use: whatever happened, the state and verifier are gone, so
+        # replaying the same callback URL finds no cookie to match.
+        for name in flow_cookies(provider):
+            response.delete_cookie(name, path="/", httponly=True, samesite="lax", secure=production)
+        return response
+
+    @app.get("/api/auth/providers")
+    def auth_providers():
+        # Public: the sign-in view asks which buttons to show. Names only.
+        return {name: name in providers for name in oauth.ENDPOINTS}
+
+    # POST, not GET. As a GET link, ANY website could send a visitor here
+    # (<a>, <img>, a redirect): the provider, already authorised, bounced the
+    # browser straight back and the visitor's current session was replaced
+    # without a single click inside this app. A POST goes through csrf_problem
+    # like every other write, so only this app's own page can start a
+    # sign-in. The page then navigates to the returned address itself.
+    @app.post("/api/auth/{provider}/start")
+    def oauth_start(provider: str, response: Response):
+        p = provider_or_404(provider)
+        state_cookie, pkce_cookie = flow_cookies(provider)
+        state = oauth.new_state()
+        verifier = oauth.new_verifier() if p.endpoints.pkce else None
+        flow_cookie(response, state_cookie, state)
+        if verifier:
+            flow_cookie(response, pkce_cookie, verifier)
+        # The address is built from configuration only (oauth.authorize_url);
+        # nothing in the request can change where the page is sent.
+        return {"url": oauth.authorize_url(p, state, verifier)}
+
+    # A plain `def` on purpose: the two calls to the provider block for up to a
+    # few seconds, and FastAPI runs `def` routes on a worker thread, so the
+    # event loop keeps serving everyone else meanwhile.
+    @app.get("/api/auth/{provider}/callback")
+    def oauth_callback(provider: str, request: Request):
+        """The provider sent the browser back here.
+
+        This GET creates a session, which breaks the rule "GET never changes
+        anything" that csrf_problem relies on. It is safe for a different
+        reason: nothing happens unless the `state` in the URL equals the cookie
+        this same browser received at /start. A foreign page cannot read that
+        cookie, and in production cannot set it either (flow_cookies explains
+        the __Host- prefix and what remains open on http://localhost).
+        """
+        p = provider_or_404(provider)
+        state_cookie, pkce_cookie = flow_cookies(provider)
+        q = request.query_params
+        t = auth.now()
+        ip = client_ip(request)
+        # State FIRST, before looking at anything else in the URL and before
+        # anything is counted: a request that fails this check did not come
+        # from a sign-in this browser started. It costs the server nothing
+        # (no call to the provider), so it must not use up the budget below.
+        # Counting it let any web page spend a visitor's whole budget with
+        # 30 <img> tags and lock provider sign-in for their entire network.
+        if not oauth.state_matches(request.cookies.get(state_cookie), q.get("state")):
+            return auth_redirect(provider, oauth.ERR_STATE)
+        # From here on the request may make us call the provider: count it.
+        if store.reserve_events([(f"oauth-ip:{ip}", oauth.MAX_CALLBACKS_PER_IP, auth.THROTTLE_WINDOW)], t):
+            return auth_redirect(provider, oauth.ERR_LIMIT)
+        if q.get("error"):
+            # The provider's own error text is not shown or logged, only sorted
+            # into "the person said no" and "anything else".
+            return auth_redirect(provider, oauth.ERR_DENIED if q.get("error") == "access_denied" else oauth.ERR_FAILED)
+        code = q.get("code")
+        if not code or len(code) > 2048:
+            return auth_redirect(provider, oauth.ERR_FAILED)
+        try:
+            token = oauth.exchange_code(p, code, request.cookies.get(pkce_cookie))
+            subject, hint = oauth.fetch_identity(p, token)
+        except oauth.OAuthError as e:
+            # OAuthError messages name the step only (see oauth.py): no code,
+            # token or secret can reach this log line.
+            logging.getLogger("prepgap.oauth").warning("Sign-in with %s failed: %s", provider, e)
+            return auth_redirect(provider, oauth.ERR_FAILED)
+        finally:
+            # The access token was needed for one question. It is not stored,
+            # not logged and not kept in a variable past this point.
+            token = None
+        user_id = store.identity_user(provider, subject)
+        if user_id is None:
+            # First sign-in: a new account. It counts toward the same
+            # per-address limit as password signups, reserved before the row
+            # is created (as in `signup`).
+            if store.reserve_events([(f"signup-ip:{ip}", auth.MAX_SIGNUPS_PER_IP, auth.SIGNUP_WINDOW)], t):
+                return auth_redirect(provider, oauth.ERR_LIMIT)
+            for username in oauth.username_candidates(hint, provider):
+                user_id = store.create_user_with_identity(provider, subject, username)
+                if user_id is None:
+                    # Either the name is taken (try the next one), or a parallel
+                    # request just created this very identity (use it).
+                    user_id = store.identity_user(provider, subject)
+                if user_id is not None:
+                    break
+        response = auth_redirect(provider)
+        start_session(request, response, user_id)   # the same rotation as a password login
+        return response
 
     def known(slug: str) -> dict:
         # Only catalog problems can be tracked: otherwise progress rows could
@@ -119,15 +763,19 @@ def create_app(db_path: str | None = None) -> FastAPI:
     def index():
         return FileResponse(STATIC / "index.html")
 
+    # The page's script, stylesheet and one self-hosted font (with its licence
+    # text). Everything under static/ is public by design: keep nothing else there.
+    app.mount("/fonts", StaticFiles(directory=STATIC / "fonts"), name="fonts")
+    app.mount("/static", StaticFiles(directory=STATIC), name="static")
+
     @app.get("/api/roles")
     def roles():
         # `topics` are the labels the presets know, so the page can show the
         # user which spellings will match a pasted Skills panel.
         return {"roles": sorted(PRESETS), "topics": known_topics()}
 
-    @app.post("/api/{user}/profile")
-    def save_profile(user: str, body: ProfileIn):
-        check_user(user)
+    @app.post("/api/me/profile")
+    def save_profile(body: ProfileIn, user: str = Depends(user_key)):
         if body.role not in PRESETS:
             raise HTTPException(422, f"unknown role; choose from {sorted(PRESETS)}")
         if len(body.companies) > 20 or any(len(c) > 60 or len(ts) > 30 or any(len(t) > 60 for t in ts)
@@ -141,9 +789,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
                           if t.strip() and not is_known(t)})
         return {"profile": profile_to_dict(profile), "unknown_topics": unknown}
 
-    @app.post("/api/{user}/skills")
-    def save_skills(user: str, body: SkillsIn):
-        check_user(user)
+    @app.post("/api/me/skills")
+    def save_skills(body: SkillsIn, user: str = Depends(user_key)):
         solved = parse_skills(body.text)
         if not solved:
             # Storing an empty snapshot would silently turn every topic into a
@@ -167,9 +814,8 @@ def create_app(db_path: str | None = None) -> FastAPI:
                 "difficulty_carried_forward": not body.difficulty and difficulty is not None,
                 "missing_goal_topics": missing}
 
-    @app.get("/api/{user}/report")
-    def report(user: str):
-        check_user(user)
+    @app.get("/api/me/report")
+    def report(user: str = Depends(user_key)):
         profile, goal = goal_for(user)
         solved, difficulty = store.get_skills(user)
         prog = store.progress(user)
@@ -204,18 +850,16 @@ def create_app(db_path: str | None = None) -> FastAPI:
             "provisional": True,
         }
 
-    @app.post("/api/{user}/progress")
-    def set_progress(user: str, body: ProgressIn):
-        check_user(user)
+    @app.post("/api/me/progress")
+    def set_progress(body: ProgressIn, user: str = Depends(user_key)):
         known(body.slug)
         if body.status not in STATUSES:
             raise HTTPException(422, f"status must be one of {list(STATUSES)}")
         store.set_progress(user, body.slug, body.status)
         return {"slug": body.slug, "status": body.status}
 
-    @app.post("/api/{user}/hint")
-    def reveal_hint(user: str, body: HintIn):
-        check_user(user)
+    @app.post("/api/me/hint")
+    def reveal_hint(body: HintIn, user: str = Depends(user_key)):
         p = known(body.slug)
         if body.level not in (1, 2, 3):
             raise HTTPException(422, "level must be 1, 2 or 3")
@@ -238,11 +882,10 @@ def create_app(db_path: str | None = None) -> FastAPI:
             store.set_progress(user, body.slug, "attempting")
         return {"slug": body.slug, "level": body.level, "hint": p["hints"][body.level - 1]}
 
-    @app.post("/api/{user}/codeforces")
-    def codeforces(user: str, body: CodeforcesIn):
+    @app.post("/api/me/codeforces")
+    def codeforces(body: CodeforcesIn, request: Request, user: str = Depends(user_key)):
         # A plain `def` endpoint: FastAPI runs it in a worker thread, so the
         # deliberate sleeps below do not freeze other requests.
-        check_user(user)
         handle = body.handle.strip()
         if not _HANDLE.fullmatch(handle):
             raise HTTPException(422, "that does not look like a Codeforces handle")
@@ -250,13 +893,31 @@ def create_app(db_path: str | None = None) -> FastAPI:
         last = cf_last.get(user)
         if last is not None and now - last < CF_COOLDOWN:
             raise HTTPException(429, f"Synced a moment ago. Try again in {int(CF_COOLDOWN - (now - last)) + 1} seconds.")
-        if not cf_busy.acquire(blocking=False):
+        # One upstream slot (see cf_busy above). A caller WAITS briefly for it
+        # instead of failing at once: a sync takes 2-8 s, so honest people
+        # queue behind each other and all get an answer. Only CF_WAITERS may
+        # wait at a time, because each waiter holds a worker thread.
+        if not cf_waiting.acquire(blocking=False):
+            raise HTTPException(429, "Codeforces syncs are queued up. Try again in a few seconds.")
+        try:
+            got = cf_busy.acquire(timeout=CF_WAIT)
+        finally:
+            cf_waiting.release()
+        if not got:
             raise HTTPException(429, "Another Codeforces sync is running. Try again in a few seconds.")
         try:
+            now = time.monotonic()
+            last = cf_last.get(user)
+            if last is not None and now - last < CF_COOLDOWN:   # again: this account may have synced while we waited
+                raise HTTPException(429, f"Synced a moment ago. Try again in {int(CF_COOLDOWN - (now - last)) + 1} seconds.")
+            # Per ADDRESS, across accounts (see CF_MAX_PER_IP), counted in the
+            # database so that making a new account does not reset it.
+            reserve([(f"cf-ip:{client_ip(request)}", CF_MAX_PER_IP, auth.THROTTLE_WINDOW)], auth.now())
             cf_last[user] = now   # set before the calls: a failed attempt still used the upstream API
-            if len(cf_last) > 10_000:   # labels are free to invent; do not let this dict grow forever
+            if len(cf_last) > 10_000:   # accounts are free to create; do not let this dict grow forever
+                cache = (user, now)
                 cf_last.clear()
-                cf_last[user] = now
+                cf_last[cache[0]] = cache[1]
             subs = cf.fetch_status(handle)
             level = cf.level(subs)
             # rank_weak, not the raw-rate baseline: it needs 8+ attempted
