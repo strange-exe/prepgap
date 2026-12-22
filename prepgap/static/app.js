@@ -197,6 +197,8 @@ function fillProfile(p) {
 function topicRows(rep) {
   return rep.gaps.map((g, i) => ({topic: g.topic, weight: g.weight, target: g.target, solved: g.solved, inPaste: g.in_paste,
     cov: Math.min(g.solved, g.target), left: Math.max(0, g.target - g.solved), past: Math.max(0, g.solved - g.target),
+    // estimate: what the target would be had the user not set their own; edited: they did.
+    estimate: g.estimate == null ? g.target : g.estimate, edited: !!g.edited,
     priority: g.priority, rank: i + 1, kind: g.solved === 0 ? "gap" : g.solved < g.target ? "part" : "met"}));
 }
 // The order of the coverage rows and of the segments of the meter: nothing counted, then under target (largest hole first), then met.
@@ -469,7 +471,8 @@ function renderGaps() {
   $("gaps").replaceChildren(...sorted.map(r => el("tr", {role: "row", class: "is-" + r.kind},
     el("th", {scope: "row", role: "rowheader"}, ext(topicUrl(rep, r.topic), null, r.topic)),
     el("td", {class: "num", role: "cell", "data-label": "Solved"}, String(r.solved)),
-    el("td", {class: "num", role: "cell", "data-label": "Target"}, String(r.target)),
+    el("td", {class: "num" + (r.edited ? " is-yours" : ""), role: "cell", "data-label": "Target"}, String(r.target),
+      r.edited ? el("small", null, " yours", el("span", {class: "vh"}, ` (your number; the estimate is ${r.estimate})`)) : null),
     el("td", {class: "t-bar", role: "cell"}, topicBar(r, axis), el("span", {class: "vh"}, `${share(r.solved, r.target)}% of target`)),
     el("td", {class: "num", role: "cell", "data-label": "Weight"}, String(r.weight), el("span", {class: "vh"}, " of 5")),
     el("td", {class: "num", role: "cell", "data-label": "Priority"}, r.priority.toFixed(2)),
@@ -584,10 +587,124 @@ function renderPlan() {
   drawMeter($("planMeter"), rows);
   const fact = (name, n, cls) => el("div", null, el("dt", null, name), el("dd", {class: "num" + (cls ? " " + cls : "")}, String(n)));
   $("planFacts").replaceChildren(fact("Goal topics", rows.length), fact("Nothing counted", k.gaps.length, k.gaps.length ? "is-gap" : ""), fact("Under target", k.part.length), fact("Target met", k.met.length));
-  $("targets").replaceChildren(...[...rows].sort((a, b) => b.target - a.target || a.topic.localeCompare(b.topic)).map(r =>
-    el("li", null, el("span", null, r.topic), el("span", {class: "tw"}, `weight ${r.weight} of 5`), el("b", null, String(r.target), el("span", {class: "vh"}, " problems")))));
+  renderTargets();
   $("cfSaved").replaceChildren(...(rep.cf_handle ? ["Last synced handle: ", el("b", null, rep.cf_handle), "."] : ["No handle synced yet."]));
 }
+// ---- Targets: one number per goal topic, editable ---------------------------
+// The list is ordered by the ESTIMATE, not by the target, so a row stays where
+// it is while its number is edited. Rows are built once per set of topics and
+// then updated in place: a box the user is typing in is never replaced or
+// overwritten by a refresh that another row's save set off.
+const targetLimits = () => (view && view.rep.target_limits) || {min: 1, max: 500};
+let tgtShown = "";
+function renderTargets() {
+  const {rows} = view, lim = targetLimits(), ul = $("targets");
+  const order = [...rows].sort((a, b) => b.estimate - a.estimate || a.topic.localeCompare(b.topic));
+  const key = order.map(r => r.topic).join("\n");
+  if (key !== tgtShown || ul.children.length !== order.length) {
+    tgtShown = key;
+    ul.replaceChildren(...order.map((r, i) => el("li", null,
+      el("label", {class: "tg-n", for: `tgt-${i}`}, r.topic, el("span", {class: "vh"}, ", target")),
+      el("span", {class: "tw", id: `tgt-d-${i}`}),
+      el("input", {class: "input num", id: `tgt-${i}`, type: "number", min: lim.min, max: lim.max, step: 1, inputmode: "numeric", autocomplete: "off",
+        "aria-describedby": `tgt-d-${i} targetsHow`, "data-topic": r.topic}),
+      el("button", {class: "btn btn-quiet btn-sm", id: `tgt-r-${i}`, type: "button", "data-topic": r.topic}, "Reset", el("span", {class: "vh"})))));
+  }
+  order.forEach((r, i) => {
+    const li = ul.children[i], box = $(`tgt-${i}`), reset = $(`tgt-r-${i}`);
+    li.classList.toggle("is-yours", r.edited);
+    $(`tgt-d-${i}`).textContent = (r.edited ? `your number (estimate ${r.estimate})` : "estimate") + ` \u00B7 weight ${r.weight} of 5`;
+    // Left alone: a box being typed in, and one whose rejected value the error message still points at.
+    const typing = (document.activeElement === box && box.value !== box.dataset.saved) || box.hasAttribute("aria-invalid");
+    box.dataset.saved = String(r.target); box.dataset.estimate = String(r.estimate);
+    if (!typing) box.value = r.target;
+    reset.hidden = !r.edited;
+    reset.lastChild.textContent = ` ${r.topic} to the estimate, ${r.estimate}`;
+  });
+  const n = view.rep.edited_targets || 0;
+  $("targetsRange").textContent = `${lim.min} to ${lim.max}`;
+  if (!isBusy($("targetsReset"))) $("targetsReset").hidden = !n;
+}
+// Every place that says "Targets are estimates" stops saying it flatly once some are the user's own.
+function estimateNotes() {
+  const n = view ? view.rep.edited_targets || 0 : 0;
+  const text = !n ? "Targets are estimates." : `Targets are estimates, except the ${n === 1 ? "one" : n} you set yourself.`;
+  for (const node of document.querySelectorAll("[data-est-note]")) node.textContent = text;
+}
+// Saves run one after another: each is followed by a fresh report, and two
+// overlapping refreshes could draw the older one last.
+let tgtQueue = Promise.resolve();
+function sendTarget(box, target) {
+  const topic = box.dataset.topic, li = box.closest("li"), asked = epoch;
+  setErr("targetsErr", ""); setMsg("targetsMsg", "");
+  for (const b of $("targets").querySelectorAll("[aria-invalid]")) b.removeAttribute("aria-invalid");
+  li.setAttribute("aria-busy", "true");
+  tgtQueue = tgtQueue.then(async () => {
+    try {
+      const r = await api("/api/me/targets", {topic, target});
+      await loadReport({fillForm: false});
+      if (asked !== epoch) return;
+      box.value = r.target;   // also when the box still has focus: what is saved is now what it shows
+      setMsg("targetsMsg", r.edited ? `${r.topic}: target set to ${r.target}. The estimate is ${r.estimate}.` : `${r.topic}: back to the estimate, ${r.estimate}.`, true);
+      // The Reset button that was pressed is gone with the edit: keep the keyboard on the row.
+      if (!document.activeElement || document.activeElement === document.body) box.focus({preventScroll: true});
+    } catch (e) {
+      if (e.shown || asked !== epoch) return;
+      // Our own refusals are sentences; a schema error is not, so it gets the rule instead.
+      const lim = targetLimits();
+      const text = e.status === 422 && !/^[a-z_]+: /.test(e.message) ? e.message
+        : e.status === 422 ? `Enter the target for ${topic} as a whole number from ${lim.min} to ${lim.max}.`
+        : e.status ? `The target for ${topic} was not saved (HTTP ${e.status}). Try again.` : e.message;
+      setErr("targetsErr", text, box.id);
+    } finally { li.removeAttribute("aria-busy"); }
+  });
+  return tgtQueue;
+}
+function commitTarget(box) {
+  const raw = box.value.trim(), n = Number(raw), lim = targetLimits();
+  if (box.validity.badInput || (raw && (!Number.isInteger(n) || n < lim.min || n > lim.max))) {
+    setMsg("targetsMsg", "");
+    setErr("targetsErr", `Enter the target for ${box.dataset.topic} as a whole number from ${lim.min} to ${lim.max}, or leave the box empty for the estimate.`, box.id);
+    return;
+  }
+  if (!raw && box.dataset.saved === box.dataset.estimate) {   // emptied a box that held the estimate: nothing to save
+    box.value = box.dataset.saved; box.removeAttribute("aria-invalid"); setErr("targetsErr", "");
+    return;
+  }
+  if (raw && String(n) === box.dataset.saved) { box.value = box.dataset.saved; box.removeAttribute("aria-invalid"); setErr("targetsErr", ""); return; }
+  sendTarget(box, raw ? n : null);
+}
+// `change` fires on Enter and when the box is left, which is when a typed number is meant.
+$("targets").addEventListener("change", ev => { if (ev.target.matches("input")) commitTarget(ev.target); });
+$("targets").addEventListener("keydown", ev => {
+  if (ev.key !== "Escape" || !ev.target.matches("input") || ev.target.value === ev.target.dataset.saved) return;
+  ev.target.value = ev.target.dataset.saved; ev.target.removeAttribute("aria-invalid"); setErr("targetsErr", "");   // Escape: back to what is saved
+});
+$("targets").addEventListener("click", ev => {
+  const btn = ev.target.closest("button[data-topic]");
+  if (btn) sendTarget(btn.parentElement.querySelector("input"), null);
+});
+$("targetsReset").addEventListener("click", async () => {
+  const btn = $("targetsReset"), asked = epoch;
+  if (isBusy(btn)) return;
+  setErr("targetsErr", ""); setMsg("targetsMsg", "");
+  for (const b of $("targets").querySelectorAll("[aria-invalid]")) b.removeAttribute("aria-invalid");
+  busy(btn, true, "Resetting");
+  await tgtQueue;
+  try {
+    const r = await api("/api/me/targets/reset", {});
+    await loadReport({fillForm: false});
+    if (asked !== epoch) return;
+    for (const b of $("targets").querySelectorAll("input")) b.value = b.dataset.saved;
+    setMsg("targetsMsg", r.reset.length ? `${plural(r.reset.length, "target is", "targets are")} back to the estimate: ${r.reset.join(", ")}.` : "Every target is already the estimate.", true);
+    busy(btn, false); btn.hidden = true;
+    $("h-targets").focus({preventScroll: true});   // the button is gone: leave the keyboard at the top of the card
+  } catch (e) {
+    busy(btn, false);
+    if (!e.shown && asked === epoch) setErr("targetsErr", e.status ? `The targets were not reset (HTTP ${e.status}). Try again.` : e.message);
+  }
+});
+
 function setStep(n, focus) {
   setupStep = n; renderPlan();
   if (focus) { const h = $(n === 1 ? "h-goal" : "h-progress"); h.focus({preventScroll: true}); scrollTo(0, 0); }
@@ -608,6 +725,7 @@ function redraw(keep) {
   if (state !== "ready") return;
   for (const n of $("appView").querySelectorAll("[data-full]")) n.hidden = !has;
   for (const n of $("appView").querySelectorAll("[data-empty]")) n.hidden = has;
+  estimateNotes();
   if (has || current === "plan") RENDER[current]();
   if (current === "focus") selectFocusTab(focusTab);
   const back = keep && $(keep);
@@ -687,7 +805,7 @@ async function loadReport({fillForm = true} = {}) {
     const d = rep.difficulty;
     for (const [id, key] of DIFF) $(id).value = d ? d[key] : "";
     setErr("diffErr", ""); for (const [id] of DIFF) $(id).removeAttribute("aria-invalid");
-    setMsg("skillsMsg", ""); setMsg("profileMsg", "");
+    setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("targetsMsg", ""); setErr("targetsErr", "");
     savedNote(rep.has_skills ? "Your Skills panel is saved. Paste again to replace it." : "");
     $("handle").value = rep.cf_handle || "";
     $("cf").replaceChildren(); $("cfEmpty").hidden = false; setErr("cfErr", "", "handle"); setMsg("cfMsg", "");
@@ -765,7 +883,8 @@ onSubmit("goalForm", "saveProfile", {err: "profileErr", clear: [["profileErr"], 
   // A typo would otherwise sit at a 100% gap forever, so name what did not match.
   const done = "Goal saved."
     + (merged.length ? ` Listed twice, topics merged: ${merged.join(", ")}.` : "")
-    + (r.unknown_topics.length ? ` Not a known label, kept as typed: ${r.unknown_topics.join(", ")}.` : "");
+    + (r.unknown_topics.length ? ` Not a known label, kept as typed: ${r.unknown_topics.join(", ")}.` : "")
+    + ((r.dropped_targets || []).length ? ` Edited targets removed with their topics: ${r.dropped_targets.join(", ")}.` : "");
   // First run: the goal is step 1; the paste is next.
   if (!hasReport()) { setStep(2, true); setMsg("skillsMsg", done + " Now paste your Skills panel.", true); return ""; }
   return done;
@@ -941,6 +1060,7 @@ function resetApp() {
   for (const id of ["figs", "covGrid", "covMeter", "fixList", "todayOv", "insights", "emhBody", "outBody", "focusList", "gaps", "todayLead", "thenList", "solvedList", "cf", "planMeter", "planFacts", "targets", "cfSaved", "finding"])
     $(id).replaceChildren();
   view = null; loaded = false; state = "loading"; current = "overview"; focusTab = "fix"; setupStep = 1;
+  tgtShown = ""; tgtQueue = Promise.resolve(); $("targetsReset").hidden = true; setMsg("targetsMsg", ""); setErr("targetsErr", ""); estimateNotes();
   closedRungs.clear(); openRows.clear(); setSort("priority", "descending");
   pauseSetup(false);
   for (const id of ["skillsErr", "diffErr", "cfErr", "reportErr", "deleteErr", "deleteUserErr", "toast", "reportMsg", "findingSub", "sortMsg", "pasteMeta", "covCap", "covN", "missN", "totN",

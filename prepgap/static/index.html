@@ -516,7 +516,7 @@
         <span class="meter-w"><svg class="meter" id="covMeter" preserveAspectRatio="none" aria-hidden="true" focusable="false"></svg></span>
         <div class="cov-grid" id="covGrid"></div>
       </figure>
-      <p class="note cov-foot2">Solved / target. Targets are estimates. Edit them in <a href="#plan" data-go="plan">Your plan</a>.</p>
+      <p class="note cov-foot2">Solved / target. <span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>.</p>
     </section>
     <div class="ov-rail">
       <section class="card fix" aria-labelledby="h-fix">
@@ -568,7 +568,7 @@
     <div id="panel-fix" role="tabpanel" aria-labelledby="tab-fix" tabindex="0">
       <p class="lead" id="fixLead"></p>
       <ol class="focus-list" id="focusList"></ol>
-      <p class="note pad">Targets are estimates. Edit them in <a href="#plan" data-go="plan">Your plan</a>. A count shows what you have had accepted, not what you find hard.</p>
+      <p class="note pad"><span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>. A count shows what you have had accepted, not what you find hard.</p>
     </div>
     <div id="panel-all" role="tabpanel" aria-labelledby="tab-all" tabindex="0" hidden>
       <p class="callout" id="gapsNote" hidden></p>
@@ -596,12 +596,12 @@
           <tbody id="gaps"></tbody>
         </table>
       </div>
-      <p class="note pad">Targets are estimates. Edit them in <a href="#plan" data-go="plan">Your plan</a>.</p>
+      <p class="note pad"><span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>.</p>
       <details class="more">
         <summary>How this is ranked</summary>
         <div>
           <p><b>priority = weight &times; gap</b>, where gap = 1 &minus; solved &divide; target, never below 0. Topics are sorted by priority.</p>
-          <p>Weights, targets and the thresholds behind What stands out are hand-written starting points, not measured interview frequencies for any company or role. Topics you list under a company gain weight; the weeks you have left scale the targets.</p>
+          <p>Weights, targets and the thresholds behind What stands out are hand-written starting points, not measured interview frequencies for any company or role. Topics you list under a company gain weight; the weeks you have left scale the targets. A target you set yourself in Your plan replaces the estimate for that topic only: its weight stays, and it is not scaled by the weeks.</p>
           <p>Rows overlap: one binary-tree problem usually counts for Tree, Binary Tree and DFS or BFS, so rows are not separate amounts of work. LeetCode counts accepted problems only, so a gap means under-practised, not failed.</p>
         </div>
       </details>
@@ -766,8 +766,11 @@
       <section class="card" aria-labelledby="h-targets" data-full>
         <span class="anchor" id="plan-targets"></span>
         <h3 class="card-t" id="h-targets" tabindex="-1">Targets</h3>
-        <p class="help">How many solved problems count as enough for each topic. Targets are estimates. They come from the role type and are scaled by the weeks you have left; a topic you list under a company gains one point of weight, or is added with a target of 8. Change the goal above to change them.</p>
+        <p class="help">How many solved problems count as enough for each topic. These numbers are estimates, not measured interview needs: they come from the role type and are scaled by the weeks you have left; a topic you list under a company gains one point of weight, or is added with a target of 8.</p>
+        <p class="help" id="targetsHow">To use your own number for a topic, type it (<span id="targetsRange">1 to 500</span>) and press Enter or leave the box. It is saved at once and stays as typed when the weeks change. Reset, or an empty box, returns the topic to the estimate.</p>
         <ul class="tgts" id="targets"></ul>
+        <div class="form-end tg-end"><button id="targetsReset" class="btn btn-quiet btn-sm" type="button" hidden>Reset all to estimates</button><span id="targetsMsg" class="msg" role="status"></span></div>
+        <p id="targetsErr" class="err" role="alert"></p>
       </section>
 
       <section class="card acct" aria-labelledby="h-acct">

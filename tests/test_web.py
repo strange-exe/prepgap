@@ -487,12 +487,32 @@ class WebTest(unittest.TestCase):
         # The page is not executed in tests; this guards the specific call sites
         # in the script file (it used to be inline in the page).
         js = self.c.get("/static/app.js").text
-        self.assertEqual(js.count("loadReport({fillForm: false})"), 3)   # save goal, save skills, status change
-        self.assertEqual(js.count("loadReport("), 6)   # plus the definition, retry and the load after sign-in, which refill
+        # save goal, save skills, status change, one target saved, all targets reset
+        self.assertEqual(js.count("loadReport({fillForm: false})"), 5)
+        self.assertEqual(js.count("loadReport("), 8)   # plus the definition, retry and the load after sign-in, which refill
+
+    def test_page_lets_a_target_be_edited_and_says_what_is_an_estimate(self):
+        page = self.c.get("/").text
+        card = page[page.index('id="plan-targets"'):page.index('class="card acct"')]
+        self.assertIn("estimates, not measured", card)                       # the defaults are labelled as estimates
+        self.assertNotIn("Change the goal above to change them", page)       # the old "you cannot edit this" wording
+        for needed in ('<ul class="tgts" id="targets">', 'id="targetsReset"', 'id="targetsMsg" class="msg" role="status"',
+                       'id="targetsErr" class="err" role="alert"', 'id="targetsHow"'):
+            self.assertIn(needed, card)
+        # Each "Edit them in Your plan" now lands on the card where they can be edited.
+        self.assertEqual(page.count('data-anchor="plan-targets">Your plan</a>'), 3)
+        self.assertEqual(page.count("<span data-est-note>Targets are estimates.</span>"), 3)
+        js = self.c.get("/static/app.js").text
+        self.assertIn('api("/api/me/targets", {topic, target})', js)
+        self.assertIn('api("/api/me/targets/reset", {})', js)
+        # Each box has a label, and its note and the instructions as description.
+        self.assertIn('el("label", {class: "tg-n", for: `tgt-${i}`}', js)
+        self.assertIn('"aria-describedby": `tgt-d-${i} targetsHow`', js)
 
     def test_page_script_takes_the_user_from_the_session_only(self):
         js = self.c.get("/static/app.js").text
-        self.assertEqual(js.count('"/api/me/'), 6)    # report, profile, skills, progress, hint, codeforces
+        # report, profile, skills, progress, hint, codeforces, targets, targets/reset
+        self.assertEqual(js.count('"/api/me/'), 8)
         self.assertNotIn("`/api/${", js)              # no URL is built from a name any more
         self.assertNotIn("prepgap-user", js)          # and no user name is kept in localStorage
         # Server and user text is never parsed as HTML, and the CSP forbids eval.
