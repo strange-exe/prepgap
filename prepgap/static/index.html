@@ -734,12 +734,14 @@
           <p class="help">Optional. prepgap holds no data on what any company asks. Topics you list here get one extra point of weight.</p>
           <div id="companies" class="co-rows"></div>
           <p id="companiesErr" class="err" role="alert"></p>
+          <!-- Filled by app.js when a topic is not one prepgap knows: nothing is saved until each is replaced or kept. -->
+          <div id="topicCheck" class="topic-check"></div>
           <button id="addco" class="btn btn-quiet btn-sm" type="button"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 5v14M5 12h14"/></svg>Add a company</button>
         </fieldset>
         <details class="more">
           <summary>Topic names that match</summary>
           <div><p id="knownTopics"></p>
-            <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are mapped. Any other spelling is kept as typed and only counts if your paste uses the same name.</p></div>
+            <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are mapped. For any other spelling you are asked before the goal is saved: use the nearest known name, or keep yours. A name you keep is marked &ldquo;custom&rdquo; and only counts if your paste uses the same name.</p></div>
         </details>
         <div class="form-end"><button id="saveProfile" class="btn btn-primary btn-sm" type="submit">Save goal</button><span id="profileMsg" class="msg" role="status"></span></div>
         <p id="profileErr" class="err" role="alert"></p>

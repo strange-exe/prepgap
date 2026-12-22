@@ -62,5 +62,22 @@ class NavigationTest(unittest.TestCase):
         self.assertIn('<div class="top-a" id="ovActions" data-full>', self.page)
 
 
+class UnknownTopicTest(unittest.TestCase):
+    def setUp(self):
+        self.js, self.page = read("app.js"), read("index.html")
+
+    def test_the_goal_form_asks_before_saving_an_unknown_topic(self):
+        self.assertIn("keep_unknown: [...keptTopics]", self.js)
+        save = block(self.js, 'onSubmit("goalForm"', "\n});")
+        # Nothing saved: no report refresh and no "Goal saved." for that reply.
+        self.assertLess(save.index("if (r.saved === false)"), save.index("await loadReport("))
+        self.assertIn('<div id="topicCheck" class="topic-check"></div>', self.page)
+        # Another account on the same computer starts with nothing confirmed.
+        self.assertIn("keptTopics.clear();", block(self.js, "function resetApp() {", "\n}"))
+
+    def test_a_typed_topic_is_marked_and_gets_no_leetcode_link(self):
+        self.assertIn("r.custom ? el(\"span\", null, r.topic, \" \", customTag())", self.js)
+        self.assertIn("g.custom ? null : ext(t.topic_url", self.js)
+
 if __name__ == "__main__":
     unittest.main()

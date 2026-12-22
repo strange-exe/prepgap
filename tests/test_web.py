@@ -516,6 +516,44 @@ class WebTest(unittest.TestCase):
         self.assertNotIn("heap", topics)
         self.assertIn("Heap (Priority Queue)", self.c.get("/api/roles").json()["topics"])
 
+    def test_an_unknown_topic_is_asked_about_before_the_goal_is_saved(self):
+        self.paste()
+        before = self.store.get_profile(self.uid)
+        body = {"role": "backend", "weeks": 6, "companies": {"Acme": ["Graph", "Grph", "DP", "Monotonic  Stack"]}}
+        # The page sends the spellings already confirmed (none yet): nothing is stored, each one is named.
+        r = self.c.post("/api/me/profile", json={**body, "keep_unknown": []}).json()
+        self.assertIs(r["saved"], False)
+        self.assertEqual(r["confirm"], [{"topic": "Grph", "suggestion": "Graph"},
+                                        {"topic": "Monotonic Stack", "suggestion": None}])
+        self.assertNotIn("profile", r)
+        self.assertEqual(self.store.get_profile(self.uid), before)
+        # One confirmed (any case, any spacing), one not: still nothing stored, only the open one is asked.
+        r = self.c.post("/api/me/profile", json={**body, "keep_unknown": ["monotonic stack"]}).json()
+        self.assertEqual([c["topic"] for c in r["confirm"]], ["Grph"])
+        self.assertEqual(self.store.get_profile(self.uid), before)
+        # Both confirmed: saved, and the report marks them as custom, without a LeetCode link.
+        r = self.c.post("/api/me/profile", json={**body, "keep_unknown": ["Monotonic Stack", "GRPH"]}).json()
+        self.assertIs(r["saved"], True)
+        self.assertEqual(r["unknown_topics"], ["Grph", "Monotonic Stack"])
+        rep = self.c.get("/api/me/report").json()
+        custom = {g["topic"] for g in rep["gaps"] if g["custom"]}
+        self.assertEqual(custom, {"Grph", "Monotonic Stack"})
+        for entry in rep["practice"]:
+            self.assertEqual(entry["topic_url"] is None, entry["topic"] in custom, entry["topic"])
+            self.assertEqual(entry["custom"], entry["topic"] in custom)
+        # A client that does not send the list keeps the old behaviour: saved, and reported.
+        r = self.c.post("/api/me/profile", json={"companies": {"Acme": ["Grph"]}}).json()
+        self.assertEqual((r["saved"], r["unknown_topics"]), (True, ["Grph"]))
+        # Known names and short forms are never asked about.
+        r = self.c.post("/api/me/profile", json={"companies": {"Acme": ["dp", "Heap", "graph"]}, "keep_unknown": []}).json()
+        self.assertEqual((r["saved"], r["unknown_topics"]), (True, []))
+
+    def test_the_list_of_confirmed_spellings_is_bounded(self):
+        r = self.c.post("/api/me/profile", json={"keep_unknown": ["x" * 61]})
+        self.assertEqual(r.status_code, 422)
+        self.assertNotIn("x" * 61, r.text)          # the rejected text is not sent back
+        self.assertEqual(self.c.post("/api/me/profile", json={"keep_unknown": ["x"] * 601}).status_code, 422)
+
     def test_hint_after_explicit_todo_is_stored_as_attempting(self):
         slug = "invert-binary-tree"
         self.c.post("/api/me/progress", json={"slug": slug, "status": "todo"})

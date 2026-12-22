@@ -156,12 +156,12 @@ function nameRows() {
 }
 function companyRow(name = "", topics = []) {
   const n = ++coSeq;
-  const clear = ev => { ev.target.removeAttribute("aria-invalid"); $("companiesErr").textContent = ""; nameRows(); };
+  const clear = ev => { ev.target.removeAttribute("aria-invalid"); $("companiesErr").textContent = ""; $("topicCheck").replaceChildren(); nameRows(); };
   const row = el("div", {class: "company", role: "group"},
     el("div", null, el("label", {for: `co-name-${n}`, class: "vh"}, "Company name"),
       el("input", {class: "input", id: `co-name-${n}`, placeholder: "Company name\u2026", maxlength: 60, value: name, autocomplete: "off", "aria-describedby": "companiesErr", oninput: clear})),
     el("button", {class: "icon-btn", type: "button", title: "Remove",
-      onclick: () => { row.remove(); $("companiesErr").textContent = ""; nameRows(); $("addco").focus(); }}, ico("x")),
+      onclick: () => { row.remove(); $("companiesErr").textContent = ""; $("topicCheck").replaceChildren(); nameRows(); $("addco").focus(); }}, ico("x")),
     el("div", {class: "topics"}, el("label", {for: `co-topics-${n}`, class: "vh"}, "Topics you believe it asks, comma separated"),
       el("input", {class: "input", id: `co-topics-${n}`, placeholder: "Graph, Dynamic Programming\u2026", value: topics.join(", "), autocomplete: "off", "aria-describedby": "companiesErr", oninput: clear})));
   row.append(row.children[1]);   // order: name, topics, remove
@@ -189,7 +189,54 @@ function readCompanies() {
   }
   return {companies: out, merged: [...new Set(merged)]};
 }
+// A topic prepgap does not know becomes a goal topic of its own, which no paste can match unless
+// LeetCode uses exactly that name. A typo ("Grph") would sit in the ranking and inflate what is
+// missing. So before the goal is saved the server names such spellings (with the nearest label it
+// knows) and nothing is stored until each one is either replaced or kept on purpose.
+// `keptTopics` holds the spellings confirmed in this session and those already saved (lower case).
+const keptTopics = new Set();
+const topicKey = t => t.trim().split(/\s+/).join(" ").toLowerCase();
+function askTopics(items) {
+  const box = $("topicCheck");
+  const done = (row, text) => {
+    const next = row.nextElementSibling || row.previousElementSibling;
+    row.remove();
+    if (!box.querySelector("li")) {
+      // Every spelling is settled: save, without asking for a second press.
+      box.replaceChildren();
+      setMsg("profileMsg", text);
+      $("saveProfile").focus();
+      $("goalForm").requestSubmit();
+    } else { $("topicSay").textContent = text; next.querySelector("button").focus(); }
+  };
+  const rows = items.map((it, i) => {
+    const row = el("li", null,
+      el("p", {id: `tc-${i}`}, el("b", null, `\u201C${it.topic}\u201D`), " is not a topic prepgap knows. ",
+        it.suggestion ? `Did you mean ${it.suggestion}?` : "It only counts if LeetCode\u2019s Skills panel uses exactly this name."),
+      el("div", {class: "tc-act"},
+        it.suggestion ? el("button", {class: "btn btn-quiet btn-sm", type: "button", "aria-describedby": `tc-${i}`, onclick: () => {
+          // Replace the spelling in every company row it was typed in; a topic listed twice in one row collapses.
+          for (const input of $("companies").querySelectorAll(".topics input")) {
+            const parts = input.value.split(",").map(t => t.trim()).filter(Boolean).map(t => topicKey(t) === topicKey(it.topic) ? it.suggestion : t);
+            input.value = [...new Set(parts)].join(", ");
+          }
+          done(row, `${it.topic} changed to ${it.suggestion}.`);
+        }}, `Use ${it.suggestion}`) : null,
+        el("button", {class: "btn btn-quiet btn-sm", type: "button", "aria-describedby": `tc-${i}`, onclick: () => { keptTopics.add(topicKey(it.topic)); done(row, `${it.topic} kept as typed.`); }},
+          it.suggestion ? "Keep as typed" : "Keep it")));
+    return row;
+  });
+  box.replaceChildren(
+    el("p", {class: "tc-h", id: "topicCheckH", tabindex: "-1"}, items.length === 1 ? "Check this topic name" : "Check these topic names"),
+    el("ul", {"aria-labelledby": "topicCheckH"}, ...rows),
+    el("p", {class: "help"}, "You can also correct the spelling above and press Save goal again."),
+    el("p", {class: "vh", role: "status", id: "topicSay"}));
+  // The question is announced once, as an alert tied to the fieldset, and the keyboard is put on its first answer.
+  setErr("companiesErr", `Not saved yet. ${plural(items.length, "topic name needs", "topic names need")} checking: ${items.map(it => it.topic).join(", ")}.`);
+  box.querySelector("button").focus();
+}
 function fillProfile(p) {
+  $("topicCheck").replaceChildren();
   $("role").value = p.role; $("weeks").value = p.weeks;
   $("companies").replaceChildren();
   for (const [c, ts] of Object.entries(p.companies || {})) companyRow(c, ts);
@@ -206,6 +253,7 @@ function topicRows(rep) {
     cov: Math.min(g.solved, g.target), left: Math.max(0, g.target - g.solved), past: Math.max(0, g.solved - g.target),
     // estimate: what the target would be had the user not set their own; edited: they did.
     estimate: g.estimate == null ? g.target : g.estimate, edited: !!g.edited,
+    custom: !!g.custom,   // a label the user typed that no preset knows
     priority: g.priority, rank: i + 1, kind: g.solved === 0 ? "gap" : g.solved < g.target ? "part" : "met"}));
 }
 // The order of the coverage rows and of the segments of the meter: nothing counted, then under target (largest hole first), then met.
@@ -234,6 +282,7 @@ function fixLong(f, missing) {
     return `${m.topic} is usually practised together with ${list(others)}: one problem often counts for all of them, so they share one slot. `
       + `${f.miss} of the ${missing} missing problems are here.`;
   }
+  if (m.custom && !m.inPaste) return `A topic you typed under a company, with weight ${m.weight} of 5 and a target of ${m.target}. It is not in your paste and prepgap has no problems for it: it only counts if LeetCode's Skills panel uses exactly this name.`;
   if (m.solved === 0) return `Weight ${m.weight} of 5 in your goal and nothing counted against a target of ${m.target}.` + (m.inPaste ? "" : " It is not in your paste, so it is counted as 0.");
   return `Weight ${m.weight} of 5. You have ${m.solved} of ${m.target}, so ${m.left} more reach the target.`;
 }
@@ -666,7 +715,7 @@ function renderFocus() {
     : "Every target in this goal is met, so there is nothing to fix first. Raise the goal in Your plan (more weeks, company topics) to see more.";
   $("focusList").replaceChildren(...fix.map((f, i) => el("li", {class: "focus-item"},
     el("span", {class: "focus-rank num"}, String(i + 1)),
-    el("div", {class: "focus-body"}, el("h3", {class: "focus-t"}, fixName(f)), el("p", {class: "focus-why"}, fixLong(f, missing)),
+    el("div", {class: "focus-body"}, el("h3", {class: "focus-t"}, fixName(f), f.main.custom ? " " : null, f.main.custom ? customTag() : null), el("p", {class: "focus-why"}, fixLong(f, missing)),
       f.group.length > 1 ? el("div", {class: "chips"}, ...f.group.map(r => el("span", {class: "chip"}, r.topic + " ", el("span", {class: "num"}, `${r.solved} / ${r.target}`)))) : null),
     el("div", {class: "focus-side"},
       el("div", {class: "focus-ct"}, el("b", {class: "num"}, String(f.miss)), el("span", null, "missing")),
@@ -691,7 +740,7 @@ function renderGaps() {
     : r.kind === "part" ? el("span", {class: "st st-part"}, `${r.left} short`) : el("span", {class: "st"}, r.past ? `Target met, +${r.past}` : "Target met");
   // Explicit roles: the phone layout sets display:grid on rows, which would otherwise strip the table semantics in some browsers.
   $("gaps").replaceChildren(...sorted.map(r => el("tr", {role: "row", class: "is-" + r.kind},
-    el("th", {scope: "row", role: "rowheader"}, ext(topicUrl(rep, r.topic), null, r.topic)),
+    el("th", {scope: "row", role: "rowheader"}, r.custom ? el("span", null, r.topic, " ", customTag()) : ext(topicUrl(rep, r.topic), null, r.topic)),
     el("td", {class: "num", role: "cell", "data-label": "Solved"}, String(r.solved)),
     el("td", {class: "num" + (r.edited ? " is-yours" : ""), role: "cell", "data-label": "Target"}, String(r.target),
       r.edited ? el("small", null, " yours", el("span", {class: "vh"}, ` (your number; the estimate is ${r.estimate})`)) : null),
@@ -716,6 +765,8 @@ for (const b of document.querySelectorAll("#topicTable thead button")) b.addEven
   setSort(b.dataset.key, sortKey === b.dataset.key ? flip(sortDir) : firstDir(b.dataset.key), true));
 $("sortBy").addEventListener("change", () => setSort($("sortBy").value, firstDir($("sortBy").value), true));
 $("sortDir").addEventListener("click", () => setSort(sortKey, flip(sortDir), true));
+// A topic the user typed that prepgap does not know is marked wherever it is listed with numbers.
+const customTag = () => el("span", {class: "tag tag-custom"}, "custom", el("span", {class: "vh"}, " topic, typed by you"));
 // The gap rows carry no URL; practice entries do. For other topics build the
 // same LeetCode tag URL the server does (report.leetcode_topic_url).
 function topicUrl(rep, topic) {
@@ -758,11 +809,13 @@ function renderPractice() {
   rep.practice.forEach((t, i) => {
     const g = by.get(t.topic);
     box.append(el("div", {class: "pq-g", id: "pq-" + i, tabindex: "-1"},
-      el("span", null, el("b", null, t.topic), el("span", {class: "num"}, `${g.solved} / ${g.target} solved \u00B7 weight ${g.weight}` + (g.inPaste ? "" : " \u00B7 not in your paste")
+      el("span", null, el("b", null, t.topic), g.custom ? customTag() : null, g.custom ? " " : null, el("span", {class: "num"}, `${g.solved} / ${g.target} solved \u00B7 weight ${g.weight}` + (g.inPaste ? "" : " \u00B7 not in your paste")
         + (t.solved_here_count ? ` \u00B7 ${t.solved_here_count} solved here` : ""))),
-      ext(t.topic_url, null, el("span", {class: "vh"}, `${t.topic}: `), "All on LeetCode", ico("ext"))));
+      // No link for a typed topic: its tag page on LeetCode is a guess.
+      g.custom ? null : ext(t.topic_url, null, el("span", {class: "vh"}, `${t.topic}: `), "All on LeetCode", ico("ext"))));
     const items = t.problems.filter(p => !lead || p !== lead.p);
-    if (!t.problems.length) box.append(el("p", {class: "pq-none"}, "No curated problems for this topic yet. Use the topic link."));
+    if (!t.problems.length) box.append(el("p", {class: "pq-none"}, g.custom ? "A topic you typed: prepgap has no problems for it. If it was a misspelling, correct it under Goal in Your plan."
+      : "No curated problems for this topic yet. Use the topic link."));
     else if (items.length) box.append(el("ol", {class: "pq-list"}, ...items.map(p => queueRow(p, t.topic, ++n))));
     else box.append(el("p", {class: "pq-none"}, "Its first problem is the one above."));
     if (t.also_counts_toward.length) box.append(el("p", {class: "pq-also"}, `Usually also counts toward ${list(t.also_counts_toward)}.`));
@@ -835,7 +888,7 @@ function renderTargets() {
   order.forEach((r, i) => {
     const li = ul.children[i], box = $(`tgt-${i}`), reset = $(`tgt-r-${i}`);
     li.classList.toggle("is-yours", r.edited);
-    $(`tgt-d-${i}`).textContent = (r.edited ? `your number (estimate ${r.estimate})` : "estimate") + ` \u00B7 weight ${r.weight} of 5`;
+    $(`tgt-d-${i}`).textContent = (r.edited ? `your number (estimate ${r.estimate})` : "estimate") + ` \u00B7 weight ${r.weight} of 5` + (r.custom ? " \u00B7 custom topic" : "");
     // Left alone: a box being typed in, and one whose rejected value the error message still points at.
     const typing = (document.activeElement === box && box.value !== box.dataset.saved) || box.hasAttribute("aria-invalid");
     box.dataset.saved = String(r.target); box.dataset.estimate = String(r.estimate);
@@ -1027,6 +1080,7 @@ async function loadReport({fillForm = true} = {}) {
   const first = !loaded;
   loaded = true; state = "ready"; pauseSetup(false);
   const rows = topicRows(rep);
+  for (const r of rows) if (r.custom) keptTopics.add(topicKey(r.topic));   // saved as typed before: not asked about again
   view = {rep, rows, fix: fixItems(rep, rows)};
   $("accountRole").textContent = roleName(rep.profile.role);
   if (fillForm) {
@@ -1128,13 +1182,20 @@ onSubmit("goalForm", "saveProfile", {err: "profileErr", clear: [["profileErr"], 
   // The role list is asked for when the page starts; if that failed, this press asks again.
   if (!$("role").value) { await loadRoles(); if (!$("role").value) throw fieldError(ROLES_FAILED, "profileErr"); }
   let r;
-  try { r = await api("/api/me/profile", {role: $("role").value, weeks, companies}); }
+  try { r = await api("/api/me/profile", {role: $("role").value, weeks, companies, keep_unknown: [...keptTopics]}); }
   catch (e) { throw unconfirmed(e); }
+  // Nothing was saved: a topic is not one prepgap knows and has not been confirmed. Ask, next to the inputs.
+  if (r.saved === false) {
+    askTopics(r.confirm);
+    const e = new Error("Unconfirmed topics."); e.shown = true;
+    throw e;
+  }
+  $("topicCheck").replaceChildren();
   await loadReport({fillForm: false});   // the form already shows exactly what was just saved
   // A typo would otherwise sit at a 100% gap forever, so name what did not match.
   const done = "Goal saved."
     + (merged.length ? ` Listed twice, topics merged: ${merged.join(", ")}.` : "")
-    + (r.unknown_topics.length ? ` Not a known label, kept as typed: ${r.unknown_topics.join(", ")}.` : "")
+    + (r.unknown_topics.length ? ` Kept as you typed ${r.unknown_topics.length === 1 ? "it" : "them"}: ${r.unknown_topics.join(", ")}.` : "")
     + ((r.dropped_targets || []).length ? ` Edited targets removed with their topics: ${r.dropped_targets.join(", ")}.` : "");
   // First run: the goal is step 1; the paste is next.
   if (!hasReport()) { setStep(2, true); setMsg("skillsMsg", done + " Now paste your Skills panel.", true); return ""; }
@@ -1314,7 +1375,7 @@ function resetApp() {
   histSeq++; hist = null; histRaw = ""; histState = "loading"; trendAt = -1; trendW = 0; trendMark = null; if (trendWatch) trendWatch.disconnect();
   $("trendBody").replaceChildren(); $("trendMeta").textContent = "";
   tgtShown = ""; tgtQueue = Promise.resolve(); $("targetsReset").hidden = true; setMsg("targetsMsg", ""); setErr("targetsErr", ""); estimateNotes();
-  closedRungs.clear(); openRows.clear(); setSort("priority", "descending");
+  closedRungs.clear(); openRows.clear(); keptTopics.clear(); setSort("priority", "descending");
   pauseSetup(false);
   for (const id of ["skillsErr", "diffErr", "cfErr", "reportErr", "deleteErr", "deleteUserErr", "toast", "reportMsg", "findingSub", "sortMsg", "pasteMeta", "covCap", "covN", "missN", "totN",
       "emhTotal", "fixLead", "todayMeta", "solvedCount", "planCov", "planMiss", "planTot", "accountRole", "gapsNote", "topicsNote"]) $(id).textContent = "";

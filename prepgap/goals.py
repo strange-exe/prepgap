@@ -9,6 +9,7 @@ their own JSON (--goal-file).
 
 weight: importance 1-5.  target: solves at which we stop calling it a gap.
 """
+import difflib
 import json
 from dataclasses import asdict, dataclass, field
 
@@ -106,6 +107,20 @@ def canonical(topic: str) -> str:
 
 def is_known(topic: str) -> bool:
     return canonical(topic) in _CANON.values()
+
+
+SUGGEST_CUTOFF = 0.75   # PROVISIONAL: how alike two spellings must be (difflib ratio) to be offered
+
+
+def suggest(topic: str) -> str | None:
+    """The known label an unknown spelling most likely meant ("Grph" -> "Graph"),
+    or None when nothing is close. Only ever an offer: the page asks, the user
+    decides. Compared against labels and short names alike, lower-cased."""
+    t = " ".join(topic.split()).lower()
+    if not t or t in _CANON:
+        return None
+    close = difflib.get_close_matches(t, list(_CANON), n=1, cutoff=SUGGEST_CUTOFF)
+    return _CANON[close[0]] if close else None
 
 
 NEW_TOPIC = (3, 8)   # PROVISIONAL default for a user-listed topic the preset lacks

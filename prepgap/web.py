@@ -50,7 +50,7 @@ from pydantic import BaseModel, Field, StrictInt
 from . import auth, cf, config, db, oauth
 from .catalog import load_catalog, problem_url, problems_for
 from .goals import (MAX_TARGET_OVERRIDES, PRESETS, TARGET_MAX, TARGET_MIN, Profile, base_goal, build_goal,
-                    canonical, is_known, known_topics, profile_from_dict, profile_to_dict)
+                    canonical, is_known, known_topics, profile_from_dict, profile_to_dict, suggest)
 from .history import timeline
 from .importer import parse_skills
 from .insights import insights
@@ -110,6 +110,10 @@ class ProfileIn(BaseModel):
     role: str = "sde-general"
     weeks: int = Field(12, ge=1, le=104)
     companies: dict[str, list[str]] = Field(default_factory=dict)
+    # The spellings the user has confirmed they mean as typed. Absent (None):
+    # save whatever was sent, as before. Present: an unknown topic that is
+    # not in this list is NOT saved; the reply names it (see save_profile).
+    keep_unknown: Annotated[list[Annotated[str, Field(max_length=60)]], Field(max_length=600)] | None = None
 
 
 # One topic per request, not a {topic: target} map: the 422 handler repeats the
@@ -850,6 +854,19 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         if len(body.companies) > 20 or any(len(c) > 60 or len(ts) > 30 or any(len(t) > 60 for t in ts)
                                            for c, ts in body.companies.items()):
             raise HTTPException(422, "at most 20 companies, 30 topics each, 60 characters per name")
+        # Unknown topics are allowed (LeetCode has more labels than our presets),
+        # but a typo becomes a goal topic that no paste can ever match, ranked
+        # and counted as missing. So the page asks first: it sends the
+        # spellings already confirmed, and anything else unknown comes back
+        # with the nearest known label, with nothing saved.
+        unknown = sorted({" ".join(t.split()) for ts in body.companies.values() for t in ts
+                          if t.strip() and not is_known(t)})
+        if body.keep_unknown is not None:
+            kept = {" ".join(k.split()).lower() for k in body.keep_unknown}
+            ask = [t for t in unknown if t.lower() not in kept]
+            if ask:
+                return {"saved": False, "unknown_topics": unknown, "dropped_targets": [],
+                        "confirm": [{"topic": t, "suggestion": suggest(t)} for t in ask]}
         dropped: list[str] = []
 
         def change(stored: dict) -> dict:
@@ -866,11 +883,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             dropped[:] = sorted(t for t in kept if t not in base)
             return profile_to_dict(profile)
         saved = store.update_profile(user, change)
-        # Unknown topics are kept (LeetCode has more labels than our presets),
-        # but reported: a typo would otherwise sit at a 100% gap forever.
-        unknown = sorted({" ".join(t.split()) for ts in body.companies.values() for t in ts
-                          if t.strip() and not is_known(t)})
-        return {"profile": saved, "unknown_topics": unknown, "dropped_targets": dropped}
+        return {"saved": True, "profile": saved, "unknown_topics": unknown, "dropped_targets": dropped}
 
     @app.post("/api/me/targets")
     def set_target(body: TargetIn, user: str = Depends(user_key)):
@@ -951,6 +964,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         for r in rows:
             r["estimate"] = estimates[r["topic"]][1]
             r["edited"] = r["topic"] in profile.targets
+            # A label no preset knows: the user typed it under a company. The
+            # page marks it and builds no LeetCode link for it (the tag page
+            # of a made-up name does not exist).
+            r["custom"] = not is_known(r["topic"])
         done = {s for s, r in prog.items() if r["status"] == "solved"}
         practice = []
         shown = set(done)  # also skip problems already listed under an earlier topic:
@@ -961,7 +978,8 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             r = entry["row"]
             picks = problems_for(r["topic"], shown, PER_TOPIC, solved.get(r["topic"], 0), catalog=catalog)
             shown |= {p["slug"] for p in picks}
-            practice.append({"topic": r["topic"], "topic_url": leetcode_topic_url(r["topic"]),
+            practice.append({"topic": r["topic"], "custom": r["custom"],
+                             "topic_url": None if r["custom"] else leetcode_topic_url(r["topic"]),
                              "also_counts_toward": entry["also"],
                              # Problems of this topic the user marked solved HERE. They
                              # leave `problems` (see solved_here), so without this count

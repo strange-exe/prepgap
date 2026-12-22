@@ -143,6 +143,19 @@ class GoalsTest(unittest.TestCase):
         self.assertFalse(is_known("Dynamic Programing"))           # typo: reported, not guessed
         self.assertEqual(canonical("Monotonic Stack"), "Monotonic Stack")
 
+    def test_a_close_spelling_gets_the_nearest_known_label_as_an_offer(self):
+        from prepgap.goals import suggest
+        self.assertEqual(suggest("Grph"), "Graph")
+        self.assertEqual(suggest("Dynamic  Programing"), "Dynamic Programming")
+        self.assertEqual(suggest("binary serch"), "Binary Search")
+        self.assertEqual(suggest("hashmp"), "Hash Table")            # close to a short name: its label is offered
+        # Nothing close: no offer. A real LeetCode label we do not list must not be "corrected".
+        for typed in ("Monotonic Stack", "Quickselect", "xyz", ""):
+            self.assertIsNone(suggest(typed), typed)
+        # A known name needs no offer, and the answer is always one of the known labels.
+        self.assertIsNone(suggest("graph"))
+        self.assertIsNone(suggest("dp"))
+
 
 if __name__ == "__main__":
     unittest.main()

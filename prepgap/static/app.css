@@ -414,6 +414,17 @@ html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 .co-rows { display: grid; gap: 10px; width: 100%; }
 .company { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px; gap: 10px 14px; align-items: center; }
 .company .icon-btn { box-shadow: inset 0 0 0 1px var(--hair); }
+/* The question asked before a goal with an unknown topic name is saved: one line per name, its answers beside it. */
+.topic-check { width: 100%; display: grid; gap: 8px; padding: 12px 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair-2); }
+.topic-check:empty { display: none; }
+.topic-check .tc-h { font-size: 13px; font-weight: 600; color: var(--ink); }
+.topic-check .tc-h:focus { outline: none; }
+.topic-check ul { display: grid; gap: 8px; }
+.topic-check li { display: flex; align-items: center; justify-content: space-between; gap: 8px 14px; flex-wrap: wrap; font-size: 13px; color: var(--ink-2); line-height: 1.45; }
+.topic-check li p { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.topic-check li b { color: var(--ink); font-weight: 600; }
+.tc-act { display: flex; gap: 8px; flex-wrap: wrap; }
+.tag-custom { height: 18px; padding: 0 6px; font-size: 11px; box-shadow: inset 0 0 0 1px var(--hair-2); background: transparent; vertical-align: 1px; }
 .diff { border: 0; padding: 0; margin: 0; display: grid; gap: 8px; min-width: 0; }
 .diff legend { padding: 0; margin-bottom: 8px; }
 .diff .field > label { font-weight: 400; color: var(--ink-2); }
