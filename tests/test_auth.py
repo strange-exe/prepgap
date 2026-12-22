@@ -377,6 +377,10 @@ class IsolationTest(Base):
         graph = next(g for g in rep["gaps"] if g["topic"] == "Graph")
         self.assertEqual((graph["target"], graph["estimate"], graph["edited"], rep["edited_targets"]), (15, 15, False, 0))
         self.assertEqual((rep["solved_here"], rep["cf_handle"], rep["difficulty"]), ([], None, None))
+        # The history is B's own too: A pasted, B did not.
+        hist = self.b.get("/api/me/history")
+        self.assertEqual((hist.status_code, hist.json()["points"], hist.json()["snapshots"]), (200, [], 0))
+        self.assertEqual(len(self.a.get("/api/me/history").json()["points"]), 1)
         self.assertNotIn("asha", self.b.get("/api/me/report").text)
         self.assertNotIn("Acme", self.b.get("/api/me/report").text)
         # Hints A revealed are not revealed for B: B starts the ladder at 1.
@@ -389,12 +393,15 @@ class IsolationTest(Base):
         # 1. The old URL scheme, with A's name and A's id.
         for who in ("asha", a_id):
             self.assertEqual(self.b.get(f"/api/{who}/report").status_code, 404)
+            self.assertEqual(self.b.get(f"/api/{who}/history").status_code, 404)
             for route in ("profile", "skills", "progress", "hint", "codeforces", "targets", "targets/reset"):
                 self.assertEqual(self.b.post(f"/api/{who}/{route}", json={}).status_code, 404)
         # 2. Smuggling a user into the query string or the body: ignored, the session decides.
         extra = {"user": a_id, "user_id": int(a_id), "username": "asha"}
         q = f"?user={a_id}&user_id={a_id}&username=asha"
         self.assertFalse(self.b.get("/api/me/report" + q).json()["has_skills"])
+        self.assertEqual(self.b.get("/api/me/history" + q).json()["points"], [])
+        self.assertEqual(self.b.get("/api/me/history", headers={"X-User": a_id}).json()["points"], [])
         self.assertEqual(self.b.post("/api/me/profile" + q, json={"role": "competitive", "weeks": 2, **extra}).status_code, 200)
         self.assertEqual(self.b.post("/api/me/skills" + q, json={"text": "Array x1", **extra}).status_code, 200)
         self.assertEqual(self.b.post("/api/me/progress" + q, json={"slug": self.SLUG, "status": "todo", **extra}).status_code, 200)
@@ -584,7 +591,7 @@ class GuardTest(Base):
                 # The provider callback is the one exception: it creates a session.
                 # It is guarded by the `state` cookie instead (tests/test_oauth.py
                 # checks that). /start used to be a second one; it is a POST now.
-                self.assertIn(path, ("/api/roles", "/api/auth/me", "/api/me/report", "/api/auth/providers",
+                self.assertIn(path, ("/api/roles", "/api/auth/me", "/api/me/report", "/api/me/history", "/api/auth/providers",
                                      "/api/auth/{provider}/callback"))
             else:
                 self.assertEqual(method, "POST")

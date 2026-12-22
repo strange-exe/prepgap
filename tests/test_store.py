@@ -131,6 +131,23 @@ class StoreTest(unittest.TestCase):
         self.assertEqual([h["solved"]["Array"] for h in self.s.skills_history("u")], [2, 3, 4])
         self.assertEqual(len(self.s.skills_history("other")), 1)   # another user's rows untouched
 
+    def test_skills_history_limit_keeps_the_newest_oldest_first(self):
+        for i in range(5):
+            self.s.save_skills("u", {"Array": i})
+        self.s.save_skills("other", {"Array": 99})
+        self.assertEqual([h["solved"]["Array"] for h in self.s.skills_history("u", limit=2)], [3, 4])
+        self.assertEqual([h["solved"]["Array"] for h in self.s.skills_history("u")], [0, 1, 2, 3, 4])
+        self.assertEqual(self.s.skills_history("nobody"), [])
+
+    def test_skills_history_follows_insertion_order_when_the_clock_does_not(self):
+        from unittest import mock
+        from prepgap import store
+        # Two saves in one second, and a clock that steps back: the id decides.
+        for i, ts in enumerate(["2026-12-02T10:00:00+00:00", "2026-12-02T10:00:00+00:00", "2026-12-01T09:00:00+00:00"]):
+            with mock.patch.object(store, "_now", return_value=ts):
+                self.s.save_skills("u", {"Array": i})
+        self.assertEqual([h["solved"]["Array"] for h in self.s.skills_history("u")], [0, 1, 2])
+
 
 if __name__ == "__main__":
     unittest.main()

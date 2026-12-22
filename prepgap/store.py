@@ -138,11 +138,17 @@ class Store:
         solved, difficulty = rows[0]
         return json.loads(solved), (json.loads(difficulty) if difficulty else None)
 
-    def skills_history(self, user: str) -> list[dict]:
-        """All snapshots, oldest first (for a progress-over-time view)."""
-        rows = self._read('SELECT ts, solved, difficulty FROM skills WHERE "user" = ? ORDER BY id', (user,))
+    def skills_history(self, user: str, limit: int = MAX_SNAPSHOTS) -> list[dict]:
+        """The newest `limit` snapshots, oldest first (for the progress-over-time view).
+
+        Ordered by id like get_skills: two saves can share a second. The LIMIT
+        bounds the read even for rows that were stored before save_skills
+        started pruning.
+        """
+        rows = self._read('SELECT ts, solved, difficulty FROM skills WHERE "user" = ? '
+                          "ORDER BY id DESC LIMIT ?", (user, limit))
         return [{"ts": ts, "solved": json.loads(s), "difficulty": json.loads(d) if d else None}
-                for ts, s, d in rows]
+                for ts, s, d in reversed(rows)]
 
     # --- per-problem progress ---------------------------------------------
     def set_progress(self, user: str, slug: str, status: str) -> None:

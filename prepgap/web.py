@@ -51,10 +51,11 @@ from . import auth, cf, config, db, oauth
 from .catalog import load_catalog, problem_url, problems_for
 from .goals import (MAX_TARGET_OVERRIDES, PRESETS, TARGET_MAX, TARGET_MIN, Profile, base_goal, build_goal,
                     canonical, is_known, known_topics, profile_from_dict, profile_to_dict)
+from .history import timeline
 from .importer import parse_skills
 from .insights import insights
 from .report import gaps, leetcode_topic_url, off_goal, practice_topics
-from .store import STATUSES, Store
+from .store import MAX_SNAPSHOTS, STATUSES, Store
 
 STATIC = pathlib.Path(__file__).parent / "static"
 TOP_GAPS = 6          # how many gap topics get a practice list
@@ -990,6 +991,14 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             "cf_handle": store.get_cf_handle(user),
             "provisional": True,
         }
+
+    @app.get("/api/me/history")
+    def history(user: str = Depends(user_key)):
+        # Every saved paste, one point per UTC day, scored against the goal as
+        # it is NOW (edited targets included). Nothing in the request names a
+        # user, and no upstream call is made: at most MAX_SNAPSHOTS rows.
+        return {**timeline(store.skills_history(user), goal_for(user)[1]),
+                "max_snapshots": MAX_SNAPSHOTS, "provisional": True}
 
     @app.post("/api/me/progress")
     def set_progress(body: ProgressIn, user: str = Depends(user_key)):

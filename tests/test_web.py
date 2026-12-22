@@ -16,6 +16,7 @@ from fastapi.testclient import TestClient
 
 import support
 from prepgap import auth, cf, web
+from prepgap import store as store_module
 
 SAMPLE = (pathlib.Path(__file__).parent.parent / "data" / "skills_sample.txt").read_text()
 
@@ -291,6 +292,77 @@ class WebTest(unittest.TestCase):
         self.set_target("Array", 2)
         self.assertEqual(self.c.post("/api/me/skills", json={"text": "Array x30"}).json()["missing_goal_topics"], before)
         self.assertEqual(self.c.get("/api/me/report").json()["missing_goal_topics"], before)
+
+    # --- progress over time ---------------------------------------------------
+    def paste_on(self, day, text, client=None, **extra):
+        with mock.patch.object(store_module, "_now", return_value=f"{day}T10:00:00+00:00"):
+            r = (client or self.c).post("/api/me/skills", json={"text": text, **extra})
+        self.assertEqual(r.status_code, 200)
+
+    def history(self, client=None):
+        r = (client or self.c).get("/api/me/history")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.headers["cache-control"], "no-store")
+        return r.json()
+
+    def test_history_without_a_paste_is_empty_not_an_error(self):
+        h = self.history()
+        self.assertEqual((h["points"], h["change"], h["topics"], h["snapshots"], h["days"]), ([], None, [], 0, 0))
+        self.assertEqual((h["goal_topics"], h["target_total"]), (21, 348))      # the default goal
+        self.assertEqual((h["provisional"], h["scored_against"], h["truncated"]), (True, "current-goal", False))
+        self.assertEqual((h["max_snapshots"], h["max_points"]), (200, 90))
+
+    def test_history_with_one_paste_is_one_point_and_no_trend(self):
+        self.paste_on("2026-12-01", "Array x12\nGraph x4", difficulty={"Easy": 9, "Medium": 6, "Hard": 1})
+        h = self.history()
+        self.assertEqual(len(h["points"]), 1)
+        p = h["points"][0]
+        rep = self.c.get("/api/me/report").json()
+        self.assertEqual(p["covered"], sum(min(g["solved"], g["target"]) for g in rep["gaps"]))   # same score as the report
+        self.assertEqual((p["day"], p["pastes"], p["tag_counts"], p["problems"]), ("2026-12-01", 1, 16, 16))
+        self.assertEqual(p["missing_goal_topics"], len(rep["missing_goal_topics"]))
+        self.assertEqual((h["change"], h["topics"]), (None, []))
+
+    def test_history_with_two_days_reports_the_change_and_what_moved(self):
+        self.paste_on("2026-12-01", "Array x12\nGraph x4")
+        self.paste_on("2026-12-08", "Array x12\nGraph x1")            # corrected the same day:
+        self.paste_on("2026-12-08", "Array x50\nGraph x9\nMath x7")  # the last paste of the day counts
+        h = self.history()
+        self.assertEqual([(p["day"], p["pastes"]) for p in h["points"]], [("2026-12-01", 1), ("2026-12-08", 2)])
+        self.assertEqual((h["snapshots"], h["days"]), (3, 2))
+        c = h["change"]
+        self.assertEqual((c["from"], c["to"], c["days"]), ("2026-12-01", "2026-12-08", 7))
+        # Array 12 -> 50 against a target of 40: 28 close the gap, 10 go past it. Graph 4 -> 9: 5. Math is outside the goal.
+        self.assertEqual((c["covered"], c["closing"], c["past_target"], c["off_goal"], c["tag_counts"]), (33, 33, 10, 7, 50))
+        self.assertEqual(h["points"][1]["covered"] - h["points"][0]["covered"], 33)
+        self.assertEqual([(m["topic"], m["first"], m["last"], m["closed"], m["counts"]) for m in h["topics"]],
+                         [("Array", 12, 50, 28, [12, 50]), ("Graph", 4, 9, 5, [4, 9])])
+
+    def test_history_is_scored_against_the_goal_as_it_is_now(self):
+        self.paste_on("2026-12-01", "Array x12\nGraph x4")
+        self.paste_on("2026-12-08", "Array x30\nGraph x9")
+        before = self.history()
+        # An edited target moves every point, old ones included: a level shift, not a slope.
+        self.set_target("Array", 10)
+        edited = self.history()
+        self.assertEqual(edited["target_total"], before["target_total"] - 30)
+        self.assertEqual([p["covered"] for p in edited["points"]], [10 + 4, 10 + 9])
+        self.assertEqual(edited["change"]["covered"], 5)
+        # So does another role.
+        self.c.post("/api/me/profile", json={"role": "data-analyst", "weeks": 12})
+        role = self.history()
+        self.assertNotEqual(role["target_total"], before["target_total"])
+        self.assertEqual(role["goal_topics"], len(self.c.get("/api/me/report").json()["gaps"]))
+        self.assertEqual([p["day"] for p in role["points"]], [p["day"] for p in before["points"]])
+
+    def test_history_belongs_to_one_account(self):
+        other = self.signed_in("ravi")
+        self.paste_on("2026-12-01", "Array x12")
+        self.paste_on("2026-12-08", "Array x30")
+        self.assertEqual(self.history(other)["points"], [])
+        self.paste_on("2026-12-03", "Array x1", client=other)
+        self.assertEqual([p["day"] for p in self.history(other)["points"]], ["2026-12-03"])
+        self.assertEqual([p["day"] for p in self.history()["points"]], ["2026-12-01", "2026-12-08"])
 
     def test_edited_targets_belong_to_one_account(self):
         other = self.signed_in("ravi")
