@@ -10,7 +10,10 @@ It runs at https://prepgap.abhinesh.codes.
 ## What it does
 
 1. **Goal.** Pick a role type and a timeline, and optionally list companies
-   with the topics *you* believe they ask.
+   with the topics *you* believe they ask. A topic name prepgap does not know
+   is not saved silently: the page asks whether you meant a close known name
+   (a spelling match, cut-off 0.75, an estimate) or want it kept as typed. A
+   kept name is marked "custom" and has no LeetCode topic link.
 2. **Skills.** Paste the Skills panel from your own LeetCode profile
    (`Dynamic Programming x17 ...`), optionally with your Easy/Medium/Hard counts.
 3. **Report.** A gap table, rule-based insights that state their numbers, and
@@ -24,6 +27,14 @@ It runs at https://prepgap.abhinesh.codes.
 4. **Codeforces (optional).** Give a public handle; the official API is used to
    show the median rating of the problems you solved (not your Codeforces
    rating), list tags with a low solve rate, and suggest unsolved problems.
+   The last sync is stored with the account and shown again with its date.
+5. **Your data.** "Download your data" (account menu, and the Account card in
+   Your plan) saves one JSON file with everything stored under the account:
+   `GET /api/me/export`. It holds no password hash and no session token.
+
+The Overview says when the paste was saved, marks a report built on the
+example data, and suggests pasting again once the paste is 14 days old (an
+estimate, `STALE_DAYS` in `app.js`).
 
 ## Why LeetCode is paste-and-link only
 
@@ -494,7 +505,10 @@ What this does **not** do:
   backup by hand (on Neon: a branch or a snapshot).
 - Only version numbers are tracked. A change made to a database by hand is
   not detected.
-- So far only the baseline exists: no migration that alters an existing table
+- Migration 2 (`cf-sync`, a new table for the last Codeforces sync) is the
+  first one after the baseline. It creates a table and alters none, but once
+  it has run, a build from before it refuses to start on that database (see
+  above), so take the backup first. No migration that alters an existing table
   has been run against the deployed database. Adding a column to a table that
   holds rows is covered by tests (always on SQLite; on Postgres when the suite
   is pointed at a server, see "Run").
@@ -537,8 +551,9 @@ a TLS connection and a reconnect after the server side was killed. It has
   separately. On another host the address comes from `X-Forwarded-For`,
   counted `PREPGAP_TRUSTED_PROXY_HOPS` entries from the right; that number
   must be checked there. Outside production the header is ignored.
-- **No backups, and migrations only go forward.** Nothing exports or backs up
-  the data. Schema changes are applied by numbered migrations at start-up (see
+- **No backups, and migrations only go forward.** Nothing backs up the
+  database; "Download your data" is one user's own copy, and nothing reads
+  such a file back in. Schema changes are applied by numbered migrations at start-up (see
   "Database" above); there is no way to undo one except a newer build or a
   backup taken by hand beforehand.
 

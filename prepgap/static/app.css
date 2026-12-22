@@ -95,7 +95,6 @@
   .ov-low .so { grid-column: 1 / -1; }
   .ov-head { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .plan { grid-template-columns: minmax(0, 1fr); }
-  .plan-steps { display: none; }
   .plan-forms, .plan-side { grid-column: 1; grid-row: auto; }
   .plan-side { position: static; max-width: none; order: -1; }
   .ov-low .so { grid-row: auto; }
