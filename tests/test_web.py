@@ -7,6 +7,7 @@ the Codeforces endpoint is tested with cf.fetch_status / cf.suggest_tag
 replaced by fakes (the 2-second spacing lives in cf._get, which is never reached).
 """
 import pathlib
+import re
 import tempfile
 import unittest
 from unittest import mock
@@ -52,15 +53,23 @@ class WebTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("prepgap", r.text)
         # No CDN, no external fonts: nothing may be LOADED from another origin.
-        # (Plain <a href> links to LeetCode are built in JS and are fine.)
-        self.assertNotRegex(r.text, r"""(src|href)\s*=\s*["']https?://""")
+        # Plain <a href> links to LeetCode problems are fine (the landing page's hint
+        # demo has three; the rest are built in JS): a link loads nothing by itself.
+        self.assertNotRegex(r.text, r"""src\s*=\s*["']https?://""")
+        self.assertNotRegex(r.text, r"""<(?!a\s)[a-z]+\b[^>]*\shref\s*=\s*["']https?://""")
+        outbound = re.findall(r"""<a\s[^>]*href="(https?://[^"]*)"[^>]*>""", r.text)
+        self.assertTrue(outbound)
+        for tag in re.finditer(r"""<a\s[^>]*href="https?://[^"]*"[^>]*>""", r.text):
+            self.assertRegex(tag.group(0), r'href="https://leetcode\.com/problems/[a-z0-9-]+/"')
+            self.assertIn('rel="noopener noreferrer"', tag.group(0))
         self.assertNotIn("@import", r.text)
         # Nothing inline: the Content-Security-Policy would block it anyway, and
         # this catches it in a test instead of in a browser console.
         self.assertNotRegex(r.text, r"<script(?![^>]*\bsrc=)")
         self.assertNotIn("<style", r.text)
         self.assertNotRegex(r.text, r"""\sstyle\s*=|\son[a-z]+\s*=""")
-        for path in ("/static/app.js", "/static/app.css", "/static/theme.js"):
+        for path in ("/static/app.js", "/static/app.css", "/static/theme.js", "/static/landing.js",
+                     "/static/tokens.css", "/static/ui.css", "/static/landing.css"):
             self.assertIn(path, r.text)
             asset = self.c.get(path)
             self.assertEqual(asset.status_code, 200)
@@ -68,9 +77,10 @@ class WebTest(unittest.TestCase):
             self.assertNotIn("@import", asset.text)
 
     def test_font_is_served_locally_with_its_licence(self):
-        page = self.c.get("/static/app.css").text
-        self.assertIn('url("/fonts/BricolageGrotesque-var.woff2")', page)
-        r = self.c.get("/fonts/BricolageGrotesque-var.woff2")
+        # The colour and type tokens (with the one @font-face) live in tokens.css.
+        page = self.c.get("/static/tokens.css").text
+        self.assertIn('url("/fonts/InterVariable.woff2")', page)
+        r = self.c.get("/fonts/InterVariable.woff2")
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.content[:4], b"wOF2")
         self.assertIn("SIL Open Font License", self.c.get("/fonts/OFL.txt").text)

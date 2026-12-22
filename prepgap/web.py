@@ -28,6 +28,7 @@ SECURITY MODEL, stated up front:
 - Weights, targets and thresholds are PROVISIONAL (see goals.py, insights.py);
   every report carries "provisional": true so a client cannot forget to say so.
 """
+import hashlib
 import hmac
 import logging
 import os
@@ -42,7 +43,7 @@ from urllib.parse import urlsplit
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
@@ -782,9 +783,24 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         profile = profile_from_dict(store.get_profile(user) or {})
         return profile, build_goal(profile)
 
+    # Each /static/ address in the page carries a fingerprint of the file's
+    # content (?v=...). A CDN or browser that kept an old app.js under the
+    # plain name would otherwise pair it with a new index.html and break the
+    # page (seen behind Cloudflare on 2026-12-22). New content = new address.
+    def stamp(match: re.Match) -> str:
+        target = (STATIC / match.group(2)).resolve()
+        if STATIC.resolve() not in target.parents or not target.is_file():
+            return match.group(0)
+        tag = hashlib.sha256(target.read_bytes()).hexdigest()[:12]
+        return f'{match.group(1)}="/static/{match.group(2)}?v={tag}"'
+
+    index_html = re.sub(r'(src|href)="/static/([A-Za-z0-9_./-]+)"', stamp,
+                        (STATIC / "index.html").read_text(encoding="utf-8"))
+
     @app.get("/", include_in_schema=False)
     def index():
-        return FileResponse(STATIC / "index.html")
+        # The page itself is always fetched fresh, so it names the current files.
+        return HTMLResponse(index_html, headers={"Cache-Control": "no-cache"})
 
     # The page's script, stylesheet and one self-hosted font (with its licence
     # text). Everything under static/ is public by design: keep nothing else there.

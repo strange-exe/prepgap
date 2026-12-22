@@ -603,9 +603,9 @@ class GuardTest(Base):
         self.assertNotIn("unsafe-inline", script_src)
         self.assertNotIn("unsafe-inline", csp)
         scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", r.text, re.S)
-        self.assertEqual(len(scripts), 2)
+        self.assertEqual(len(scripts), 3)   # theme.js, landing.js, app.js
         for attrs, body in scripts:
-            self.assertRegex(attrs, r'src="/static/[a-z]+\.js"')
+            self.assertRegex(attrs, r'src="/static/[a-z]+\.js\?v=[0-9a-f]{12}"')
             self.assertEqual(body.strip(), "")
         self.assertNotIn("<style", r.text)
         self.assertNotRegex(r.text, r"\sstyle\s*=")

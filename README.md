@@ -5,19 +5,18 @@ your LeetCode Skills panel, and it shows which topics are under-practised
 relative to that goal, with a short list of problems and stepwise hints for
 each. It is an education and portfolio project, not a product.
 
-![The gap report on a desktop screen, dark theme](docs/desktop-dark.png)
+![The Overview on a desktop screen, dark theme](docs/desktop-dark.png)
 
-![The gap report on a desktop screen, light theme](docs/desktop-light.png)
+![The Overview on a desktop screen, light theme](docs/desktop-light.png)
 
 | Phone, light | Phone, dark |
 | --- | --- |
-| ![The gap report on a 390 px wide phone, light theme](docs/phone-light.png) | ![The gap report on a 390 px wide phone, dark theme](docs/phone-dark.png) |
+| ![The Overview on a 390 px wide phone, light theme](docs/phone-light.png) | ![The Overview on a 390 px wide phone, dark theme](docs/phone-dark.png) |
 
 ![The signed-out view with the sign-in form](docs/signin-light.png)
 
-The visual system (depth layers, colour tokens, chart and motion grammar) is
-described in [DESIGN.md](DESIGN.md). The screenshots are colour-reduced PNGs,
-so gradients look slightly banded compared with the live page.
+The visual system (palette, type, depth, chart and motion grammar) is
+described in [docs/DESIGN.md](docs/DESIGN.md). The screenshots show the example data.
 
 ## What it does
 
@@ -149,9 +148,11 @@ PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 
 | `prepgap/auth.py` | password hashing, session tokens, username and password rules, throttle limits |
 | `prepgap/oauth.py` | optional sign-in with Google or GitHub: configuration, state and PKCE, the token and userinfo calls |
 | `.env.example` | the list of environment variables, with empty values |
+| `docs/DESIGN.md` | the visual system: palette, type, depth, charts and motion |
+| `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md` | terms of use, how to suggest or contribute, how to report a security problem |
 | `prepgap/web.py` | FastAPI app: routes, the session dependency, CSRF check, security headers |
-| `prepgap/static/index.html`, `app.js`, `app.css`, `theme.js` | the single page; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |
-| `prepgap/static/fonts/` | self-hosted display font (Bricolage Grotesque, SIL OFL 1.1, Latin subset) and its licence |
+| `prepgap/static/index.html`, `app.js`, `landing.js`, `theme.js`, `tokens.css`, `ui.css`, `landing.css`, `app.css` | the single page: a landing page when signed out and the app (Overview, Focus, Practice, Your plan) when signed in; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |
+| `prepgap/static/fonts/` | self-hosted typeface (Inter, SIL OFL 1.1) and its licence |
 
 ## Accounts and security
 
@@ -468,3 +469,11 @@ a TLS connection and a reconnect after the server side was killed. It has
 6. Catalog entries for the topics the other presets add.
 7. Deployment: do the first real deploy with docs/DEPLOY.md and tick off its
    "Not verified" list; then schema migrations before the first table change.
+
+## Licence and contributing
+
+prepgap is free to use, and feature suggestions and contributions are welcome
+(see [CONTRIBUTING.md](CONTRIBUTING.md)). It is not open source: the code
+belongs to its author and may not be redistributed or hosted elsewhere. The
+exact terms are in [LICENSE](LICENSE). To report a security problem, see
+[SECURITY.md](SECURITY.md).
