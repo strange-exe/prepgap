@@ -1,5 +1,7 @@
 # prepgap
 
+[![CI](https://github.com/strange-exe/prepgap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/strange-exe/prepgap/actions/workflows/ci.yml)
+
 A small interview-preparation tool: you say what you are preparing for, paste
 your LeetCode Skills panel, and it shows which topics are under-practised
 relative to that goal, with a short list of problems and stepwise hints for
@@ -196,6 +198,12 @@ One test (`tests/test_net_js.py`) runs the page's request layer under `node`
 with a fake clock. Without `node` it is skipped; when the `CI` variable is set,
 a missing `node` is a failure instead, so a pipeline cannot skip it unnoticed.
 
+The same command runs on GitHub Actions for every pull request and every push
+to `main` (`.github/workflows/ci.yml`; the badge at the top shows the result
+for `main`). That run uses SQLite only, so Postgres is still checked by hand as
+described next. A red run does not stop a deploy by itself: Render deploys what
+is pushed to `main` unless it is set to wait for checks.
+
 The same suite can be pointed at a Postgres server you run yourself (each test
 gets its own schema and drops it afterwards; use a throwaway database):
 
@@ -267,7 +275,7 @@ arrives, because the page comes from the same service.
 | `prepgap/oauth.py` | optional sign-in with Google or GitHub: configuration, state and PKCE, the token and userinfo calls |
 | `.env.example` | the list of environment variables, with empty values |
 | `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md` | terms of use, how to suggest or contribute, how to report a security problem |
-| `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/` | expected behaviour, where to get help, issue and pull request forms |
+| `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/` | expected behaviour, where to get help, issue and pull request forms, and the workflow that runs the tests on every pull request |
 | `prepgap/web.py` | FastAPI app: routes, the session dependency, CSRF check, security headers |
 | `prepgap/static/net.js` | the page's request layer: time limits, retries for reads, one attempt for writes, and the wording of failures (see "Why the first load can be slow") |
 | `prepgap/static/index.html`, `app.js`, `landing.js`, `theme.js`, `tokens.css`, `ui.css`, `landing.css`, `app.css` | the single page: a landing page when signed out and the app (Overview, Focus, Practice, Your plan) when signed in; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |

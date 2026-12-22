@@ -38,6 +38,20 @@ public issue.
    - Weights, targets and tag mappings are estimates; label them as such.
 5. Open a pull request that says what changed and how you checked it.
 
+### Tests run on every pull request
+
+GitHub Actions runs [`.github/workflows/ci.yml`](.github/workflows/ci.yml) on
+every pull request and on every push to `main`. On Python 3.13 it installs
+`requirements.txt`, compiles every Python file, runs the test suite (SQLite,
+no network) and checks the syntax of every JavaScript file with
+`node --check`. Please get that check green before asking for a review. For a
+first-time contributor GitHub may hold the run until the maintainer approves
+it.
+
+The workflow uses no secrets and a read-only token. If you change it, keep it
+that way: pin each action to a full commit SHA, and do not add
+`pull_request_target`.
+
 ## Contribution terms
 
 These terms are in addition to the [LICENSE](LICENSE).

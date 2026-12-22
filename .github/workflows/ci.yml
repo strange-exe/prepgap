@@ -1,0 +1,75 @@
+# Runs the checks a contributor is asked to run by hand (CONTRIBUTING.md), on
+# every pull request and on every push to main.
+#
+# What this workflow may do is kept small on purpose:
+# - the token can only read the repository (see "permissions");
+# - no secret is used, so a pull request from a fork runs the same steps;
+# - the trigger is "pull_request", never "pull_request_target", so code from a
+#   fork never runs with access to this repository;
+# - each action is pinned to a full commit SHA. A tag can be moved to other
+#   code later; a SHA cannot. The comment after it names the release.
+#   To upgrade: look the new tag up with
+#   `git ls-remote --tags https://github.com/actions/<name>` and replace both.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# A newer commit on the same branch or pull request replaces the run in
+# progress, so only the latest state is tested.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Tests (Python 3.13, SQLite)
+    runs-on: ubuntu-latest
+    # The suite takes about 15 seconds locally; this stops a hung run.
+    timeout-minutes: 10
+    env:
+      # Never ask pip whether a newer pip exists; the answer is not used.
+      PIP_DISABLE_PIP_VERSION_CHECK: "1"
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Nothing below pushes or fetches, so the token is not kept on disk.
+          persist-credentials: false
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      # tests/test_net_js.py runs the page's request layer under node, and
+      # fails instead of skipping when CI is set and node is missing.
+      - name: Set up Node.js 22
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "22"
+          # There is no package.json and nothing to install.
+          package-manager-cache: false
+
+      # requirements.txt is the whole set: it also pins httpx, which only the
+      # tests need (fastapi.testclient).
+      - name: Install the pinned requirements
+        run: python -m pip install -r requirements.txt
+
+      - name: Compile every Python file
+        run: python -m compileall -q prepgap tests
+
+      - name: Run the tests
+        run: python -m unittest discover -s tests
+
+      - name: Check the syntax of every JavaScript file
+        run: |
+          find prepgap/static tests -name '*.js' -print0 |
+            xargs -0 -n 1 -t node --check
