@@ -1,70 +1,59 @@
-prepgap License
+# PolyForm Strict License 1.0.0
 
-Copyright (c) 2026 Abhinesh Gangwar. All rights reserved.
+<https://polyformproject.org/licenses/strict/1.0.0>
 
-prepgap ("the Software") is the property of the copyright holder. It is NOT
-open-source software. This file states everything you are allowed to do with
-it; anything not listed under "What you may do" is not permitted without the
-copyright holder's written permission.
+## Acceptance
 
-1. What you may do
+In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
 
-   a. Use the service. You may use any instance of prepgap operated by the
-      copyright holder, free of charge, for your own interview preparation.
+## Copyright License
 
-   b. Read the source. Where the source code is made available to you, you
-      may read it to understand how the Software works, to learn from it, and
-      to review it for security.
+The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose, other than distributing the software or making changes or new works based on the software.
 
-   c. Suggest and contribute. You may open issues, suggest features, report
-      bugs and submit changes (for example pull requests) to the project's
-      official repository. You may make the copies needed to prepare and
-      submit such a contribution, and run the Software on your own machine
-      for that purpose only.
+## Patent License
 
-2. What you may not do
+The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
 
-   Without written permission from the copyright holder you may not:
+## Noncommercial Purposes
 
-   a. copy, redistribute, publish, sublicense or sell the Software or any
-      substantial part of it;
-   b. host or operate the Software, or a modified version of it, for other
-      people, whether free or paid;
-   c. create or distribute derivative works, except as needed to submit a
-      contribution under 1(c);
-   d. remove or change copyright, licence or attribution notices;
-   e. use the names "prepgap" or the copyright holder's name to present
-      another project or service as this one.
+Any noncommercial purpose is a permitted purpose.
 
-3. Contributions
+## Personal Uses
 
-   By submitting a contribution you confirm that you wrote it or otherwise
-   have the right to submit it, and you grant the copyright holder a
-   perpetual, worldwide, irrevocable, royalty-free licence to use, modify,
-   distribute and relicense it as part of the Software. You keep the
-   copyright in your contribution. The copyright holder is not obliged to
-   accept any contribution.
+Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
 
-4. Third-party material
+## Noncommercial Organizations
 
-   Some files are the work of others and stay under their own licences, which
-   apply instead of this one for those files. In particular the Inter
-   typeface in prepgap/static/fonts/ is licensed under the SIL Open Font
-   License 1.1 (see the licence file in that folder). The Python packages in
-   requirements.txt are not part of the Software and carry their own
-   licences. LeetCode and Codeforces are the property of their owners;
-   prepgap is not affiliated with or endorsed by either.
+Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
 
-5. No warranty
+## Fair Use
 
-   THE SOFTWARE AND THE SERVICE ARE PROVIDED "AS IS", WITHOUT WARRANTY OF ANY
-   KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
-   MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN
-   NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES OR
-   OTHER LIABILITY ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR
-   THE SERVICE OR THEIR USE.
+You may have "fair use" rights for the software under the law. These terms do not limit them.
 
-6. Ending
+## No Other Rights
 
-   These permissions end automatically if you break the terms above. The
-   copyright holder may change this licence for future versions.
+These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else.  These terms do not imply any other licenses.
+
+## Patent Defense
+
+If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
+
+## Violations
+
+The first time you are notified in writing that you have violated any of these terms, or done anything with the software not covered by your licenses, your licenses can nonetheless continue if you come into full compliance with these terms, and take practical steps to correct past violations, within 32 days of receiving notice.  Otherwise, all your licenses end immediately.
+
+## No Liability
+
+***As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.***
+
+## Definitions
+
+The **licensor** is the individual or entity offering these terms, and the **software** is the software the licensor makes available under these terms.
+
+**You** refers to the individual or entity agreeing to these terms.
+
+**Your company** is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization.  **Control** means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise.  Control can be direct or indirect.
+
+**Your licenses** are all the licenses granted to you for the software under these terms.
+
+**Use** means anything you do with the software requiring one of your licenses.

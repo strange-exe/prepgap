@@ -56,7 +56,7 @@ def production_problems(environ) -> list[str]:
 def refusal(problems: list[str]) -> str:
     return ("prepgap will not start with PREPGAP_ENV=production:\n"
             + "\n".join(f"  - {p}" for p in problems)
-            + "\nSet the variables in your host's settings (see docs/DEPLOY.md), or unset PREPGAP_ENV for local use.")
+            + "\nSet the variables in your host's settings (.env.example lists them), or unset PREPGAP_ENV for local use.")
 
 
 def server_options(environ, host: str | None = None, port: int | None = None) -> dict:
@@ -118,7 +118,7 @@ def client_address(forwarded_for: list[str], peer: str, hops: int) -> str:
     NOT VERIFIED against the real host: how many hops Render's edge adds.
     Too SMALL a number is the safe mistake (everybody appears to share the
     proxy's address, so limits trip early); too LARGE lets clients choose
-    their address again. docs/DEPLOY.md step C4 is the check.
+    their address again. Check it on the real host before relying on it.
     """
     entries = [e.strip() for value in forwarded_for for e in value.split(",")]
     if len(entries) >= hops:

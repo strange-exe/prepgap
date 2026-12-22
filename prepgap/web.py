@@ -21,7 +21,7 @@ SECURITY MODEL, stated up front:
   password hash, in one transaction with the check (`reserve`).
 - No email, so no password reset. Not built: email verification, 2FA, a
   password-breach check, an admin view. TLS is the deployment's job: run it
-  behind an HTTPS proxy with PREPGAP_ENV=production (config.py, docs/DEPLOY.md).
+  behind an HTTPS proxy with PREPGAP_ENV=production (config.py).
 - LeetCode is never contacted. The app parses text the user pastes and builds
   links the user opens themselves. Codeforces is the only site we call, through
   its official public API.

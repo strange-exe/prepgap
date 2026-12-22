@@ -1,10 +1,9 @@
 # Contributing to prepgap
 
 prepgap is a personal education and portfolio project. It is free to use, and
-suggestions and contributions are welcome. It is not open source: please read
-[LICENSE](LICENSE) first. In short, you may read the code and send changes
-back to this repository, but you may not redistribute it or run your own
-public copy.
+suggestions and contributions are welcome. It is not open source: the code is
+licensed under the [PolyForm Strict License 1.0.0](LICENSE), which allows
+non-commercial use but not redistribution or modified versions.
 
 ## Suggest a feature or report a bug
 
@@ -30,10 +29,25 @@ public issue.
      (`.env.example` lists them).
    - No inline scripts or styles, no CDN files, no external fonts (the
      Content-Security-Policy forbids them).
-   - Interface changes follow [docs/DESIGN.md](docs/DESIGN.md): accessible
-     (WCAG 2.2 AA), responsive from 320 px, light and dark themes.
+   - Interface changes must be accessible (WCAG 2.2 AA), responsive from
+     320 px, and work in the light and dark themes. Colours come from
+     `prepgap/static/tokens.css` only.
    - Weights, targets and tag mappings are estimates; label them as such.
 5. Open a pull request that says what changed and how you checked it.
 
-By submitting a contribution you agree to section 3 of the
-[LICENSE](LICENSE).
+## Contribution terms
+
+These terms are in addition to the [LICENSE](LICENSE).
+
+1. **Permission to prepare a contribution.** The PolyForm Strict License does
+   not allow making changes. As an additional permission, the copyright
+   holder (Abhinesh Gangwar) allows you to copy and modify the software for
+   the sole purpose of preparing and submitting a contribution to this
+   repository, and to run your modified copy on your own machine to test it.
+   This does not allow you to publish, distribute or host a modified version.
+2. **Your contribution.** By submitting a contribution you confirm that you
+   wrote it, or otherwise have the right to submit it, and you grant the
+   copyright holder a perpetual, worldwide, irrevocable, royalty-free licence
+   to use, modify, distribute and relicense it as part of prepgap. You keep
+   the copyright in your contribution.
+3. The copyright holder is not obliged to accept any contribution.

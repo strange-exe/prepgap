@@ -1,6 +1,5 @@
 # Render Blueprint: describes the one web service this app needs.
 # In the Render dashboard: New > Blueprint, then pick this repository.
-# Step-by-step instructions: docs/DEPLOY.md
 #
 # There is NO database block on purpose. The database lives on Neon
 # (DATABASE_URL below). Render's own free Postgres is deleted 30 days after
@@ -27,7 +26,7 @@ services:
         value: production
       # Render's traffic comes through Cloudflare, which sets this header to
       # the visitor's address and rejects requests that already carry it. The
-      # login limits count by it (docs/DEPLOY.md, "The client address").
+      # login limits count by it.
       - key: PREPGAP_CLIENT_IP_HEADER
         value: CF-Connecting-IP
       # The Python version the test suite was run with.
@@ -49,6 +48,6 @@ services:
         sync: false
       - key: GITHUB_CLIENT_SECRET
         sync: false
-      # Optional second address (docs/DEPLOY.md, "Two addresses").
+      # Optional second address: list its callback URLs in the same Google client and GitHub app.
       - key: PREPGAP_ALT_BASE_URL
         sync: false

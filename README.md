@@ -5,18 +5,7 @@ your LeetCode Skills panel, and it shows which topics are under-practised
 relative to that goal, with a short list of problems and stepwise hints for
 each. It is an education and portfolio project, not a product.
 
-![The Overview on a desktop screen, dark theme](docs/desktop-dark.png)
-
-![The Overview on a desktop screen, light theme](docs/desktop-light.png)
-
-| Phone, light | Phone, dark |
-| --- | --- |
-| ![The Overview on a 390 px wide phone, light theme](docs/phone-light.png) | ![The Overview on a 390 px wide phone, dark theme](docs/phone-dark.png) |
-
-![The signed-out view with the sign-in form](docs/signin-light.png)
-
-The visual system (palette, type, depth, chart and motion grammar) is
-described in [docs/DESIGN.md](docs/DESIGN.md). The screenshots show the example data.
+It runs at https://prepgap.abhinesh.codes.
 
 ## What it does
 
@@ -98,8 +87,8 @@ PREPGAP_ENV=production python3 -m prepgap serve        # only behind an HTTPS pr
 DATABASE_URL=postgresql://... python3 -m prepgap serve # Postgres instead of the SQLite file
 ```
 
-To put it on the internet (Render free web service + Neon Postgres), follow
-[docs/DEPLOY.md](docs/DEPLOY.md).
+It is deployed as a Render web service (`render.yaml`) with a Neon Postgres
+database; `.env.example` lists every setting.
 
 Open the page, choose "Create account", and pick a username and a password.
 The server still binds to 127.0.0.1 by default. For anything reachable by
@@ -144,11 +133,10 @@ PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 
 | `prepgap/store.py` | every query, written once (data, users, sessions, login-attempt log) |
 | `prepgap/db.py` | the two engines behind the store: SQLite and Postgres (placeholders, ids, connections, errors) |
 | `prepgap/config.py` | production rules: required settings, host and port, proxy headers |
-| `render.yaml`, `docs/DEPLOY.md` | Render Blueprint and the step-by-step deployment guide |
+| `render.yaml` | Render Blueprint for the web service |
 | `prepgap/auth.py` | password hashing, session tokens, username and password rules, throttle limits |
 | `prepgap/oauth.py` | optional sign-in with Google or GitHub: configuration, state and PKCE, the token and userinfo calls |
 | `.env.example` | the list of environment variables, with empty values |
-| `docs/DESIGN.md` | the visual system: palette, type, depth, charts and motion |
 | `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md` | terms of use, how to suggest or contribute, how to report a security problem |
 | `prepgap/web.py` | FastAPI app: routes, the session dependency, CSRF check, security headers |
 | `prepgap/static/index.html`, `app.js`, `landing.js`, `theme.js`, `tokens.css`, `ui.css`, `landing.css`, `app.css` | the single page: a landing page when signed out and the app (Overview, Focus, Practice, Your plan) when signed in; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |
@@ -383,18 +371,13 @@ a TLS connection and a reconnect after the server side was killed. It has
 
 ## Limitations
 
-- **Deployment is untested on the real services.** `render.yaml` has never
-  been loaded by Render and the app has never connected to Neon; see the
-  "Not verified" list in [docs/DEPLOY.md](docs/DEPLOY.md).
-- **The client address in production comes from `X-Forwarded-For`.** Behind
-  Render every connection arrives from Render's proxy. The app takes the
-  entry `PREPGAP_TRUSTED_PROXY_HOPS` places from the right (default 1): the
-  part the proxy wrote, never the part a client can write. That is safe
-  whether the proxy appends or replaces. What is NOT verified is the number
-  of hops on Render: if there are more proxies than the setting says, all
-  visitors appear to share one address and the per-address limits trip early
-  for everybody. DEPLOY.md step C4 is the check. Outside production the
-  header is ignored.
+- **The client address in production.** On Render the login limits count by
+  Cloudflare's `CF-Connecting-IP` header (`PREPGAP_CLIENT_IP_HEADER`), which
+  Cloudflare refuses to let a client set. Checked on the live service on
+  2026-12-22: a made-up address was ignored and two networks were counted
+  separately. On another host the address comes from `X-Forwarded-For`,
+  counted `PREPGAP_TRUSTED_PROXY_HOPS` entries from the right; that number
+  must be checked there. Outside production the header is ignored.
 - **No migrations and no backups.** See "Database" above. Nothing exports or
   backs up the data.
 
@@ -467,13 +450,20 @@ a TLS connection and a reconnect after the server side was killed. It has
 4. Per-topic weight and target editing in the page.
 5. Skills history view (snapshots are already stored on every paste).
 6. Catalog entries for the topics the other presets add.
-7. Deployment: do the first real deploy with docs/DEPLOY.md and tick off its
-   "Not verified" list; then schema migrations before the first table change.
+7. Schema migrations before the first table change.
 
 ## Licence and contributing
 
+Copyright 2026 Abhinesh Gangwar.
+
 prepgap is free to use, and feature suggestions and contributions are welcome
-(see [CONTRIBUTING.md](CONTRIBUTING.md)). It is not open source: the code
-belongs to its author and may not be redistributed or hosted elsewhere. The
-exact terms are in [LICENSE](LICENSE). To report a security problem, see
-[SECURITY.md](SECURITY.md).
+(see [CONTRIBUTING.md](CONTRIBUTING.md)). It is not open source. The code is
+licensed under the [PolyForm Strict License 1.0.0](LICENSE): non-commercial
+use is allowed; redistributing it or publishing modified versions is not.
+`CONTRIBUTING.md` adds the permission needed to prepare a contribution.
+
+The Inter typeface in `prepgap/static/fonts/` is under the SIL Open Font
+License 1.1 (see the licence file in that folder). prepgap is not affiliated
+with LeetCode or Codeforces.
+
+To report a security problem, see [SECURITY.md](SECURITY.md).

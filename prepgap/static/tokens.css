@@ -1,6 +1,6 @@
 /* prepgap: every colour in the interface, plus the base and type rules. "Graphite + azure": cool, slightly blue
    graphite grounds, cool white ink, and ONE accent (azure) that means "the gap / missing" in charts and marks the
-   primary action. Change the palette here and nowhere else. Measured contrast pairs are listed in docs/DESIGN.md. */
+   primary action. Change the palette here and nowhere else. */
 @font-face {
   font-family: "Inter";
   src: url("/fonts/InterVariable.woff2") format("woff2");
