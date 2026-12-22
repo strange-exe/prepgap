@@ -181,12 +181,60 @@ Tests (standard library `unittest`; no network is used; SQLite):
 python3 -m unittest discover -s tests
 ```
 
+One test (`tests/test_net_js.py`) runs the page's request layer under `node`
+with a fake clock. Without `node` it is skipped; when the `CI` variable is set,
+a missing `node` is a failure instead, so a pipeline cannot skip it unnoticed.
+
 The same suite can be pointed at a Postgres server you run yourself (each test
 gets its own schema and drops it afterwards; use a throwaway database):
 
 ```
 PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 -m unittest discover -s tests
 ```
+
+## Why the first load can be slow
+
+The live service runs on Render's free plan, which stops a service that has
+had no visitors for a while (said to be 15 minutes; not checked against
+Render's documentation) and starts it
+again on the next request. The database (Neon) suspends in a similar way. The
+first request after such a pause takes far longer than usual, or is answered
+by Render's proxy before the app is up. No code in the page can remove this:
+only a paid instance or an outside request that keeps the service awake can,
+and neither is set up (see "Limitations").
+
+What the page does instead (`prepgap/static/net.js`, used by `app.js`):
+
+- **Every request has a time limit.** An attempt that is retried may take 20
+  seconds; one that is sent once may take 75.
+- **Reads are retried, writes are not.** A GET is asked again after 1, 2, 4,
+  8, 8, ... seconds (the server's `Retry-After` is used when it sends one, up
+  to 10 seconds) for at most 75 seconds in all. A POST is sent once, because a
+  repeat could create a second account or save twice. The one exception is
+  starting a Google or GitHub sign-in, which changes nothing when repeated.
+- **A wait is explained after 4 seconds**, in a status line that screen
+  readers announce once: "The server is slow to answer. It sleeps when nobody
+  has used it for a while, and waking it can take up to a minute." There is no
+  progress percentage, because nobody knows how long a wake takes.
+- **A failure is a sentence.** The proxy's "Bad Gateway" is never shown. The
+  page says whether you are offline, whether the server did not answer, or
+  what our own server gave as the reason.
+- **A lost reply is not called a failure.** If the answer to a sign-in or
+  sign-up never arrives, the page asks the server who is signed in before it
+  says anything. A save whose answer was lost is reported as "could not
+  confirm", and what you typed stays in the form.
+- **The landing page is never replaced by an error.** Only a browser that was
+  signed in last time waits behind the loader.
+- **The database is woken early.** A first visit sends one request to
+  `/healthz`, and so does the first key press or pointer press in a tab that
+  has had no answer from the server for ten minutes.
+- **Offline is shown as a state**: a line that stays until the connection is
+  back. Reads wait for the connection; writes fail at once, unsent.
+
+All of these numbers are provisional: they were chosen from one description of
+the host's behaviour, not measured on the live service. The very first visit
+to a sleeping service still shows a blank browser tab until the page itself
+arrives, because the page comes from the same service.
 
 ## Layout
 
@@ -210,6 +258,7 @@ PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 
 | `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md` | terms of use, how to suggest or contribute, how to report a security problem |
 | `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/` | expected behaviour, where to get help, issue and pull request forms |
 | `prepgap/web.py` | FastAPI app: routes, the session dependency, CSRF check, security headers |
+| `prepgap/static/net.js` | the page's request layer: time limits, retries for reads, one attempt for writes, and the wording of failures (see "Why the first load can be slow") |
 | `prepgap/static/index.html`, `app.js`, `landing.js`, `theme.js`, `tokens.css`, `ui.css`, `landing.css`, `app.css` | the single page: a landing page when signed out and the app (Overview, Focus, Practice, Your plan) when signed in; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |
 | `prepgap/static/fonts/` | self-hosted typeface (Inter, SIL OFL 1.1) and its licence |
 
@@ -493,6 +542,13 @@ a TLS connection and a reconnect after the server side was killed. It has
   "Database" above); there is no way to undo one except a newer build or a
   backup taken by hand beforehand.
 
+- **The first load after a quiet period is slow, and nothing keeps the server
+  awake.** See "Why the first load can be slow". The page explains the wait
+  and retries; it does not shorten it. A request from outside every few
+  minutes would, but it would also use up the free plan's monthly hours and
+  keep the database running around the clock, so it is left for the owner to
+  decide. The waiting behaviour was tried in a browser against simulated
+  delays and failures, never against the real host.
 - **Accounts are deliberately minimal.** See "Accounts and security" below:
   no email, so **no password reset**; no second factor; no admin tools.
   Provider sign-in is untested against the real Google and GitHub.
