@@ -468,3 +468,53 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .app .fig .fig-n { order: -1; }
 .app .fig .fig-l { margin-top: 8px; }
 .fig-n.none { color: var(--ink-3); }
+
+/* Progress over time. The plot is drawn in app.js at the width it has on screen; everything here is colour and layout. */
+/* Ink = covered, the accent = what is still missing: the same meaning as in the coverage bars. */
+.ov > .trend { grid-column: 1 / -1; }
+.tr { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px 36px; align-items: start; }
+.tr-fig { min-width: 0; margin: 0; }
+.tr-plot { display: block; min-height: 200px; border-radius: 8px; touch-action: pan-y; }
+.tr-plot svg { display: block; max-width: 100%; overflow: visible; }
+.tr-grid { stroke: var(--hair); }
+.tr-base { stroke: var(--hair-2); }
+.tr-goal { stroke: var(--acc-bar); stroke-dasharray: 5 4; }
+.tr-gap { fill: var(--acc-soft); }
+.tr-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.tr-pt { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
+.tr-pt.is-part { fill: var(--card); stroke: var(--ink); }
+.is-dense .tr-pt { stroke-width: 1; }
+.is-dense .tr-pt.is-part { stroke-width: 1.25; }
+.tr-ax { fill: var(--ink-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.tr-ax.is-goal, .tr-end { fill: var(--ink); font-weight: 600; }
+.tr-end { font-size: 13px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
+.tr-cross { stroke: var(--ink-3); }
+.tr-ring { fill: none; stroke: var(--acc); stroke-width: 2; }
+.tr-read { margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--ink-2); min-height: 2.9em; }
+.tr-keys { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
+.cov-key.tr-key { height: auto; min-height: 22px; white-space: normal; line-height: 1.35; }
+.tr-key i.tk-goal { height: 0; border-radius: 0; border-top: 1px dashed var(--acc-bar); }
+.tr-key i.tk-hollow { width: 9px; height: 9px; margin: 0 3.5px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink); }
+.tr-side { min-width: 0; display: grid; gap: 12px; align-content: start; }
+.tr-say { font-size: 14px; line-height: 1.5; color: var(--ink-2); max-width: 62ch; }
+.tr-say b { color: var(--ink); font-weight: 600; }
+.tr-list .tr-row { grid-template-columns: minmax(0, 1fr) minmax(30px, 0.8fr) auto; height: 28px; }
+.tr-list .tr-row .ct { min-width: 78px; }
+.tr-list .cov-g { flex-wrap: wrap; gap: 0 12px; }
+.tr-tbl td { white-space: nowrap; }
+.tr-state .btn { margin-left: 6px; }
+.tr-data { margin-top: 16px; font-size: 13px; }
+.tr-data summary { display: inline-block; min-height: 24px; padding: 2px 0; color: var(--ink-2); cursor: pointer; text-decoration: underline; text-decoration-color: var(--hair-2); text-underline-offset: 3px; }
+.tr-data summary::-webkit-details-marker { display: none; }
+.tr-scroll { margin-top: 8px; max-height: 336px; overflow: auto; border-radius: 8px; }
+.tr-tbl thead th { position: sticky; top: 0; background: var(--card); }
+.trend .card-h { flex-wrap: wrap; }
+.trend .card-a { white-space: normal; }
+.tr-tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.tr-tbl th, .tr-tbl td { padding: 7px 10px; text-align: left; border-top: 1px solid var(--hair); color: var(--ink-2); }
+.tr-tbl thead th { border-top: 0; font-size: 12px; font-weight: 500; color: var(--ink-3); vertical-align: bottom; }
+.tr-tbl tbody th { font-weight: 550; color: var(--ink); white-space: nowrap; }
+.tr-tbl .num { text-align: right; }
+@media (hover: hover) and (pointer: fine) { .tr-data summary:hover { color: var(--ink); } .tr-plot { cursor: crosshair; } }
+@media (max-width: 960px) { .tr { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 420px) { .tr-tbl { font-size: 12px; } .tr-tbl th, .tr-tbl td { padding: 6px 4px; } .tr-tbl thead th { font-size: 11.5px; } }

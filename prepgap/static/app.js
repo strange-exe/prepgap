@@ -430,6 +430,212 @@ function renderOverview() {
       el("p", {class: "note cov-foot"}, rest.length ? `And ${plural(rest.length, "more topic", "more topics")} with ${sum(rest, o => o.solved)} between them. ` : "",
         "Counted by LeetCode, not part of this goal. One problem can carry several topics."));
   } else $("outBody").replaceChildren(el("p", {class: "note"}, "Nothing in your paste is outside this goal."));
+
+  // Progress over time has its own request (loadHistory); here it is only drawn if this view was hidden when the reply came.
+  if (!$("trendBody").firstChild) renderTrend(); else if (!trendW) drawTrend();
+}
+// ---- progress over time -----------------------------------------------------
+// /api/me/history gives one point per UTC day that has a paste, every one scored
+// against the goal as it is TODAY. The chart draws exactly those points: real
+// dates on the x axis (so a slope means the same everywhere), straight segments,
+// no smoothing and no forecast (the plan has no start date to measure a pace against).
+// `hist` is the last reply, `histState` what the card shows: "loading", "error" or "ready".
+let hist = null, histState = "loading", histRaw = "", histSeq = 0, trendAt = -1, trendW = 0, trendMark = null;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "2026-12-01" -> "1 Dec". The day is printed as the server grouped it: no time-zone conversion.
+function dayLabel(iso, year) {
+  const [y, m, d] = String(iso).split("-"), name = MONTHS[m - 1];
+  return name && +d ? `${+d} ${name}${year ? " " + y : ""}` : String(iso);
+}
+const dayNumber = iso => { const t = Date.parse(iso + "T00:00:00Z"); return Number.isNaN(t) ? null : Math.round(t / 864e5); };
+const signed = n => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n);
+// What one day says, in a sentence: the read-out under the chart and what the arrow keys announce.
+function pointText(p, year) {
+  return `${dayLabel(p.day, year)}: ${p.covered} of ${hist.target_total} target problems covered (${share(p.covered, hist.target_total)}%), `
+    + `${p.topics_met} of ${plural(hist.goal_topics, "topic", "topics")} at target.`
+    + (p.missing_goal_topics ? ` ${plural(p.missing_goal_topics, "goal topic was", "goal topics were")} not in this paste and count as 0.` : "")
+    + (p.pastes > 1 ? ` The last of ${p.pastes} pastes that day.` : "");
+}
+// The answer in words, built from the change between the first and the last day shown.
+function trendWords(c, first, last, year) {
+  const T = hist.target_total, n = Math.abs(c.covered), since = `Since ${dayLabel(c.from, year)}: `;
+  const head = c.covered > 0 ? `${since}${n} more target ${n === 1 ? "problem" : "problems"} covered (${first.covered} to ${last.covered} of ${T}).`
+    : c.covered < 0 ? `${since}${n} fewer target ${n === 1 ? "problem" : "problems"} counted (${first.covered} to ${last.covered} of ${T}).`
+    : `${since}no change in target problems covered (${last.covered} of ${T}).`;
+  let rest = "";
+  if (c.tag_counts > 0 && c.closing >= 0 && c.past_target >= 0 && c.off_goal >= 0)
+    rest = `Of ${plural(c.tag_counts, "tag-count", "tag-counts")} added, ${c.closing} closed the gap, ${c.past_target} went to topics already past target and ${c.off_goal} to topics outside your goal.`;
+  else if (c.tag_counts || c.closing || c.past_target || c.off_goal)
+    rest = `Tag-counts in your pastes changed by ${signed(c.tag_counts)}: ${signed(c.closing)} on the gap, ${signed(c.past_target)} past target and ${signed(c.off_goal)} outside your goal.`;
+  else rest = "The counts in your first and last paste are the same.";
+  const notes = [];
+  if (!c.comparable) notes.push(c.covered >= 0 ? "Part of this change may be a fuller paste, not new solves: the two pastes did not include the same goal topics."
+    : "The two pastes did not include the same goal topics, so part of this drop may be a shorter paste, not lost work.");
+  if (hist.truncated) notes.push(`Only the newest ${hist.max_points} days with a paste are shown.`);
+  else if (hist.snapshots >= hist.max_snapshots) notes.push(`Only your newest ${hist.max_snapshots} pastes are kept, so this starts at the oldest one still stored.`);
+  return {head, rest, notes};
+}
+// A step for the grid lines that gives at most four of them below the goal line.
+function gridStep(total) {
+  for (let mag = 1; ; mag *= 10) for (const k of [1, 2, 5]) if (total / (k * mag) <= 4) return k * mag;
+}
+// Draw the plot at the width it has on screen (1 unit = 1 px), so text keeps its size from 320 px up.
+function drawTrend() {
+  const box = $("trendPlot");
+  if (!box || !hist || !hist.points.length) return;
+  const W = Math.floor(box.clientWidth);
+  if (W < 160) return;   // not on screen (another view is open): the resize observer calls again
+  trendW = W;
+  const pts = hist.points, n = pts.length, T = Math.max(1, hist.target_total), year = pts[0].day.slice(0, 4) !== pts[n - 1].day.slice(0, 4);
+  const H = W < 420 ? 200 : 236, L = 12 + 7 * String(T).length, R = 16, top = 28, bot = 28, pw = W - L - R, ph = H - top - bot;
+  const nums = pts.map(p => dayNumber(p.day)), span = nums[n - 1] - nums[0];
+  const dated = n > 1 && nums.every(d => d != null) && span > 0;   // otherwise fall back to even spacing
+  const x = i => n === 1 ? L + pw / 2 : L + pw * (dated ? (nums[i] - nums[0]) / span : i / (n - 1));
+  const y = v => top + ph * (1 - Math.max(0, Math.min(v, T)) / T);
+  const f = v => v.toFixed(1);
+  const svg = s("svg", {viewBox: `0 0 ${W} ${H}`, width: W, height: H, "aria-hidden": "true", focusable: "false"});
+  // Grid and the y axis: 0 at the bottom, the goal at the top. The axis always starts at 0.
+  const step = gridStep(T);
+  for (let v = 0; v < T; v += step) {
+    if (v && y(v) - y(T) < 16) break;   // too close to the goal line to label
+    svg.append(s("line", {class: v ? "tr-grid" : "tr-base", x1: L, x2: W - R, y1: f(y(v)), y2: f(y(v))}),
+      s("text", {class: "tr-ax", x: L - 8, y: f(y(v)), dy: "0.32em", "text-anchor": "end"}, String(v)));
+  }
+  // What is still missing: the band between the line and the goal. It is the accent, like every gap in the app.
+  if (n > 1) svg.append(s("path", {class: "tr-gap", d: `M${f(x(0))} ${f(y(T))}` + pts.map((p, i) => `L${f(x(i))} ${f(y(p.covered))}`).join("") + `L${f(x(n - 1))} ${f(y(T))}Z`}));
+  svg.append(s("line", {class: "tr-goal", x1: L, x2: W - R, y1: f(y(T)), y2: f(y(T))}),
+    s("text", {class: "tr-ax is-goal", x: L - 8, y: f(y(T)), dy: "0.32em", "text-anchor": "end"}, String(T)),
+    s("text", {class: "tr-ax", x: L + 2, y: f(y(T) - 8)}, "your goal today (an estimate)"));
+  // Dates: the first and the last always, others only where there is room.
+  const placed = [];
+  const tick = i => {
+    const text = dayLabel(pts[i].day, year), half = text.length * 3.3 + 4;
+    const cx = Math.max(L + half - 12, Math.min(W - R - half + 12, x(i)));
+    if (placed.some(p => Math.abs(p.cx - cx) < p.half + half + 8)) return;
+    placed.push({cx, half});
+    svg.append(s("line", {class: "tr-base", x1: f(x(i)), x2: f(x(i)), y1: top + ph, y2: top + ph + 4}),
+      s("text", {class: "tr-ax", x: f(cx), y: top + ph + 18, "text-anchor": "middle"}, text));
+  };
+  tick(0); if (n > 1) tick(n - 1);
+  for (let i = 1; i < n - 1; i++) tick(i);
+  // The line, then one marker per day. Hollow = the paste did not include every goal topic.
+  const cross = s("line", {class: "tr-cross", y1: f(y(T)), y2: top + ph, visibility: "hidden"});
+  svg.append(cross);
+  if (n > 1) svg.append(s("polyline", {class: "tr-line", points: pts.map((p, i) => `${f(x(i))},${f(y(p.covered))}`).join(" ")}));
+  const dense = n > 1 && pw / (n - 1) < 12, r = dense ? 2.25 : 4;   // many days: smaller markers, so they stay apart
+  if (dense) svg.classList.add("is-dense");
+  for (let i = 0; i < n; i++) svg.append(s("circle", {class: "tr-pt" + (pts[i].missing_goal_topics ? " is-part" : ""), cx: f(x(i)), cy: f(y(pts[i].covered)), r}));
+  // The last value is written at its point; every other value is in the read-out and the table.
+  const ly = y(pts[n - 1].covered), lx = x(n - 1);
+  // Above the point, unless the goal line is there or the line comes down into it from the left.
+  const below = ly + 24 < top + ph && (ly - y(T) < 34 || (n > 1 && pts[n - 2].covered > pts[n - 1].covered));
+  svg.append(s("text", {class: "tr-end", x: f(n === 1 ? lx : Math.min(lx + 4, W - 2)), y: f(below ? ly + 20 : ly - 11), "text-anchor": n === 1 ? "middle" : "end"}, String(pts[n - 1].covered)));
+  const ring = s("circle", {class: "tr-ring", r: r + 4, visibility: "hidden"});
+  svg.append(ring);
+  box.replaceChildren(svg);
+  // Pointing at, or stepping to, a day: a rule, a ring and that day's numbers in the read-out. -1 = none (the read-out shows the last day).
+  trendMark = i => {
+    trendAt = i >= 0 && i < n ? i : -1;
+    const on = trendAt >= 0, p = pts[on ? trendAt : n - 1];
+    for (const node of [cross, ring]) node.setAttribute("visibility", on ? "visible" : "hidden");
+    if (on) {
+      cross.setAttribute("x1", f(x(trendAt))); cross.setAttribute("x2", f(x(trendAt)));
+      ring.setAttribute("cx", f(x(trendAt))); ring.setAttribute("cy", f(y(p.covered)));
+    }
+    const text = pointText(p, year);
+    if ($("trendRead").textContent !== text) $("trendRead").textContent = text;
+  };
+  box.onpointermove = box.onpointerdown = ev => {
+    const px = ev.clientX - box.getBoundingClientRect().left;
+    let best = 0;
+    for (let i = 1; i < n; i++) if (Math.abs(x(i) - px) < Math.abs(x(best) - px)) best = i;
+    if (best !== trendAt) trendMark(best);
+  };
+  box.onpointerleave = () => { if (document.activeElement !== box) trendMark(-1); };
+  box.onkeydown = ev => {
+    const to = {ArrowLeft: trendAt < 0 ? n - 1 : Math.max(0, trendAt - 1), ArrowRight: trendAt < 0 ? 0 : Math.min(n - 1, trendAt + 1), Home: 0, End: n - 1}[ev.key];
+    if (to === undefined) { if (ev.key === "Escape") trendMark(-1); return; }
+    ev.preventDefault();
+    trendMark(to);
+  };
+  box.onblur = () => trendMark(-1);
+  trendMark(Math.min(trendAt, n - 1));
+}
+const trendWatch = window.ResizeObserver ? new ResizeObserver(() => { const b = $("trendPlot"); if (b && Math.floor(b.clientWidth) !== trendW) drawTrend(); }) : null;
+function renderTrend() {
+  const body = $("trendBody"), meta = $("trendMeta");
+  const keep = body.contains(document.activeElement) && document.activeElement.id, open = !!body.querySelector("details[open]");
+  if (trendWatch) trendWatch.disconnect();
+  trendW = 0; trendMark = null;
+  if (histState !== "ready" || !hist) {
+    meta.textContent = "";
+    body.replaceChildren(histState === "error"
+      ? el("p", {class: "note tr-state"}, "Your history did not load. The rest of this page is not affected. ",
+          el("button", {class: "btn btn-quiet btn-sm", type: "button", id: "trendRetry", onclick: () => loadHistory().then(() => $("h-trend").focus({preventScroll: true}))}, "Try again"))
+      : el("p", {class: "note tr-state"}, "Loading your history\u2026"));
+    return;
+  }
+  const pts = hist.points, n = pts.length, T = hist.target_total;
+  meta.textContent = !n ? "" : hist.truncated ? `${plural(hist.snapshots, "paste", "pastes")}, newest ${n} days shown` : `${plural(hist.snapshots, "paste", "pastes")} on ${plural(n, "day", "days")}`;
+  if (!n) { body.replaceChildren(el("p", {class: "note tr-state"}, "Paste your Skills panel to start a history.")); return; }
+  const year = pts[0].day.slice(0, 4) !== pts[n - 1].day.slice(0, 4), first = pts[0], last = pts[n - 1], c = hist.change;
+  const words = c ? trendWords(c, first, last, year) : null;
+  const hollow = pts.some(p => p.missing_goal_topics > 0);
+  const key = (cls, text) => el("li", {class: "cov-key tr-key"}, el("i", {class: cls}), text);
+  const fig = el("figure", {class: "tr-fig"},
+    el("figcaption", {class: "vh", id: "trendCap"}, c ? `${words.head} ${words.rest}` : `${pointText(last, year)} One day of data so far, so there is no trend yet.`),
+    el("div", {class: "tr-plot", id: "trendPlot", tabindex: "0", role: "group", "aria-describedby": "trendCap",
+      "aria-label": n > 1 ? "Chart: target problems covered on each day with a paste. The left and right arrow keys read one day at a time. The same numbers are in the table below."
+        : "Chart: target problems covered on the one day with a paste. The same numbers are in the table below."}),
+    el("p", {class: "tr-read", id: "trendRead", "aria-live": "polite"}),
+    el("ul", {class: "tr-keys"}, key("k-part", "target problems covered"), n > 1 ? key("k-gap", "still missing") : null, key("tk-goal", "your goal today (an estimate)"),
+      hollow ? key("tk-hollow", "paste did not include every goal topic; missing topics count as 0") : null));
+  const side = el("div", {class: "tr-side"});
+  if (!c) {
+    side.append(el("p", {class: "tr-say"}, el("b", null, "One day of data so far."), " Paste again after you have practised to see a trend. Each day you paste on becomes one point."),
+      el("p", {class: "note"}, el("a", {href: "#plan", "data-go": "plan", "data-anchor": "plan-progress"}, "Update your LeetCode progress")));
+  } else {
+    side.append(el("p", {class: "tr-say"}, el("b", null, words.head), " " + words.rest), ...words.notes.map(t => el("p", {class: "note tr-warn"}, t)));
+    const axis = axisFor(view ? view.rows : []), shown = hist.topics.slice(0, 6), more = hist.topics.length - shown.length + hist.topics_more;
+    const row = m => {
+      const r = {target: m.target, solved: m.last, inPaste: m.in_last_paste, kind: m.last === 0 ? "gap" : m.last < m.target ? "part" : "met"};
+      return el("li", {class: `cov-row tr-row is-${r.kind}`}, el("span", {class: "nm", title: m.topic}, m.topic), topicBar(r, axis),
+        el("span", {class: "ct"}, el("span", {"aria-hidden": "true"}, `${m.first} \u2192 ${m.last} / ${m.target}`), el("span", {class: "vh"}, `from ${m.first} to ${m.last}, target ${m.target}`)));
+    };
+    if (shown.length) side.append(el("ul", {class: "tr-list"}, el("li", {class: "cov-g"}, el("span", null, "Goal topics that changed"), el("span", null, "first \u2192 last / target")), ...shown.map(row)),
+      more > 0 ? el("p", {class: "note"}, `And ${plural(more, "more goal topic", "more goal topics")} changed.`) : null);
+    else side.append(el("p", {class: "note"}, "No goal topic has a different count in the first and the last paste."));
+  }
+  const cell = (text, cls) => el("td", {class: cls || "num"}, text);
+  const table = el("details", {class: "tr-data", open}, el("summary", {id: "trendSum"}, "Show the numbers as a table"),
+    el("div", {class: "tr-scroll", id: "trendScroll", tabindex: "0", role: "region", "aria-label": "Progress over time, as a table"},
+      el("table", {class: "tr-tbl"}, el("caption", {class: "vh"}, `Target problems covered on each day with a paste, scored against today's goal of ${T}.`),
+        el("thead", null, el("tr", null, el("th", {scope: "col"}, "Day"), el("th", {scope: "col", class: "num"}, "Covered"), el("th", {scope: "col", class: "num"}, `Of ${T}`),
+          el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Topics "), "At target"), el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Goal topics "), "Not in paste"))),
+        el("tbody", null, ...pts.map(p => el("tr", null, el("th", {scope: "row"}, dayLabel(p.day, true)), cell(String(p.covered)), cell(share(p.covered, T) + "%"),
+          cell(`${p.topics_met} of ${hist.goal_topics}`), cell(String(p.missing_goal_topics))))))));
+  body.replaceChildren(el("div", {class: "tr" + (c ? "" : " is-one")}, fig, side), table);
+  if (trendWatch) trendWatch.observe($("trendPlot"));
+  drawTrend();
+  const back = keep && $(keep);
+  if (back) back.focus({preventScroll: true});
+}
+// Asked for after every report (a paste, a goal change and an edited target all move the points).
+// A failure stays inside the card: the report itself is already on screen.
+async function loadHistory() {
+  const asked = epoch, seq = ++histSeq;
+  if (!hist || histState === "error") { histState = "loading"; renderTrend(); }
+  let data;
+  try { data = await api("/api/me/history"); }
+  catch (e) {
+    if (asked === epoch && seq === histSeq && !e.shown) { hist = null; histRaw = ""; histState = "error"; renderTrend(); }
+    return;
+  }
+  if (asked !== epoch || seq !== histSeq) return;   // a reply for a previous session, or an older one that arrived late
+  const raw = JSON.stringify(data);
+  if (raw === histRaw && histState === "ready") return;   // nothing moved: leave the card (and a day being read) alone
+  hist = data; histRaw = raw; histState = "ready"; trendAt = -1;
+  renderTrend();
 }
 function leadProblem(rep) {
   for (const t of rep.practice) if (t.problems.length) return {t, p: t.problems[0]};
@@ -813,6 +1019,8 @@ async function loadReport({fillForm = true} = {}) {
   // First run: no paste yet means the plan comes first, one step at a time.
   if (first) { setupStep = 1; current = rep.has_skills ? fromHash() : "plan"; history.replaceState(null, "", "#" + current); }
   redraw(keep);
+  // Not awaited: the report is on screen first and does not depend on the history.
+  if (rep.has_skills) loadHistory(); else { histSeq++; hist = null; histRaw = ""; histState = "loading"; $("trendBody").replaceChildren(); }
   return rep;
 }
 
@@ -1060,6 +1268,8 @@ function resetApp() {
   for (const id of ["figs", "covGrid", "covMeter", "fixList", "todayOv", "insights", "emhBody", "outBody", "focusList", "gaps", "todayLead", "thenList", "solvedList", "cf", "planMeter", "planFacts", "targets", "cfSaved", "finding"])
     $(id).replaceChildren();
   view = null; loaded = false; state = "loading"; current = "overview"; focusTab = "fix"; setupStep = 1;
+  histSeq++; hist = null; histRaw = ""; histState = "loading"; trendAt = -1; trendW = 0; trendMark = null; if (trendWatch) trendWatch.disconnect();
+  $("trendBody").replaceChildren(); $("trendMeta").textContent = "";
   tgtShown = ""; tgtQueue = Promise.resolve(); $("targetsReset").hidden = true; setMsg("targetsMsg", ""); setErr("targetsErr", ""); estimateNotes();
   closedRungs.clear(); openRows.clear(); setSort("priority", "descending");
   pauseSetup(false);

@@ -573,7 +573,7 @@ class WebTest(unittest.TestCase):
             self.assertIn(needed, card)
         # Each "Edit them in Your plan" now lands on the card where they can be edited.
         self.assertEqual(page.count('data-anchor="plan-targets">Your plan</a>'), 3)
-        self.assertEqual(page.count("<span data-est-note>Targets are estimates.</span>"), 3)
+        self.assertEqual(page.count("<span data-est-note>Targets are estimates.</span>"), 4)   # the fourth is under the progress chart
         js = self.c.get("/static/app.js").text
         self.assertIn('api("/api/me/targets", {topic, target})', js)
         self.assertIn('api("/api/me/targets/reset", {})', js)
@@ -581,10 +581,33 @@ class WebTest(unittest.TestCase):
         self.assertIn('el("label", {class: "tg-n", for: `tgt-${i}`}', js)
         self.assertIn('"aria-describedby": `tgt-d-${i} targetsHow`', js)
 
+    def test_page_has_the_progress_chart_and_says_what_it_is_scored_against(self):
+        # The page is not executed in tests; this guards the markup and the call sites.
+        page = self.c.get("/").text
+        card = page[page.index('id="trendCard"'):page.index('class="ov-low"')]
+        self.assertIn('aria-labelledby="h-trend"', card)
+        self.assertIn("scored against your goal as it is today", card)      # a goal edit is not progress
+        self.assertIn("<span data-est-note>Targets are estimates.</span>", card)
+        self.assertIn("tag-counts", card)
+        self.assertIn("UTC", card)
+        self.assertNotIn("style=", card)
+        js = self.c.get("/static/app.js").text
+        self.assertEqual(js.count('api("/api/me/history")'), 1)
+        self.assertIn("One day of data so far.", js)                        # one paste is not drawn as a trend
+        self.assertIn("Paste again after you have practised to see a trend.", js)
+        self.assertIn("Show the numbers as a table", js)                    # the same numbers without the picture
+        self.assertIn("your goal today (an estimate)", js)
+        self.assertIn("if (rep.has_skills) loadHistory();", js)             # asked for again after every report
+        css = self.c.get("/static/app.css").text
+        rules = css[css.index("/* Progress over time."):]
+        self.assertNotRegex(rules, r"#[0-9a-fA-F]{3,8}\b|rgba?\(")          # colours come from tokens.css only
+        self.assertNotIn("transition", rules)                               # nothing moves, so reduced motion has nothing to switch off
+        self.assertNotIn("animation", rules)
+
     def test_page_script_takes_the_user_from_the_session_only(self):
         js = self.c.get("/static/app.js").text
-        # report, profile, skills, progress, hint, codeforces, targets, targets/reset
-        self.assertEqual(js.count('"/api/me/'), 8)
+        # report, history, profile, skills, progress, hint, codeforces, targets, targets/reset
+        self.assertEqual(js.count('"/api/me/'), 9)
         self.assertNotIn("`/api/${", js)              # no URL is built from a name any more
         self.assertNotIn("prepgap-user", js)          # and no user name is kept in localStorage
         # Server and user text is never parsed as HTML, and the CSP forbids eval.
