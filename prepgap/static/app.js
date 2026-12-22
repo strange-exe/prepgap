@@ -928,7 +928,7 @@ function showView(name) {
   $("appView").hidden = name !== "app";
   $("skip").href = name === "app" ? "#main" : "#landMain";
   if (name === "landing") {
-    document.title = "prepgap: find the gap in your interview prep";
+    document.title = "prepgap | Find the gap in your interview prep";
     // The landing page measures itself when it starts; it was not laid out while hidden, so measure again.
     window.prepgapLanding.start();
     dispatchEvent(new Event("resize"));
