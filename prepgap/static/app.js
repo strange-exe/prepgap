@@ -1387,7 +1387,7 @@ function resetApp() {
   pauseSetup(false);
   for (const id of ["skillsErr", "diffErr", "cfErr", "reportErr", "deleteErr", "deleteUserErr", "toast", "reportMsg", "findingSub", "sortMsg", "pasteMeta", "covCap", "covN", "missN", "totN",
       "emhTotal", "fixLead", "todayMeta", "solvedCount", "planCov", "planMiss", "planTot", "accountRole", "gapsNote", "topicsNote"]) $(id).textContent = "";
-  setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("cfMsg", "");
+  setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("cfMsg", ""); setMsg("acctMsg", ""); setErr("acctErr", "");
   fillProfile({role: "sde-general", weeks: 12, companies: {}});
   savedNote(""); $("exampleTag").hidden = true; $("cfEmpty").hidden = false;
   closeMenu();
@@ -1573,6 +1573,33 @@ async function signOut(opener) {
 }
 $("signOut").addEventListener("click", () => signOut($("accountBtn")));
 $("signOut2").addEventListener("click", () => signOut($("signOut2")));
+// Download your data: everything the account stored, as one JSON file. It is asked for like any
+// other reply (so an ended session leads to the sign-in form, not to a saved error page) and then
+// handed to the browser as a file from memory. Nothing is sent anywhere else.
+async function exportData(btn) {
+  if (isBusy(btn)) return;
+  const asked = epoch, inCard = btn.id === "exportData2";
+  closeMenu();
+  setMsg("acctMsg", ""); setErr("acctErr", "");
+  if (inCard) busy(btn, true, "Preparing"); else $("accountBtn").focus();   // the menu item is hidden with its menu
+  try {
+    const data = await api("/api/me/export");
+    if (asked !== epoch) return;
+    const name = `prepgap-export-${String(data.exported || "").slice(0, 10) || "data"}.json`;
+    const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2) + "\n"], {type: "application/json"}));
+    const a = el("a", {href: url, download: name, hidden: true});
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    const done = `The download of ${name} has started.`;
+    if (inCard) setMsg("acctMsg", done, true); else toast(done);
+  } catch (e) {
+    if (e.shown || asked !== epoch) return;
+    const text = "Your data could not be downloaded. " + e.message;
+    if (inCard) setErr("acctErr", text); else toast(text);
+  } finally { if (inCard && isBusy(btn)) busy(btn, false); }
+}
+$("exportData").addEventListener("click", () => exportData($("exportData")));
+$("exportData2").addEventListener("click", () => exportData($("exportData2")));
 // An account made through Google or GitHub has no password. It confirms by
 // typing its username: a guard against a stray click, checked again by the server.
 const deleteField = () => me && me.has_password === false ? "deleteUser" : "deletePass";

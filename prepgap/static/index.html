@@ -478,6 +478,7 @@
     </button>
     <div class="menu" id="accountMenu" hidden>
       <p class="menu-who">Signed in as <b id="menuName"></b></p>
+      <button id="exportData" class="menu-item" type="button">Download your data</button>
       <button id="signOut" class="menu-item" type="button">Sign out</button>
       <button id="deleteOpen" class="menu-item danger" type="button">Delete account&hellip;</button>
     </div>
@@ -796,8 +797,10 @@
 
       <section class="card acct" aria-labelledby="h-acct">
         <h3 class="card-t" id="h-acct">Account</h3>
-        <p class="help">Signed in as <b id="acctName"></b>. Deleting the account removes everything saved under it.</p>
-        <div class="form-end"><button id="signOut2" class="btn btn-quiet btn-sm" type="button">Sign out</button><button id="deleteOpen2" class="btn btn-quiet btn-sm danger" type="button">Delete account&hellip;</button></div>
+        <p class="help">Signed in as <b id="acctName"></b>. You can download everything saved under this account as one JSON file. Deleting the account removes all of it.</p>
+        <div class="form-end"><button id="signOut2" class="btn btn-quiet btn-sm" type="button">Sign out</button><button id="exportData2" class="btn btn-quiet btn-sm" type="button">Download your data</button><button id="deleteOpen2" class="btn btn-quiet btn-sm danger" type="button">Delete account&hellip;</button></div>
+        <p id="acctMsg" class="msg" role="status"></p>
+        <p id="acctErr" class="err" role="alert"></p>
       </section>
     </div>
   </div>
@@ -812,6 +815,7 @@
   <form id="deleteForm" novalidate>
     <h2 id="h-delete">Delete your account?</h2>
     <p id="deleteText">This permanently deletes the account <b id="deleteName"></b> and everything saved under it: goal, skills history, problem progress, hint log, Codeforces handle and last Codeforces sync. It cannot be undone.</p>
+    <p>To keep a copy first, cancel and use &ldquo;Download your data&rdquo;.</p>
     <!-- One of the two blocks is shown: accounts that sign in through a provider have no password. -->
     <div class="field" id="deleteByName" hidden>
       <label for="deleteUser">Type your username to confirm</label>

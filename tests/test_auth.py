@@ -433,6 +433,72 @@ class IsolationTest(Base):
         self.assertEqual([p["slug"] for p in rep["solved_here"]], [self.SLUG])
         self.assertEqual(self.store.progress(a_id)["two-sum"]["max_hint"], 1)
 
+    def test_export_holds_every_row_of_the_asker_and_nothing_of_anyone_else(self):
+        a_id, b_id = self.uid("asha"), self.uid("ravi")
+        self.b.post("/api/me/skills", json={"text": "Array x3"})
+        self.b.post("/api/me/progress", json={"slug": "valid-anagram", "status": "attempting"})
+        self.b.post("/api/me/profile", json={"role": "competitive", "weeks": 2, "companies": {"Bravo": ["Graph"]}})
+        before = (self.snapshot(a_id), self.snapshot(b_id))
+        r = self.a.get("/api/me/export")
+        self.assertEqual(r.status_code, 200)
+        # Saved as a file, never cached, and typed as JSON so nothing can run it.
+        self.assertRegex(r.headers["content-disposition"], r'^attachment; filename="prepgap-export-\d{4}-\d\d-\d\d\.json"$')
+        self.assertEqual(r.headers["cache-control"], "no-store")
+        self.assertEqual(r.headers["content-type"], "application/json")
+        self.assertEqual(r.headers["x-content-type-options"], "nosniff")
+        a = r.json()
+        self.assertEqual((a["format"], a["version"]), ("prepgap-export", 1))
+        self.assertEqual(a["account"]["username"], "asha")
+        self.assertEqual((a["account"]["has_password"], a["account"]["sign_in_with"]), (True, []))
+        self.assertEqual(a["profile"], {"role": "backend", "weeks": 7, "companies": {"Acme": ["Trie"]}, "targets": {"Graph": 20}})
+        self.assertEqual(len(a["skills"]), 1)
+        self.assertEqual(a["skills"][0]["difficulty"], {"Easy": 5, "Medium": 4, "Hard": 3})
+        self.assertEqual(a["skills"][0]["solved"], self.store.get_skills(a_id)[0])
+        self.assertEqual({(p["slug"], p["status"]) for p in a["progress"]}, {(self.SLUG, "solved"), ("two-sum", "attempting")})
+        self.assertEqual([(h["slug"], h["level"]) for h in a["hint_log"]], [("two-sum", 1)])
+        self.assertEqual((a["cf_handle"], a["cf_sync"]["result"]["handle"]), ("asha_cf", "asha_cf"))
+        self.assertEqual(a["avatars"], "https://avatars.githubusercontent.com/u/1?v=4")
+        # B's file is B's: none of A's names, topics or handle, by any way of asking.
+        for path, headers in (("/api/me/export", {}), (f"/api/me/export?user={a_id}&user_id={a_id}&username=asha", {}),
+                              ("/api/me/export", {"X-User": a_id, "Authorization": "Bearer asha"})):
+            r = self.b.get(path, headers=headers)
+            b = r.json()
+            self.assertEqual((r.status_code, b["account"]["username"]), (200, "ravi"), path)
+            self.assertEqual(b["profile"]["companies"], {"Bravo": ["Graph"]})
+            self.assertEqual([s["solved"] for s in b["skills"]], [{"Array": 3}])
+            self.assertEqual((b["progress"][0]["slug"], b["hint_log"], b["cf_handle"], b["cf_sync"], b["avatars"]),
+                             ("valid-anagram", [], None, None, None))
+            for theirs in ("asha", "Acme", "asha_cf", "avatars.githubusercontent.com", self.SLUG):
+                self.assertNotIn(theirs, r.text, (path, theirs))
+        self.assertNotIn("ravi", self.a.get("/api/me/export").text)
+        self.assertNotIn("Bravo", self.a.get("/api/me/export").text)
+        # The old URL scheme does not exist, and nobody is 401 (GuardTest walks every route too).
+        for who in ("asha", a_id):
+            self.assertEqual(self.b.get(f"/api/{who}/export").status_code, 404)
+        self.assertEqual(self.client().get("/api/me/export").status_code, 401)
+        # Reading changed nothing.
+        self.assertEqual((self.snapshot(a_id), self.snapshot(b_id)), before)
+
+    def test_export_leaves_out_secrets(self):
+        # No password hash, no session token or its hash, no counters.
+        token = self.a.cookies.get("prepgap_session")
+        text = self.a.get("/api/me/export").text
+        stored = self.store.get_user_by_name("asha")["password_hash"]
+        for secret in (stored, stored.split("$")[-1], token, auth.token_hash(token), "password_hash", "token_hash", "login-user"):
+            self.assertNotIn(secret, text)
+
+    def test_export_reads_every_per_user_table(self):
+        # A guard for the future: add a per-user table, forget the export, and this fails.
+        data = self.store.export_user(int(self.uid("asha")))
+        self.assertEqual(set(data["tables"]), set(USER_TABLES))
+        for table, value in data["tables"].items():
+            self.assertTrue(value, table)                # A has a row in every one of them
+        # An account with nothing stored exports empty values, not an error.
+        empty = self.store.export_user(int(self.uid("ravi")))
+        self.assertEqual(empty["tables"], {"profile": None, "skills": [], "progress": [], "hint_log": [],
+                                           "cf_handle": None, "cf_sync": None, "avatars": None})
+        self.assertIsNone(self.store.export_user(987654)["account"])
+
     def test_data_is_keyed_by_account_id_not_by_name(self):
         users = {r[0] for t in USER_TABLES for r in self.store._read(f'SELECT DISTINCT "user" FROM {t}', ())}
         self.assertEqual(users, {self.uid("asha")})
@@ -596,7 +662,7 @@ class GuardTest(Base):
                 # The provider callback is the one exception: it creates a session.
                 # It is guarded by the `state` cookie instead (tests/test_oauth.py
                 # checks that). /start used to be a second one; it is a POST now.
-                self.assertIn(path, ("/api/roles", "/api/auth/me", "/api/me/report", "/api/me/history", "/api/auth/providers",
+                self.assertIn(path, ("/api/roles", "/api/auth/me", "/api/me/report", "/api/me/history", "/api/me/export", "/api/auth/providers",
                                      "/api/auth/{provider}/callback"))
             else:
                 self.assertEqual(method, "POST")

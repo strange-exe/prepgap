@@ -79,5 +79,20 @@ class UnknownTopicTest(unittest.TestCase):
         self.assertIn("r.custom ? el(\"span\", null, r.topic, \" \", customTag())", self.js)
         self.assertIn("g.custom ? null : ext(t.topic_url", self.js)
 
+
+class ExportTest(unittest.TestCase):
+    def test_download_sits_next_to_delete_in_both_account_places(self):
+        page, js = read("index.html"), read("app.js")
+        menu = block(page, '<div class="menu" id="accountMenu"', "</div>")
+        card = block(page, '<section class="card acct"', "</section>")
+        for where in (menu, card):
+            self.assertLess(where.index("Download your data"), where.index("Delete account"))
+        # Asked for through the page's request layer (an ended session then leads to the sign-in
+        # form), and handed over as a file built in memory: no link to an address is left behind.
+        self.assertIn('await api("/api/me/export")', js)
+        self.assertNotIn('href="/api/me/export"', page)
+        self.assertIn("To keep a copy first", block(page, '<dialog id="deleteDialog"', "</dialog>"))
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -37,6 +37,7 @@ import re
 import threading
 import time
 import traceback
+from datetime import datetime, timezone
 from typing import Annotated
 from urllib.parse import urlsplit
 
@@ -1020,6 +1021,25 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         # user, and no upstream call is made: at most MAX_SNAPSHOTS rows.
         return {**timeline(store.skills_history(user), goal_for(user)[1]),
                 "max_snapshots": MAX_SNAPSHOTS, "provisional": True}
+
+    @app.get("/api/me/export")
+    def export(account: dict = Depends(require_user)):
+        """Everything this account stored, as a file to keep. The account
+        comes from the session like on every /api/me/ route; nothing in the
+        request can name another one. A GET that changes nothing.
+
+        Content-Disposition makes a browser save it instead of showing it; the
+        guard adds Cache-Control: no-store, as for every /api/ answer. The file
+        name is fixed text and a date: no user text goes into a header."""
+        data = store.export_user(account["id"])
+        day = datetime.now(timezone.utc).date().isoformat()
+        body = {"format": "prepgap-export", "version": 1,
+                "exported": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+                "note": "Everything prepgap stores for this account. Targets and weights are estimates. "
+                        "Not included: the password (only a hash is stored), sign-in sessions, "
+                        "and the provider's id for a Google or GitHub sign-in.",
+                "account": data["account"], **data["tables"]}
+        return JSONResponse(body, headers={"Content-Disposition": f'attachment; filename="prepgap-export-{day}.json"'})
 
     @app.post("/api/me/progress")
     def set_progress(body: ProgressIn, user: str = Depends(user_key)):

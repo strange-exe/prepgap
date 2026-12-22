@@ -675,8 +675,8 @@ class WebTest(unittest.TestCase):
 
     def test_page_script_takes_the_user_from_the_session_only(self):
         js = self.c.get("/static/app.js").text
-        # report, history, profile, skills, progress, hint, codeforces, targets, targets/reset
-        self.assertEqual(js.count('"/api/me/'), 9)
+        # report, history, export, profile, skills, progress, hint, codeforces, targets, targets/reset
+        self.assertEqual(js.count('"/api/me/'), 10)
         self.assertNotIn("`/api/${", js)              # no URL is built from a name any more
         self.assertNotIn("prepgap-user", js)          # and no user name is kept in localStorage
         # Server and user text is never parsed as HTML, and the CSP forbids eval.

@@ -213,6 +213,46 @@ class Store:
         rows = self._read('SELECT synced, result FROM cf_sync WHERE "user" = ?', (user,))
         return {"synced": rows[0][0], "result": json.loads(rows[0][1])} if rows else None
 
+    # --- everything one account stored, for the user to take away ---------------
+    def export_user(self, user_id: int) -> dict:
+        """Every row this account stored, in one consistent read.
+
+        One entry per table in USER_TABLES (a test checks that none is
+        missing), plus the account row and the names of linked providers.
+        Left out on purpose: the password hash, session token hashes, the
+        provider's id for the person, and the attempt counters (auth_events),
+        which are keyed by address or by name and are not the user's data.
+        Every query filters on this one id; nothing else reaches the result.
+        """
+        user = str(user_id)
+
+        def read(tx):
+            def rows(sql):
+                return tx.query(sql, (user,))
+            account = tx.query("SELECT username, created, password_hash IS NOT NULL FROM users WHERE id = ?", (user_id,))
+            one = lambda found: found[0][0] if found else None
+            profile = one(rows('SELECT data FROM profile WHERE "user" = ?'))
+            sync = rows('SELECT synced, result FROM cf_sync WHERE "user" = ?')
+            return {
+                "account": {"username": account[0][0], "created": account[0][1], "has_password": bool(account[0][2]),
+                            "sign_in_with": [p for (p,) in tx.query(
+                                "SELECT provider FROM identities WHERE user_id = ? ORDER BY provider", (user_id,))]}
+                           if account else None,
+                "tables": {
+                    "profile": json.loads(profile) if profile else None,
+                    "skills": [{"saved": ts, "solved": json.loads(s), "difficulty": json.loads(d) if d else None}
+                               for ts, s, d in rows('SELECT ts, solved, difficulty FROM skills WHERE "user" = ? ORDER BY id')],
+                    "progress": [{"slug": slug, "status": status, "updated": updated} for slug, status, updated in
+                                 rows('SELECT slug, status, updated FROM progress WHERE "user" = ? ORDER BY slug')],
+                    "hint_log": [{"slug": slug, "level": level, "time": ts} for slug, level, ts in
+                                 rows('SELECT slug, level, ts FROM hint_log WHERE "user" = ? ORDER BY id')],
+                    "cf_handle": one(rows('SELECT handle FROM cf_handle WHERE "user" = ?')),
+                    "cf_sync": {"synced": sync[0][0], "result": json.loads(sync[0][1])} if sync else None,
+                    "avatars": one(rows('SELECT url FROM avatars WHERE "user" = ?')),
+                },
+            }
+        return self._db.run(read)
+
     # --- profile picture ------------------------------------------------------
     def set_avatar(self, user: str, url: str | None) -> None:
         """Remember the picture address, or forget it when the provider no
