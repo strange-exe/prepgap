@@ -270,9 +270,20 @@ class StateTest(OAuthBase):
             self.assertRegex(line, r"Path=/(;|$)")
         calls = len(self.fake.calls)
         replay = self.c.get("/api/auth/google/callback", params=url, follow_redirects=False)
-        self.assertEqual(replay.headers["location"], "/?auth_error=state")
+        # The replay does nothing: no call to the provider, no new account, no
+        # new session. The browser is already signed in (the first callback
+        # did that), so it is sent to the app WITHOUT an error. A host waking
+        # from sleep can deliver the callback twice, and "that attempt
+        # expired" on top of a working sign-in was a false alarm.
+        self.assertEqual((replay.status_code, replay.headers["location"]), (303, "/"))
         self.assertEqual(len(self.fake.calls), calls)
-        self.assertEqual((self.count("users"), self.count("identities")), (1, 1))
+        self.assertEqual((self.count("users"), self.count("identities"), self.count("sessions")), (1, 1, 1))
+        self.assertNotIn("prepgap_session=", replay.headers.get("set-cookie", ""))
+        # The same replay from a browser that is NOT signed in is still refused.
+        self.c.post("/api/auth/logout", json={})
+        again = self.c.get("/api/auth/google/callback", params=url, follow_redirects=False)
+        self.assertEqual(again.headers["location"], "/?auth_error=state")
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"], None)
 
     def test_a_failed_callback_uses_the_state_up_too(self):
         code, params = self.fake.approve(self.start("google").headers["location"], ASHA_G)
@@ -472,6 +483,10 @@ class FailureTest(OAuthBase):
             r = c.get("/api/auth/google/callback", params={"code": code, "state": params["state"], **extra},
                       headers={"Referer": "https://evil.example/"}, follow_redirects=False)
             self.assertEqual((r.status_code, r.headers["location"]), (303, "/"))
+            # A second callback with no state: signed in by now, so the app; signed out, the fixed error.
+            r = c.get("/api/auth/google/callback", params={"error": "x", **extra}, follow_redirects=False)
+            self.assertEqual(r.headers["location"], "/")
+            c.post("/api/auth/logout", json={})
             r = c.get("/api/auth/google/callback", params={"error": "x", **extra}, follow_redirects=False)
             self.assertEqual(r.headers["location"], "/?auth_error=state")
         # The start route takes nothing from the query either.

@@ -719,7 +719,15 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         # Counting it let any web page spend a visitor's whole budget with
         # 30 <img> tags and lock provider sign-in for their entire network.
         if not oauth.state_matches(request.cookies.get(state_cookie), q.get("state")):
-            return auth_redirect(provider, oauth.ERR_STATE)
+            # A browser that is ALREADY signed in gets the app, not an error.
+            # This is the same callback arriving a second time: the first one
+            # signed the person in and used the state up, and a retry followed
+            # (it happens when the host was asleep and the first answer was
+            # slow). Nothing is done for this request either way: no call to
+            # the provider, no new session, and the session it carries was
+            # checked by the middleware like on any other page.
+            signed_in = getattr(request.state, "user", None) is not None
+            return auth_redirect(provider, None if signed_in else oauth.ERR_STATE)
         # From here on the request may make us call the provider: count it.
         if store.reserve_events([(f"oauth-ip:{ip}", oauth.MAX_CALLBACKS_PER_IP, auth.THROTTLE_WINDOW)], t):
             return auth_redirect(provider, oauth.ERR_LIMIT)
