@@ -97,6 +97,13 @@ def adapter(test, kw: dict):
     return d
 
 
+# Tables added by migrations after the baseline.
+LATER_TABLES = {"cf_sync"}
+# The versions this code knows, and the number the next migration will get.
+KNOWN = [m[0] for m in migrations.MIGRATIONS]
+NEXT = len(KNOWN) + 1
+
+
 def run_script(d, script: str) -> None:
     """Run a schema script the way the pre-migration code did."""
     for statement in db._statements(script.replace("{autoid}", d.AUTOID)):
@@ -141,9 +148,11 @@ class FirstStartOnAnExistingDatabaseTest(unittest.TestCase):
         self.addCleanup(store.close)
 
         after = dump(d)
-        self.assertEqual(set(after), LEGACY_TABLES | {"schema_migrations"})
+        self.assertEqual(set(after), LEGACY_TABLES | LATER_TABLES | {"schema_migrations"})
         self.assertEqual({t: after[t] for t in before}, before)       # same columns, same rows, table by table
-        self.assertEqual(migrations.versions(d), [1])
+        self.assertEqual(migrations.versions(d), [m[0] for m in migrations.MIGRATIONS])
+        for table in LATER_TABLES:
+            self.assertEqual(after[table][1], [], table)              # added empty
         # And the app reads that data through its normal queries.
         self.assertEqual(store.get_profile("1")["companies"], {"Acme \u2713": ["Graph"]})
         self.assertEqual(store.get_skills("1"), ({"Array": 44, "Graph": 9}, None))
@@ -196,7 +205,7 @@ class NewDatabaseTest(unittest.TestCase):
         known = [m[0] for m in migrations.MIGRATIONS]
         self.assertEqual(migrations.versions(d), known)
         self.assertEqual(known, list(range(1, len(known) + 1)))
-        self.assertEqual(set(store.tables()), LEGACY_TABLES | {"schema_migrations"})
+        self.assertEqual(set(store.tables()), LEGACY_TABLES | LATER_TABLES | {"schema_migrations"})
         self.assertEqual({t for t in store.tables() if "user" in store.columns(t)}, set(USER_TABLES))
         rows = d.run(lambda tx: tx.query("SELECT version, name, applied FROM schema_migrations ORDER BY version"))
         self.assertEqual([(v, n) for v, n, _ in rows], [(m[0], m[1]) for m in migrations.MIGRATIONS])
@@ -224,7 +233,7 @@ class RefusalTest(unittest.TestCase):
         kw, d = legacy_database(self)
         Store(**kw).close()
         d.run(lambda tx: tx.execute("INSERT INTO schema_migrations (version, name, applied) VALUES (?, ?, ?)",
-                                    (2, "from-a-newer-build", TS)))
+                                    (NEXT, "from-a-newer-build", TS)))
         d.run(lambda tx: tx.execute("INSERT INTO schema_migrations (version, name, applied) VALUES (?, ?, ?)",
                                     (999, "from-a-much-newer-build", TS)))
         before = dump(d)
@@ -272,17 +281,17 @@ class FailingMigrationTest(unittest.TestCase):
         Store(**kw).close()
         before = dump(d)
         with self.assertRaises(Exception) as caught:
-            migrations.apply(d, migrations.MIGRATIONS[:1] + [(2, "broken", self.BROKEN)])
+            migrations.apply(d, migrations.MIGRATIONS + [(NEXT, "broken", self.BROKEN)])
         self.assertNotIsInstance(caught.exception, migrations.SchemaError)
         # The ALTER, the CREATE and the UPDATE before the bad statement are all undone.
         self.assertEqual(dump(d), before)
         self.assertNotIn("nickname", d.columns("users"))
         self.assertNotIn("half_made", d.tables())
-        self.assertEqual(migrations.versions(d), [1])
+        self.assertEqual(migrations.versions(d), KNOWN)
         # The app still starts on it, and a corrected migration then applies cleanly.
         Store(**kw).close()
-        self.assertEqual(migrations.apply(d, migrations.MIGRATIONS[:1] + [(2, "fixed", self.FIXED)]), [2])
-        self.assertEqual(migrations.versions(d), [1, 2])
+        self.assertEqual(migrations.apply(d, migrations.MIGRATIONS + [(NEXT, "fixed", self.FIXED)]), [NEXT])
+        self.assertEqual(migrations.versions(d), KNOWN + [NEXT])
         after = dump(d, skip=("users", "schema_migrations"))
         self.assertEqual(after, {t: v for t, v in before.items() if t not in ("users", "schema_migrations")})
         self.assertEqual(d.run(lambda tx: tx.query("SELECT id, username, password_hash, created, nickname FROM users ORDER BY id")),
@@ -365,6 +374,37 @@ class UpgradeTest(unittest.TestCase):
         self.assertEqual(store.progress("1")["two-sum"]["status"], "todo")
         store.delete_user(3)
         self.assertIsNone(store.get_profile("3"))
+
+
+class CfSyncMigrationTest(unittest.TestCase):
+    """Version 2: the table that keeps the last Codeforces sync."""
+
+    def test_it_is_added_to_a_database_with_rows_and_changes_none_of_them(self):
+        kw = support.new_database(self)
+        d = adapter(self, kw)
+        self.assertEqual(migrations.apply(d, upto=1), [1])
+        for sql, args in LEGACY_ROWS:
+            d.run(lambda tx, sql=sql, args=args: tx.execute(sql, args))
+        before = dump(d, skip=("schema_migrations",))
+        self.assertNotIn("cf_sync", before)
+
+        self.assertEqual(migrations.apply(d, upto=2), [2])
+
+        after = dump(d, skip=("schema_migrations",))
+        self.assertEqual({t: after[t] for t in before}, before)
+        self.assertEqual(after["cf_sync"], (["user", "synced", "result"], []))
+        self.assertEqual(migrations.MIGRATIONS[1][:2], (2, "cf-sync"))
+        # The store reads and writes it, and an existing handle is still there without a result.
+        store = Store(**kw)
+        self.addCleanup(store.close)
+        self.assertEqual(store.get_cf_handle("1"), "tourist")
+        self.assertIsNone(store.get_cf_sync("1"))
+        ts = store.save_cf_sync("1", "petr", {"handle": "petr", "level": 1900})
+        self.assertEqual(store.get_cf_sync("1"), {"synced": ts, "result": {"handle": "petr", "level": 1900}})
+        self.assertEqual(store.get_cf_handle("1"), "petr")
+        store.save_cf_sync("1", "petr", {"handle": "petr", "level": 2000})      # replaced, not appended
+        self.assertEqual(len(d.run(lambda tx: tx.query("SELECT * FROM cf_sync"))), 1)
+        self.assertIsNone(store.get_cf_sync("2"))
 
 
 class TwoStartsAtOnceTest(unittest.TestCase):

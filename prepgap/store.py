@@ -38,7 +38,7 @@ MAX_SNAPSHOTS = 200
 
 # Every table keyed by `user`. delete_user empties all of them; a test checks
 # that no table with a `user` column is missing from this list.
-USER_TABLES = ("profile", "cf_handle", "avatars", "skills", "progress", "hint_log")
+USER_TABLES = ("profile", "cf_handle", "cf_sync", "avatars", "skills", "progress", "hint_log")
 
 
 def _now() -> str:
@@ -192,6 +192,26 @@ class Store:
     def get_cf_handle(self, user: str) -> str | None:
         rows = self._read('SELECT handle FROM cf_handle WHERE "user" = ?', (user,))
         return rows[0][0] if rows else None
+
+    def save_cf_sync(self, user: str, handle: str, result: dict) -> str:
+        """Remember a finished sync: the handle and what the sync returned, in
+        one transaction, so the page never shows one handle with another's
+        result. Returns the time it was stored (UTC, ISO)."""
+        ts = _now()
+
+        def save(tx):
+            tx.execute('INSERT INTO cf_handle ("user", handle) VALUES (?, ?) '
+                       'ON CONFLICT("user") DO UPDATE SET handle = excluded.handle', (user, handle))
+            tx.execute('INSERT INTO cf_sync ("user", synced, result) VALUES (?, ?, ?) '
+                       'ON CONFLICT("user") DO UPDATE SET synced = excluded.synced, result = excluded.result',
+                       (user, ts, json.dumps(result)))
+        self._db.run(save)
+        return ts
+
+    def get_cf_sync(self, user: str) -> dict | None:
+        """{"synced": time, "result": what the sync returned}, or None."""
+        rows = self._read('SELECT synced, result FROM cf_sync WHERE "user" = ?', (user,))
+        return {"synced": rows[0][0], "result": json.loads(rows[0][1])} if rows else None
 
     # --- profile picture ------------------------------------------------------
     def set_avatar(self, user: str, url: str | None) -> None:

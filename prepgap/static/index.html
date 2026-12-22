@@ -665,9 +665,10 @@
         <div id="cf"></div>
         <form id="cfForm" class="cf-form" novalidate>
           <div class="field"><label for="handle">Codeforces handle</label><input class="input" id="handle" name="handle" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Your public handle&hellip;" aria-describedby="cfErr"></div>
+          <!-- In the form, so that on a phone it sits under the field it is about and not under the button. -->
+          <p id="cfErr" class="err" role="alert"></p>
           <button id="syncCf" class="btn btn-quiet btn-sm" type="submit">Sync</button>
         </form>
-        <p id="cfErr" class="err" role="alert"></p>
         <div class="progress" id="cfProgress" hidden><i id="cfBar"></i></div>
         <p id="cfMsg" class="msg" role="status"></p>
         <p class="note cov-foot"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5.5" y="11" width="13" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>Read by handle through the official Codeforces API. Your password is never asked for.</p>
@@ -675,6 +676,7 @@
           <summary>How sync works</summary>
           <div>
             <p>It takes about 8 seconds: calls are spaced 2 seconds apart to respect the Codeforces rate limit, and one sync per account is allowed per minute.</p>
+            <p>The last result is saved with your account and shown again when you come back. It changes only when you sync again.</p>
             <p>The LeetCode-topic to Codeforces-tag mapping is approximate.</p>
           </div>
         </details>
@@ -809,7 +811,7 @@
 <dialog id="deleteDialog" class="dialog pg" aria-labelledby="h-delete">
   <form id="deleteForm" novalidate>
     <h2 id="h-delete">Delete your account?</h2>
-    <p id="deleteText">This permanently deletes the account <b id="deleteName"></b> and everything saved under it: goal, skills history, problem progress, hint log and Codeforces handle. It cannot be undone.</p>
+    <p id="deleteText">This permanently deletes the account <b id="deleteName"></b> and everything saved under it: goal, skills history, problem progress, hint log, Codeforces handle and last Codeforces sync. It cannot be undone.</p>
     <!-- One of the two blocks is shown: accounts that sign in through a provider have no password. -->
     <div class="field" id="deleteByName" hidden>
       <label for="deleteUser">Type your username to confirm</label>

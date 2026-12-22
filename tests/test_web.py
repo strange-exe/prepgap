@@ -21,6 +21,12 @@ from prepgap import store as store_module
 SAMPLE = (pathlib.Path(__file__).parent.parent / "data" / "skills_sample.txt").read_text()
 
 
+def time_after_cooldown():
+    """A value for time.monotonic that is past the per-account sync cooldown, whatever the real clock says."""
+    import time
+    return time.monotonic() + 10 * web.CF_COOLDOWN
+
+
 def sub(contest, index, verdict, tags, rating=800, t=0):
     return {"id": t, "creationTimeSeconds": t, "verdict": verdict,
             "problem": {"contestId": contest, "index": index, "tags": tags, "rating": rating}}
@@ -449,7 +455,28 @@ class WebTest(unittest.TestCase):
         tag, lo, hi, k, exclude = fake.call_args_list[0].args
         self.assertEqual((tag, lo, hi), ("dp", 1000, 1200))
         self.assertIn("3/A", exclude)                               # never suggest a solved problem
-        self.assertEqual(self.c.get("/api/me/report").json()["cf_handle"], "tourist")
+        rep = self.c.get("/api/me/report").json()
+        self.assertEqual(rep["cf_handle"], "tourist")
+        # The result is kept, with its time: a reload shows it without another sync.
+        self.assertEqual(rep["cf_sync"]["synced"], body["synced"])
+        self.assertRegex(body["synced"], r"^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+00:00$")
+        self.assertEqual(rep["cf_sync"]["result"], {k: v for k, v in body.items() if k != "synced"})
+
+    def test_a_later_sync_replaces_the_saved_result_and_a_failed_one_keeps_it(self):
+        self.assertIsNone(self.c.get("/api/me/report").json()["cf_sync"])
+        with mock.patch.object(cf, "fetch_status", return_value=[]), mock.patch.object(cf, "suggest", return_value=[]):
+            self.c.post("/api/me/codeforces", json={"handle": "first_one"})
+        with mock.patch.object(web.time, "monotonic", return_value=time_after_cooldown()), \
+                mock.patch.object(cf, "fetch_status", side_effect=OSError("down")):
+            self.assertEqual(self.c.post("/api/me/codeforces", json={"handle": "second"}).status_code, 502)
+        rep = self.c.get("/api/me/report").json()
+        self.assertEqual((rep["cf_handle"], rep["cf_sync"]["result"]["handle"]), ("first_one", "first_one"))
+        with mock.patch.object(web.time, "monotonic", return_value=2 * time_after_cooldown()), \
+                mock.patch.object(cf, "fetch_status", return_value=[]), mock.patch.object(cf, "suggest", return_value=[]):
+            self.assertEqual(self.c.post("/api/me/codeforces", json={"handle": "second"}).status_code, 200)
+        rep = self.c.get("/api/me/report").json()
+        self.assertEqual((rep["cf_handle"], rep["cf_sync"]["result"]["handle"]), ("second", "second"))
+        self.assertEqual(len(self.store._read('SELECT * FROM cf_sync WHERE "user" = ?', (self.uid,))), 1)
 
     def test_codeforces_without_history_uses_gap_topics(self):
         self.paste()
@@ -473,8 +500,12 @@ class WebTest(unittest.TestCase):
             r = self.c.post("/api/me/codeforces", json={"handle": "tourist"})
         self.assertEqual(r.status_code, 502)
         self.assertIn("Codeforces", r.json()["detail"])
-        self.assertIsNone(self.c.get("/api/me/report").json()["cf_handle"])
-        self.assertEqual(self.c.post("/api/me/codeforces", json={"handle": "a b"}).status_code, 422)
+        rep = self.c.get("/api/me/report").json()
+        self.assertEqual((rep["cf_handle"], rep["cf_sync"]), (None, None))
+        r = self.c.post("/api/me/codeforces", json={"handle": "a b"})
+        self.assertEqual(r.status_code, 422)
+        # A sentence that states the rule, since the page shows it under the field.
+        self.assertEqual(r.json()["detail"], "Enter a Codeforces handle: 3 to 24 letters, digits, dots, hyphens or underscores.")
 
     # --- regressions for review findings ------------------------------------
     def test_heap_label_reaches_the_report(self):

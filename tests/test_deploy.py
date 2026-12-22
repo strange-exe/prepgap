@@ -215,7 +215,7 @@ class PostgresAdapterTest(unittest.TestCase):
 
     def test_an_up_to_date_database_is_sent_no_schema_statement(self):
         # A normal start: four statements, none of them from a migration.
-        conn = FakeConn([[("UTF8",)], [], [], [(1,)]])
+        conn = FakeConn([[("UTF8",)], [], [], [(m[0],) for m in migrations.MIGRATIONS]])
         d = self.adapter(conn)
         self.assertEqual(migrations.apply(d), [])
         self.assertEqual((len(conn.sql), conn.commits), (4, 1))

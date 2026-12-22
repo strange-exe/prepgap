@@ -863,7 +863,8 @@ function renderPlan() {
   const fact = (name, n, cls) => el("div", null, el("dt", null, name), el("dd", {class: "num" + (cls ? " " + cls : "")}, String(n)));
   $("planFacts").replaceChildren(fact("Goal topics", rows.length), fact("Nothing counted", k.gaps.length, k.gaps.length ? "is-gap" : ""), fact("Under target", k.part.length), fact("Target met", k.met.length));
   renderTargets();
-  $("cfSaved").replaceChildren(...(rep.cf_handle ? ["Last synced handle: ", el("b", null, rep.cf_handle), "."] : ["No handle synced yet."]));
+  const cfDay = rep.cf_sync ? String(rep.cf_sync.synced).slice(0, 10) : "";
+  $("cfSaved").replaceChildren(...(rep.cf_handle ? ["Last synced handle: ", el("b", null, rep.cf_handle), cfDay ? `, on ${dayLabel(cfDay, true)}.` : "."] : ["No handle synced yet."]));
 }
 // ---- Targets: one number per goal topic, editable ---------------------------
 // The list is ordered by the ESTIMATE, not by the target, so a row stays where
@@ -1092,7 +1093,10 @@ async function loadReport({fillForm = true} = {}) {
     setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("targetsMsg", ""); setErr("targetsErr", "");
     savedNote(rep.has_skills ? "Your Skills panel is saved. Paste again to replace it." : "");
     $("handle").value = rep.cf_handle || "";
-    $("cf").replaceChildren(); $("cfEmpty").hidden = false; setErr("cfErr", "", "handle"); setMsg("cfMsg", "");
+    setErr("cfErr", "", "handle"); setMsg("cfMsg", "");
+    // The last sync is stored with the account: show it again instead of asking for another 8-second sync.
+    if (rep.cf_sync) renderCf(rep.cf_sync.result, rep.cf_sync.synced);
+    else { $("cf").replaceChildren(); $("cfEmpty").hidden = false; }
   }
   // First run: no paste yet means the plan comes first, one step at a time.
   if (first) {
@@ -1113,15 +1117,19 @@ async function loadReport({fillForm = true} = {}) {
 // Weak tags as bars on one shared scale: a bar's length is the problems
 // attempted under that tag, its filled part the ones solved. So both the
 // evidence (how many tries) and the rate (how much is filled) can be read.
-function renderCf(d) {
+// `synced` is when the result was stored (UTC). The card always says whose result it shows and from when:
+// it is a saved copy, not a live reading.
+function renderCf(d, synced) {
   const out = el("div", {class: "cf-res"});
+  const day = String(synced || "").slice(0, 10);
+  out.append(el("p", {class: "note cf-when"}, "Synced for ", el("b", null, d.handle), day ? ` on ${dayLabel(day, true)} (UTC).` : ".", " Sync again to refresh."));
   out.append(el("section", null, el("h4", null, "Median rating of solved problems"), el("p", {class: "cf-level num"}, String(d.level)),
     el("p", {class: "note"}, "Not your Codeforces rating: the median rating of rated problems you solved (800 if none).")));
   const weak = el("section", null, el("h4", null, "Weakest tags: attempted and solved"));
   if (d.weak_tags.length) {
     const max = Math.max(...d.weak_tags.map(w => w.attempted));
     weak.append(el("ul", {class: "cf-bars"}, ...d.weak_tags.map(w => el("li", null, el("span", {class: "tagname"}, w.tag),
-        el("span", {class: "nums num"}, `${w.solved} of ${w.attempted} solved \u00B7 ${Math.round(w.solve_rate * 100)}%, at most ${Math.round(w.rate_upper * 100)}%`),
+        el("span", {class: "nums num"}, `${w.solved} of ${w.attempted} solved \u00B7 ${Math.round(w.solve_rate * 100)}% (upper estimate ${Math.round(w.rate_upper * 100)}%)`),
         el("span", {class: "bar2", "aria-hidden": "true"}, width(el("span", {class: "att"}, width(el("span", {class: "sol"}), w.solve_rate)), w.attempted / max))))),
       el("p", {class: "cf-key"}, el("span", null, el("i", {class: "att", "aria-hidden": "true"}), `Attempted (longest bar: ${max})`), el("span", null, el("i", {"aria-hidden": "true"}), "Solved")),
       el("details", {class: "more"}, el("summary", null, "How tags are ranked"), el("div", null, el("p", null, d.note))));
@@ -1249,7 +1257,7 @@ onSubmit("cfForm", "syncCf", {err: "cfErr", clear: [["cfErr", "handle"]], msg: "
   cfTimer = setInterval(() => width($("cfBar"), Math.min(0.95, (Date.now() - t0) / 8000)), 500);
   try {
     const d = await api("/api/me/codeforces", {handle});
-    if (asked === epoch) { renderCf(d); if (view) view.rep.cf_handle = d.handle; }   // a sync takes seconds: never draw it into a later session
+    if (asked === epoch) { renderCf(d, d.synced); if (view) { view.rep.cf_handle = d.handle; view.rep.cf_sync = {synced: d.synced, result: d}; if (current === "plan") renderPlan(); } }   // a sync takes seconds: never draw it into a later session
   }
   catch (e) {
     if (e.shown) throw e;

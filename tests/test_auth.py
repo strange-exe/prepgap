@@ -377,6 +377,7 @@ class IsolationTest(Base):
         graph = next(g for g in rep["gaps"] if g["topic"] == "Graph")
         self.assertEqual((graph["target"], graph["estimate"], graph["edited"], rep["edited_targets"]), (15, 15, False, 0))
         self.assertEqual((rep["solved_here"], rep["cf_handle"], rep["difficulty"]), ([], None, None))
+        self.assertIsNone(rep["cf_sync"])
         # The history is B's own too: A pasted, B did not.
         hist = self.b.get("/api/me/history")
         self.assertEqual((hist.status_code, hist.json()["points"], hist.json()["snapshots"]), (200, [], 0))
@@ -457,6 +458,10 @@ class IsolationTest(Base):
         self.b.post("/api/me/progress", json={"slug": self.SLUG, "status": "attempting"})
         a_id, b_id = self.uid("asha"), self.uid("ravi")
         b_before = self.snapshot(b_id)
+        # The fixture gives A a row in EVERY per-user table (the last Codeforces sync included),
+        # so "0 rows afterwards" below is a statement about each of them.
+        for table, rows in self.snapshot(a_id).items():
+            self.assertTrue(rows, table)
         second_device = self.client()
         self.login(second_device, "asha")
         self.login(self.client(), "asha", "wrong password")              # leaves a failure row behind

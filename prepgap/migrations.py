@@ -125,6 +125,11 @@ CREATE TABLE IF NOT EXISTS identities (
 # Append only. See the rules in the module docstring.
 MIGRATIONS = [
     (1, "baseline", BASELINE),
+    # The result of the last Codeforces sync, so a reload does not lose it
+    # (a sync takes about 8 seconds and is limited to one a minute). One row
+    # per user, replaced at every sync; `result` is the JSON the sync route
+    # returned. A new table: nothing existing is touched.
+    (2, "cf-sync", 'CREATE TABLE cf_sync ("user" TEXT PRIMARY KEY, synced TEXT NOT NULL, result TEXT NOT NULL);'),
 ]
 
 

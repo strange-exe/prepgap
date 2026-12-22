@@ -1007,6 +1007,9 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # mis-click can be undone and the user sees what they tracked.
             "solved_here": [problem_view(by_slug[s], prog) for s in sorted(done) if s in by_slug],
             "cf_handle": store.get_cf_handle(user),
+            # The last finished Codeforces sync and when it ran, or null. It is
+            # a stored copy: nothing is asked of Codeforces to build a report.
+            "cf_sync": store.get_cf_sync(user),
             "provisional": True,
         }
 
@@ -1056,7 +1059,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         # deliberate sleeps below do not freeze other requests.
         handle = body.handle.strip()
         if not _HANDLE.fullmatch(handle):
-            raise HTTPException(422, "that does not look like a Codeforces handle")
+            raise HTTPException(422, "Enter a Codeforces handle: 3 to 24 letters, digits, dots, hyphens or underscores.")
         now = time.monotonic()
         last = cf_last.get(user)
         if last is not None and now - last < CF_COOLDOWN:
@@ -1127,11 +1130,16 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
                                      "and try again in a minute.") from e
         finally:
             cf_busy.release()
-        store.set_cf_handle(user, handle)   # saved only after a successful sync
-        return {"handle": handle, "level": level, "weak_tags": weak, "suggestions": suggestions,
-                "min_attempted": cf.RANK_MIN_ATTEMPTED,
-                "note": "Ranked by the upper bound of a 95% interval on your solve rate, so a few "
-                        "failed attempts on a tag do not count as evidence. Still confounded by the "
-                        "difficulty of what you chose to attempt, and not validated against outcomes."}
+        result = {"handle": handle, "level": level, "weak_tags": weak, "suggestions": suggestions,
+                  "min_attempted": cf.RANK_MIN_ATTEMPTED,
+                  "note": "Ranked by the upper bound of a 95% interval on your solve rate, so a few "
+                          "failed attempts on a tag do not count as evidence. Still confounded by the "
+                          "difficulty of what you chose to attempt, and not validated against outcomes."}
+        # Saved only after a successful sync, handle and result together. The
+        # result is kept so a reload shows it again: a new sync costs about 8
+        # seconds and is allowed once a minute. It is the user's own public
+        # Codeforces data and goes with the account (store.USER_TABLES).
+        synced = store.save_cf_sync(user, handle, result)
+        return {**result, "synced": synced}
 
     return app
