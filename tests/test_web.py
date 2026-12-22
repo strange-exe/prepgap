@@ -661,9 +661,9 @@ class WebTest(unittest.TestCase):
         js = self.c.get("/static/app.js").text
         self.assertIn('api("/api/me/targets", {topic, target}, ', js)
         self.assertIn('api("/api/me/targets/reset", {})', js)
-        # Each box has a label, and its note and the instructions as description.
+        # Each box has a label, and its note, its own message line and the instructions as description.
         self.assertIn('el("label", {class: "tg-n", for: `tgt-${i}`}', js)
-        self.assertIn('"aria-describedby": `tgt-d-${i} targetsHow`', js)
+        self.assertIn('"aria-describedby": `tgt-d-${i} tgt-f-${i} targetsHow`', js)
 
     def test_page_has_the_progress_chart_and_says_what_it_is_scored_against(self):
         # The page is not executed in tests; this guards the markup and the call sites.

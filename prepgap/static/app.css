@@ -445,13 +445,19 @@ html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 .plan-cf b { color: var(--ink); }
 /* One row per goal topic: name over its note, then the number box, then Reset. The Reset column is kept when the button is hidden, so the boxes line up. */
 /* Every row has a rule above it; the list clips the one above its first row (clip-path, so a focus ring at the side is not cut), however many columns there are. */
-.tgts li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 58px; grid-template-areas: "n i r" "d i r"; align-items: center; align-content: center; gap: 1px 10px; margin-top: -1px; padding: 7px 0; border-top: 1px solid var(--hair); font-size: 13.5px; color: var(--ink-2); }
+.tgts li { display: grid; grid-template-columns: minmax(0, 1fr) 72px 58px; grid-template-areas: "n i r" "d i r" "f f f"; align-items: center; align-content: center; gap: 1px 10px; margin-top: -1px; padding: 7px 0; border-top: 1px solid var(--hair); font-size: 13.5px; color: var(--ink-2); }
 .tgts .tg-n { grid-area: n; align-self: end; overflow-wrap: break-word; }
 .tgts .tw { grid-area: d; align-self: start; font-size: 12px; color: var(--ink-3); }
 .tgts .input { grid-area: i; min-height: 32px; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
 .tgts .btn { grid-area: r; padding: 0 8px; }
+/* What happened to this row, in the row: the end of the list is off screen while a row near the top is edited. */
+.tgts .tg-fb { grid-area: f; padding: 4px 0 2px; font-size: 12.5px; line-height: 1.4; color: var(--ink-2); overflow-wrap: anywhere; }
+.tgts .tg-fb:empty { display: none; }
+.tgts .tg-fb.is-err { color: var(--danger); font-weight: 550; }
+.tgts .tg-fb.is-ok { color: var(--ok); font-weight: 550; }
+.tgts .tg-fb.is-ok::before { content: "\2713\00a0"; }
 .tgts .is-yours .tg-n, .tgts .is-yours .input { color: var(--ink); font-weight: 600; }
-.tg-end:not(:has(.btn:not([hidden]), .msg:not(:empty))) { display: none; }
+.tg-end:not(:has(.btn:not([hidden]), .msg:not(:empty, .vh))) { display: none; }
 .tbl .is-yours small { display: block; font-size: 12px; font-weight: 400; color: var(--ink-3); }   /* its own line: the Target column must not grow */
 .acct .help b { color: var(--ink); overflow-wrap: anywhere; }
 .setup-steps { display: flex; flex-wrap: wrap; gap: 8px 22px; padding: 0 4px 2px; font-size: 13px; color: var(--ink-3); }

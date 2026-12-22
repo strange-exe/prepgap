@@ -171,5 +171,60 @@ class SmallScreenTest(unittest.TestCase):
         self.assertIn("const axisFor = rows => Math.max(10, 10 *", read("app.js"))
 
 
+class TargetRowFeedbackTest(unittest.TestCase):
+    """What happens to one target is said in its own row. Found in a browser: the two message slots sit
+    under a list of some twenty rows, so an error for the first row was 1300 px below the screen."""
+
+    def setUp(self):
+        self.js, self.page, self.css = read("app.js"), read("index.html"), read("app.css")
+
+    def test_each_row_has_its_own_line_tied_to_its_box(self):
+        rows = block(self.js, "function renderTargets() {", "\n}")
+        self.assertIn('el("span", {class: "tg-fb", id: `tgt-f-${i}`})', rows)
+        self.assertIn('"aria-describedby": `tgt-d-${i} tgt-f-${i} targetsHow`', rows)
+        note = block(self.js, "function rowNote(box, text, kind) {", "\n}")
+        self.assertIn('box.setAttribute("aria-invalid", "true")', note)
+        self.assertIn("scrollIntoView", note)                    # the line appears under the box: not behind the tab bar
+        # The card's live slots still speak the words (role=status / role=alert), without showing them twice.
+        self.assertIn('id="targetsMsg" class="msg" role="status"', self.page)
+        self.assertIn('id="targetsErr" class="err" role="alert"', self.page)
+        self.assertIn('$("targetsMsg").classList.add("vh")', note)
+        self.assertIn('$("targetsErr").classList.add("vh")', note)
+        self.assertIn('grid-template-areas: "n i r" "d i r" "f f f";', self.css)
+        for rule in (".tgts .tg-fb.is-err { color: var(--danger);", ".tgts .tg-fb.is-ok { color: var(--ok);", ".tgts .tg-fb:empty { display: none; }"):
+            self.assertIn(rule, self.css)
+
+    def test_every_outcome_of_a_row_is_written_in_the_row(self):
+        send = block(self.js, "function sendTarget(box, target) {", "\n}")
+        commit = block(self.js, "function commitTarget(box) {", "\n}")
+        self.assertIn('rowNote(box, text, "err")', send)
+        self.assertIn('"ok");', send)
+        self.assertIn("rowNote(box, WAKING_FORM)", send)
+        self.assertIn('"err");', commit)
+        for body in (send, commit):
+            self.assertNotIn('setErr("targetsErr"', body)
+            self.assertNotIn('setMsg("targetsMsg"', body)
+
+    def test_saving_one_row_does_not_wipe_another_rows_unsaved_number(self):
+        # sendTarget used to clear aria-invalid on EVERY box; the refresh that follows a save then overwrote
+        # the box whose save had failed, right after the page said "Your entries are still here".
+        send = block(self.js, "function sendTarget(box, target) {", "\n}")
+        self.assertNotIn('querySelectorAll("[aria-invalid]")', send)
+        self.assertIn("clearNotes(); rowNote(box, \"\");", send)
+        clear = block(self.js, "function clearNotes(all) {", "\n}")
+        self.assertIn('all ? ".tg-fb" : ".tg-fb:not(.is-err)"', clear)
+        self.assertIn('if (all) for (const b of $("targets").querySelectorAll("[aria-invalid]"))', clear)
+        self.assertIn('box.hasAttribute("aria-invalid")', block(self.js, "function renderTargets() {", "\n}"))
+        self.assertIn("clearNotes(true);", block(self.js, '$("targetsReset").addEventListener("click"', "\n});"))
+
+    def test_enter_tries_a_failed_save_again_and_sends_it_once(self):
+        # The number in a failed box has not changed, so the browser fires no `change` for Enter.
+        keys = block(self.js, '$("targets").addEventListener("keydown"', "\n});")
+        self.assertIn('ev.key === "Enter" && ev.target.matches("input[aria-invalid]")', keys)
+        commit = block(self.js, "function commitTarget(box) {", "\n}")
+        self.assertIn("if (box.dataset.sending === raw) return;", commit)
+        self.assertIn("delete box.dataset.sending;", block(self.js, "function sendTarget(box, target) {", "\n}"))
+
+
 if __name__ == "__main__":
     unittest.main()

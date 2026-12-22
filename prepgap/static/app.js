@@ -926,15 +926,17 @@ function renderTargets() {
     ul.replaceChildren(...order.map((r, i) => el("li", null,
       el("label", {class: "tg-n", for: `tgt-${i}`}, r.topic, el("span", {class: "vh"}, ", target")),
       el("span", {class: "tw", id: `tgt-d-${i}`}),
+      el("span", {class: "tg-fb", id: `tgt-f-${i}`}),
       el("input", {class: "input num", id: `tgt-${i}`, type: "number", min: lim.min, max: lim.max, step: 1, inputmode: "numeric", autocomplete: "off",
-        "aria-describedby": `tgt-d-${i} targetsHow`, "data-topic": r.topic}),
+        "aria-describedby": `tgt-d-${i} tgt-f-${i} targetsHow`, "data-topic": r.topic}),
       el("button", {class: "btn btn-quiet btn-sm", id: `tgt-r-${i}`, type: "button", "data-topic": r.topic}, "Reset", el("span", {class: "vh"})))));
   }
   order.forEach((r, i) => {
     const li = ul.children[i], box = $(`tgt-${i}`), reset = $(`tgt-r-${i}`);
     li.classList.toggle("is-yours", r.edited);
     $(`tgt-d-${i}`).textContent = (r.edited ? `your number (estimate ${r.estimate})` : "estimate") + ` \u00B7 weight ${r.weight} of 5` + (r.custom ? " \u00B7 custom topic" : "");
-    // Left alone: a box being typed in, and one whose rejected value the error message still points at.
+    // Left alone: a box being typed in, and one whose rejected or unsaved value its row's error still points at
+    // (aria-invalid stays on that box until it is saved, reset or escaped, whatever happens in other rows).
     const typing = (document.activeElement === box && box.value !== box.dataset.saved) || box.hasAttribute("aria-invalid");
     box.dataset.saved = String(r.target); box.dataset.estimate = String(r.estimate);
     if (!typing) box.value = r.target;
@@ -954,52 +956,74 @@ function estimateNotes() {
 // Saves run one after another: each is followed by a fresh report, and two
 // overlapping refreshes could draw the older one last.
 let tgtQueue = Promise.resolve();
+// What happened to one row is written IN that row: the list is some twenty rows long, and a line
+// under it is off screen while the first rows are edited. The row's line is tied to its box by
+// aria-describedby. The card's two live slots (a status and an alert) speak the same words; for
+// a row's message they are visually hidden, so nothing is shown twice.
+// `kind`: "err" (the box is marked invalid and keeps what was typed), "ok", or "" for a wait.
+function rowNote(box, text, kind) {
+  const fb = box.closest("li").querySelector(".tg-fb");
+  fb.textContent = text || ""; fb.className = "tg-fb" + (kind ? " is-" + kind : "");
+  if (kind === "err") box.setAttribute("aria-invalid", "true"); else box.removeAttribute("aria-invalid");
+  setMsg("targetsMsg", kind === "err" ? "" : text, kind === "ok"); $("targetsMsg").classList.add("vh");
+  $("targetsErr").textContent = kind === "err" ? text : ""; $("targetsErr").classList.add("vh");
+  if (text) fb.scrollIntoView({block: "nearest"});   // the line appears under the box: keep it clear of the phone's tab bar
+}
+// A new action in the card. The last confirmation goes; an error stays with its row and its typed
+// number until THAT row is saved, reset or escaped. `all` (Reset all) clears every row.
+function clearNotes(all) {
+  for (const fb of $("targets").querySelectorAll(all ? ".tg-fb" : ".tg-fb:not(.is-err)")) { fb.textContent = ""; fb.className = "tg-fb"; }
+  if (all) for (const b of $("targets").querySelectorAll("[aria-invalid]")) b.removeAttribute("aria-invalid");
+  setMsg("targetsMsg", ""); $("targetsErr").textContent = ""; $("targetsErr").classList.remove("vh");
+}
 function sendTarget(box, target) {
   const topic = box.dataset.topic, li = box.closest("li"), asked = epoch;
-  setErr("targetsErr", ""); setMsg("targetsMsg", "");
-  for (const b of $("targets").querySelectorAll("[aria-invalid]")) b.removeAttribute("aria-invalid");
+  clearNotes(); rowNote(box, "");
   li.setAttribute("aria-busy", "true");
   tgtQueue = tgtQueue.then(async () => {
     try {
-      const r = await api("/api/me/targets", {topic, target}, {slow: () => { if (asked === epoch) setMsg("targetsMsg", WAKING_FORM); }});
+      const r = await api("/api/me/targets", {topic, target}, {slow: () => { if (asked === epoch) rowNote(box, WAKING_FORM); }});
       await loadReport({fillForm: false});
       if (asked !== epoch) return;
       box.value = r.target;   // also when the box still has focus: what is saved is now what it shows
-      setMsg("targetsMsg", r.edited ? `${r.topic}: target set to ${r.target}. The estimate is ${r.estimate}.` : `${r.topic}: back to the estimate, ${r.estimate}.`, true);
+      rowNote(box, r.edited ? `${r.topic}: target set to ${r.target}. The estimate is ${r.estimate}.` : `${r.topic}: back to the estimate, ${r.estimate}.`, "ok");
       // The Reset button that was pressed is gone with the edit: keep the keyboard on the row.
       if (!document.activeElement || document.activeElement === document.body) box.focus({preventScroll: true});
     } catch (e) {
       if (e.shown || asked !== epoch) return;
-      setMsg("targetsMsg", "");
       // Our own refusals are sentences; a schema error is not, so it gets the rule instead.
       const lim = targetLimits();
       const text = e.status === 422 && !e.schema ? e.message
         : e.status === 422 ? `Enter the target for ${topic} as a whole number from ${lim.min} to ${lim.max}.`
         : unsure(e) || !e.status ? unconfirmed(e).message : `The target for ${topic} was not saved (error ${e.status}). Try again in a moment.`;
-      setErr("targetsErr", text, box.id);
-    } finally { li.removeAttribute("aria-busy"); }
+      rowNote(box, text, "err");
+    } finally { li.removeAttribute("aria-busy"); delete box.dataset.sending; }
   });
   return tgtQueue;
 }
 function commitTarget(box) {
   const raw = box.value.trim(), n = Number(raw), lim = targetLimits();
   if (box.validity.badInput || (raw && (!Number.isInteger(n) || n < lim.min || n > lim.max))) {
-    setMsg("targetsMsg", "");
-    setErr("targetsErr", `Enter the target for ${box.dataset.topic} as a whole number from ${lim.min} to ${lim.max}, or leave the box empty for the estimate.`, box.id);
+    clearNotes();
+    rowNote(box, `Enter the target for ${box.dataset.topic} as a whole number from ${lim.min} to ${lim.max}, or leave the box empty for the estimate.`, "err");
     return;
   }
   if (!raw && box.dataset.saved === box.dataset.estimate) {   // emptied a box that held the estimate: nothing to save
-    box.value = box.dataset.saved; box.removeAttribute("aria-invalid"); setErr("targetsErr", "");
+    box.value = box.dataset.saved; rowNote(box, "");
     return;
   }
-  if (raw && String(n) === box.dataset.saved) { box.value = box.dataset.saved; box.removeAttribute("aria-invalid"); setErr("targetsErr", ""); return; }
+  if (raw && String(n) === box.dataset.saved) { box.value = box.dataset.saved; rowNote(box, ""); return; }
+  if (box.dataset.sending === raw) return;   // Enter and the `change` that follows it ask for the same save: send it once
+  box.dataset.sending = raw;
   sendTarget(box, raw ? n : null);
 }
 // `change` fires on Enter and when the box is left, which is when a typed number is meant.
 $("targets").addEventListener("change", ev => { if (ev.target.matches("input")) commitTarget(ev.target); });
 $("targets").addEventListener("keydown", ev => {
+  // Enter in a box whose save failed: the number has not changed, so no `change` fires. Try the save again.
+  if (ev.key === "Enter" && ev.target.matches("input[aria-invalid]")) { commitTarget(ev.target); return; }
   if (ev.key !== "Escape" || !ev.target.matches("input") || ev.target.value === ev.target.dataset.saved) return;
-  ev.target.value = ev.target.dataset.saved; ev.target.removeAttribute("aria-invalid"); setErr("targetsErr", "");   // Escape: back to what is saved
+  ev.target.value = ev.target.dataset.saved; rowNote(ev.target, "");   // Escape: back to what is saved
 });
 $("targets").addEventListener("click", ev => {
   const btn = ev.target.closest("button[data-topic]");
@@ -1008,8 +1032,7 @@ $("targets").addEventListener("click", ev => {
 $("targetsReset").addEventListener("click", async () => {
   const btn = $("targetsReset"), asked = epoch;
   if (isBusy(btn)) return;
-  setErr("targetsErr", ""); setMsg("targetsMsg", "");
-  for (const b of $("targets").querySelectorAll("[aria-invalid]")) b.removeAttribute("aria-invalid");
+  clearNotes(true);
   busy(btn, true, "Resetting");
   await tgtQueue;
   try {

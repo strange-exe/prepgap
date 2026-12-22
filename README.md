@@ -97,7 +97,10 @@ target for a topic (below), or pass your own goal as JSON on the command line
 In **Your plan**, the Targets card has one number box per goal topic. Type a
 number and press Enter (or leave the box): it is saved at once and replaces
 the estimate for that topic. Reset, or an empty box, returns the topic to the
-estimate; "Reset all to estimates" does so for every topic.
+estimate; "Reset all to estimates" does so for every topic. What happened to a
+row (saved, refused, not confirmed) is written under that row. A number whose
+save failed stays in its box, marked, until that row is saved (Enter tries
+again), reset or left with Escape; saving another row does not touch it.
 
 - The number you set replaces the **target only**. The weight stays, so a
   company topic still gains its point.
