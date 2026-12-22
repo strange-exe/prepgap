@@ -28,8 +28,15 @@ class InsightsTest(unittest.TestCase):
         self.assertIn("Graph", r["text"])
         # Absent from the paste is missing input, not a measured zero: say so.
         self.assertEqual((r["evidence"]["missing"], r["evidence"]["explicit_zero"]), (["Graph"], []))
-        self.assertIn("do not appear in your paste", r["text"])
+        self.assertIn("1 goal topic with weight 4 or more is not in your paste and is counted as 0: Graph.", r["text"])
         self.assertNotIn("have 0 solved", r["text"])
+        # Sentences for people: real plurals, no "(s)" and no ">=".
+        many = dict(GOAL, Heap=(5, 10), Tree=(4, 10))
+        m = one(insights({"Array": 50, "Tree": 0}, many, None, {}, []), "zero-core")
+        self.assertIn("2 goal topics with weight 4 or more are not in your paste and are counted as 0: Graph, Heap.", m["text"])
+        self.assertIn("1 goal topic with weight 4 or more is listed with 0 solved: Tree.", m["text"])
+        for text in (r["text"], m["text"]):
+            self.assertNotRegex(text, r"\(s\)|>=")
         z = one(insights({"Array": 50, "Graph": 0}, GOAL, None, {}, []), "zero-core")
         self.assertEqual((z["evidence"]["missing"], z["evidence"]["explicit_zero"]), ([], ["Graph"]))
         self.assertIn("listed with 0 solved", z["text"])
@@ -50,7 +57,8 @@ class InsightsTest(unittest.TestCase):
                 "off-goal-effort")
         self.assertEqual(r["evidence"]["share"], 0.4)
         self.assertEqual(r["severity"], "medium")
-        self.assertIn("tag-counts", r["text"])
+        self.assertIn("40 of your 100 topic counts (40%)", r["text"])
+        self.assertIn("not of problems", r["text"])                # a problem counts under several topics: say so
         self.assertIn("Math (30)", r["text"])
         self.assertNotIn("off-goal-effort", kinds(insights({"Array": 60}, GOAL, None, {}, [])))
 

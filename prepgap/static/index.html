@@ -517,6 +517,8 @@
     <a class="btn btn-primary" href="#plan" data-go="plan">Set up your plan</a>
   </div>
   <div class="ov" data-full>
+    <!-- Filled by app.js when the report rests on the example data, or on a paste that is getting old. -->
+    <p class="callout ov-note" id="ovNote" hidden></p>
     <div class="ov-head">
       <div class="find"><h3 class="find-h" id="finding"></h3><p class="find-p" id="findingSub"></p></div>
       <dl class="figs" id="figs"></dl>
@@ -545,7 +547,7 @@
     <section class="card trend" id="trendCard" aria-labelledby="h-trend">
       <div class="card-h"><h3 class="card-t" id="h-trend" tabindex="-1">Am I closing the gap?</h3><span class="card-a" id="trendMeta"></span></div>
       <div id="trendBody"></div>
-      <p class="note cov-foot2">Every day is scored against your goal as it is today, so changing the goal moves the whole line, not its slope. <span data-est-note>Targets are estimates.</span> Counts are tag-counts from your pastes: one problem counts toward several topics. Days are UTC days.</p>
+      <p class="note cov-foot2">Every day is scored against your goal as it is today, so changing the goal moves the whole line, not its slope. <span data-est-note>Targets are estimates.</span> Counts are topic counts from your pastes: one problem counts toward several topics. Days are UTC days.</p>
     </section>
     <div class="ov-low">
       <section class="card so" aria-labelledby="h-so">
@@ -642,13 +644,13 @@
   <div class="pr" data-full>
     <div class="pr-main">
       <section class="card pr-lead" aria-labelledby="h-today">
-        <div class="card-h"><h3 class="card-t" id="h-today" tabindex="-1">Today's problems</h3><span class="card-a" id="todayMeta"></span></div>
+        <div class="card-h"><h3 class="card-t" id="h-today" tabindex="-1">Today's problem</h3><span class="card-a" id="todayMeta"></span></div>
         <div id="todayLead"></div>
       </section>
       <section class="card pr-next" aria-labelledby="h-next" id="thenCard">
-        <div class="card-h"><h3 class="card-t" id="h-next">Then</h3><span class="card-a">Open a row for its hints</span></div>
+        <div class="card-h"><h3 class="card-t" id="h-next">Then</h3><span class="card-a" id="thenMeta">Open a row for its hints</span></div>
         <div id="thenList"></div>
-        <p class="note cov-foot">Each title opens the problem on LeetCode. Hints are written for prepgap: a nudge, the approach, then the key step. Each hint you open is logged, so hint use can be measured later.</p>
+        <p class="note cov-foot">Open a row for its hints and its link to LeetCode. Hints are written for prepgap: a nudge, the approach, then the key step. Each hint you open is logged, so hint use can be measured later.</p>
         <details class="more">
           <summary>About these picks</summary>
           <div>
@@ -721,7 +723,6 @@
       <ol class="setup-steps" id="setupSteps" hidden>
         <li id="setupStep1"><span class="num">1</span>Set a goal</li>
         <li id="setupStep2"><span class="num">2</span>Paste your Skills panel</li>
-        <li><span class="num">3</span>Read the report</li>
       </ol>
       <form class="card" id="goalForm" novalidate aria-labelledby="h-goal">
         <span class="anchor" id="plan-goal"></span>
@@ -762,13 +763,14 @@
         </div>
         <fieldset class="diff">
           <legend class="label">Solved by difficulty <span class="help">(optional)</span></legend>
+          <p class="help" id="diffWhy">Optional. Your Easy, Medium and Hard totals add the difficulty split and two of the three figures at the top of the Overview (solved, and Medium + Hard).</p>
           <div class="row-3">
             <div class="field"><label for="easy">Easy</label><input class="input num" id="easy" name="easy" type="number" min="0" step="1" inputmode="numeric" autocomplete="off" aria-describedby="diffErr"></div>
             <div class="field"><label for="medium">Medium</label><input class="input num" id="medium" name="medium" type="number" min="0" step="1" inputmode="numeric" autocomplete="off" aria-describedby="diffErr"></div>
             <div class="field"><label for="hard">Hard</label><input class="input num" id="hard" name="hard" type="number" min="0" step="1" inputmode="numeric" autocomplete="off" aria-describedby="diffErr"></div>
           </div>
           <p id="diffErr" class="err" role="alert"></p>
-          <p class="help">These feed Easy, Medium, Hard on the Overview. Left empty, the last saved counts are kept.</p>
+          <p class="help">Left empty, the last saved counts are kept.</p>
         </fieldset>
         <div class="form-end">
           <button id="saveSkills" class="btn btn-primary btn-sm" type="submit">Read the paste</button>
@@ -839,7 +841,8 @@
 
 <!-- Being offline is a state, so its line stays for as long as it lasts; the toast is for events. -->
 <p id="offline" class="offline" role="status"></p>
-<p id="toast" class="toast" role="status" aria-live="polite"></p>
+<!-- Text, at most one action, and a button to dismiss it (app.js toast). It takes no tap meant for what is under it. -->
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 <script src="/static/landing.js"></script>
 <script src="/static/net.js"></script>
 <script src="/static/app.js"></script>

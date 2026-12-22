@@ -67,7 +67,7 @@
     if (status === 401) e = fail("auth", detail || "You are not signed in.", status);
     else if (detail) e = fail("http", detail, status);                       // our own server said why
     else if (status >= 502) e = fail("waking", TEXT.unanswered, status);     // a proxy in front of an app that is not up
-    else e = fail("http", `The server answered with an error (HTTP ${status}).`, status);
+    else e = fail("http", `Something went wrong on the server, so this was not done (error ${status}). Try again in a moment.`, status);
     // 503 is our server's "try again shortly" (the database was asleep); a proxy's 502 to 504 means the app is not up yet.
     e.retry = e.kind === "waking" || status === 503;
     e.retryAfter = retryAfter(retryHeader);

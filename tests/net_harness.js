@@ -114,7 +114,7 @@ const cases = {
     for (const [step, kind, message] of [
       [{status: 404, json: {detail: "Not found."}}, "http", "Not found."],
       [{status: 429, json: {detail: "Too many attempts."}, headers: {"Retry-After": "2"}}, "http", "Too many attempts."],
-      [{status: 500, text: "Internal Server Error"}, "http", "The server answered with an error (HTTP 500)."],
+      [{status: 500, text: "Internal Server Error"}, "http", "Something went wrong on the server, so this was not done (error 500). Try again in a moment."],
       [{status: 401, json: {detail: "Sign in first."}}, "auth", "Sign in first."],
       [{status: 422, json: {detail: [{loc: ["body", "weeks"], msg: "must be a whole number"}]}}, "http", "weeks: must be a whole number"],
     ]) {

@@ -94,5 +94,48 @@ class ExportTest(unittest.TestCase):
         self.assertIn("To keep a copy first", block(page, '<dialog id="deleteDialog"', "</dialog>"))
 
 
+class FeedbackTest(unittest.TestCase):
+    def setUp(self):
+        self.js, self.page, self.css = read("app.js"), read("index.html"), read("app.css")
+
+    def test_the_toast_takes_no_tap_meant_for_the_page_and_can_be_dismissed(self):
+        # It sat over the status buttons of the last row on a phone and swallowed the tap.
+        rule = block(self.css, ".toast { position: fixed;", "}")
+        self.assertIn("pointer-events: none", rule)
+        self.assertIn("pointer-events: auto", block(self.css, ".toast-b, .toast-x {", "}"))
+        self.assertIn('<div id="toast" class="toast" role="status" aria-live="polite"></div>', self.page)
+        self.assertIn('"aria-label": "Dismiss this message"', self.js)
+        self.assertIn(':hover, :focus-within', block(self.js, "function toast(", "\n}"))   # it does not vanish under the pointer
+
+    def test_marking_solved_offers_undo_and_says_once_that_coverage_does_not_move(self):
+        body = block(self.js, "async function setStatus(", "\n}")
+        self.assertIn('label: "Undo"', body)
+        self.assertIn("Coverage changes when you paste your Skills panel again.", body)
+        self.assertIn("saidCoverage = false", block(self.js, "function resetApp(", "\n}"))
+
+    def test_a_second_status_choice_waits_for_the_first(self):
+        self.assertIn('"aria-busy"', block(self.js, "function statusSeg(", "\n}"))
+
+    def test_the_overview_marks_example_data_and_an_old_paste(self):
+        self.assertIn('id="ovNote" hidden', self.page)
+        self.assertIn("rep.example_data", self.js)
+        self.assertIn("const STALE_DAYS = 14;", self.js)
+        self.assertIn("This is the example data, not your own counts.", self.js)
+
+    def test_a_figure_without_a_number_links_to_the_boxes_that_fill_it(self):
+        self.assertEqual(self.js.count("addCounts()"), 2)   # the two figures that can be empty
+        self.assertIn('"data-anchor": "easy"', self.js)
+        self.assertIn('target.matches("[tabindex], input, textarea, select")', self.js)
+
+    def test_setup_counts_two_steps_and_shows_two(self):
+        steps = block(self.page, 'id="setupSteps"', "</ol>")
+        self.assertEqual(steps.count("<li"), 2)
+        self.assertIn("Step ${setupStep} of 2", self.js)
+
+    def test_practice_names_one_problem_for_today(self):
+        self.assertNotIn("Today's problems", block(self.page, '<section class="view" id="practice"', '<section class="view" id="plan"'))
+        self.assertNotIn("Each title opens the problem on LeetCode", self.page)
+
+
 if __name__ == "__main__":
     unittest.main()

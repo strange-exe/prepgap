@@ -102,6 +102,21 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.c.post("/api/me/skills", json={"text": "hello"}).status_code, 422)
         self.assertFalse(self.c.get("/api/me/report").json()["has_skills"])
 
+    def test_report_says_when_the_paste_was_saved_and_whether_it_is_the_example(self):
+        rep = self.c.get("/api/me/report").json()
+        self.assertIsNone(rep["skills_saved"])
+        self.assertFalse(rep["example_data"])
+        self.paste()
+        rep = self.c.get("/api/me/report").json()
+        self.assertRegex(rep["skills_saved"], r"^\d{4}-\d{2}-\d{2}T")
+        # SAMPLE is data/skills_sample.txt, the text behind "Use example data": the page marks such a report.
+        self.assertTrue(rep["example_data"])
+        self.c.post("/api/me/skills", json={"text": "Array x3\nString x2"})
+        self.assertFalse(self.c.get("/api/me/report").json()["example_data"])
+        # Another user's paste does not change this one's answer.
+        other = self.signed_in("ravi")
+        self.assertIsNone(other.get("/api/me/report").json()["skills_saved"])
+
     def test_report_shape(self):
         self.assertEqual(self.paste().json()["parsed"], 24)
         rep = self.c.get("/api/me/report").json()
@@ -657,7 +672,7 @@ class WebTest(unittest.TestCase):
         self.assertIn('aria-labelledby="h-trend"', card)
         self.assertIn("scored against your goal as it is today", card)      # a goal edit is not progress
         self.assertIn("<span data-est-note>Targets are estimates.</span>", card)
-        self.assertIn("tag-counts", card)
+        self.assertIn("topic counts", card)
         self.assertIn("UTC", card)
         self.assertNotIn("style=", card)
         js = self.c.get("/static/app.js").text

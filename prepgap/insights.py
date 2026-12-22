@@ -55,13 +55,16 @@ def _zero_core(solved: dict, goal: Goal) -> list[dict]:
     if not missing and not explicit:
         return []
     parts = []
+    core_words = f"with weight {CORE_WEIGHT} or more"
     if missing:
-        parts.append(f"{len(missing)} goal topic(s) with weight >= {CORE_WEIGHT} do not appear in your "
-                     f"paste and are counted as 0: {', '.join(missing)}. If you have solved any, "
+        parts.append((f"1 goal topic {core_words} is not in your paste and is counted as 0: " if len(missing) == 1
+                      else f"{len(missing)} goal topics {core_words} are not in your paste and are counted as 0: ")
+                     + f"{', '.join(missing)}. If you have solved any, "
                      "expand 'Show more' in the Skills panel and paste again.")
     if explicit:
-        parts.append(f"{len(explicit)} goal topic(s) with weight >= {CORE_WEIGHT} are listed with "
-                     f"0 solved: {', '.join(explicit)}.")
+        parts.append((f"1 goal topic {core_words} is listed with 0 solved: " if len(explicit) == 1
+                      else f"{len(explicit)} goal topics {core_words} are listed with 0 solved: ")
+                     + f"{', '.join(explicit)}.")
     return [{"kind": "zero-core", "severity": "high", "text": " ".join(parts),
              "evidence": {"topics": missing + explicit, "missing": missing,
                           "explicit_zero": explicit, "min_weight": CORE_WEIGHT}}]
@@ -78,7 +81,7 @@ def _difficulty_mix(difficulty: dict | None) -> list[dict]:
     if share >= MIN_HARDER_SHARE:
         return []
     return [{"kind": "difficulty-mix", "severity": "medium",
-             "text": f"Medium+Hard are {m + h} of {total} solved ({_pct(share)}): "
+             "text": f"Medium and Hard together are {m + h} of {total} solved ({_pct(share)}): "
                      f"Easy {e}, Medium {m}, Hard {h}. Flagged because the share is below "
                      f"{_pct(MIN_HARDER_SHARE)} (provisional threshold).",
              "evidence": {"easy": e, "medium": m, "hard": h, "total": total,
@@ -95,9 +98,9 @@ def _off_goal(solved: dict, goal: Goal) -> list[dict]:
     top = sorted(off.items(), key=lambda x: (-x[1], x[0]))[:3]
     return [{"kind": "off-goal-effort",
              "severity": "medium" if share >= OFF_GOAL_MEDIUM else "info",
-             "text": f"{off_total} of {total} tag-counts ({_pct(share)}) are on topics outside the goal; "
-                     f"largest: {', '.join(f'{t} ({n})' for t, n in top)}. "
-                     "One problem has several tags, so this is a share of tag-counts, not of problems.",
+             "text": f"{off_total} of your {total} topic counts ({_pct(share)}) are on topics outside the goal. "
+                     f"The largest: {', '.join(f'{t} ({n})' for t, n in top)}. "
+                     "One problem counts under several topics, so this is a share of topic counts, not of problems.",
              "evidence": {"off_goal_tag_counts": off_total, "total_tag_counts": total,
                           "share": round(share, 3), "top": top}}]
 
@@ -139,7 +142,7 @@ def _thin_data(solved: dict, goal: Goal) -> list[dict]:
     if total >= THIN_DATA_TOTAL:
         return []
     return [{"kind": "thin-data", "severity": "info",
-             "text": f"Goal topics have {total} tag-counts in total, below {THIN_DATA_TOTAL} "
+             "text": f"Your goal topics add up to {total} solved in the paste, below {THIN_DATA_TOTAL} "
                      "(provisional threshold). With this little data the rankings and shares "
                      "shown here are weak evidence.",
              "evidence": {"goal_topic_tag_counts": total, "threshold": THIN_DATA_TOTAL}}]

@@ -59,6 +59,7 @@ from .report import gaps, leetcode_topic_url, off_goal, practice_topics
 from .store import MAX_SNAPSHOTS, STATUSES, Store
 
 STATIC = pathlib.Path(__file__).parent / "static"
+EXAMPLE_SKILLS = pathlib.Path(__file__).parent.parent / "data" / "skills_sample.txt"
 TOP_GAPS = 6          # how many gap topics get a practice list
 PER_TOPIC = 3         # problems shown per topic: a short list is one a person finishes
 # Codeforces call spacing (1 call / 2 s) is enforced process-wide in cf._get.
@@ -354,6 +355,13 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     # that one request would otherwise take twice as long as every other.
     auth.verify_password("", None)
     catalog = load_catalog()            # read once: the shipped files do not change at runtime
+    # The example the page offers under "Load example data" (the same text as
+    # data/skills_sample.txt). A report built from exactly these counts is
+    # marked, so nobody mistakes the example for their own profile later.
+    try:
+        example_solved = parse_skills(EXAMPLE_SKILLS.read_text(encoding="utf-8"))
+    except OSError:
+        example_solved = {}
     by_slug = {p["slug"]: p for p in catalog}
     # One Codeforces sync at a time for the whole process. Accounts are free to
     # create, so a per-account cooldown alone would not stop someone from tying
@@ -994,6 +1002,11 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # flag lets the page show "paste first" instead of a fake ranking.
             "has_skills": bool(solved),
             "difficulty": difficulty,   # so the page can refill the three boxes after a reload
+            # When the paste behind this report was saved (UTC), so the page can
+            # date it and say when it is getting old. null without a paste.
+            "skills_saved": store.skills_saved_at(user) if solved else None,
+            # True when the saved counts are exactly the page's example data.
+            "example_data": bool(solved) and solved == example_solved,
             "gaps": rows,
             "edited_targets": sum(1 for r in rows if r["edited"]),
             "target_limits": {"min": TARGET_MIN, "max": TARGET_MAX},   # PROVISIONAL bounds, see goals.py

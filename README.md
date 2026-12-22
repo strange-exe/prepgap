@@ -561,7 +561,7 @@ a TLS connection and a reconnect after the server side was killed. It has
   overstates how much separate work is outstanding. The practice list gives
   those four topics a single slot (a hand-chosen grouping); the gap table
   itself is not corrected. For the same reason shares are shares of
-  tag-counts, not of problems.
+  topic counts, not of problems.
 - **Insights are rules with hand-picked thresholds**, not statistics. Minimum
   sample sizes stop the worst cases (a share computed from one solve), but
   they are provisional too.

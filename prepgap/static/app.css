@@ -293,6 +293,9 @@ html.motion .skel::after { content: ""; position: absolute; inset: 0; background
 .callout { display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; margin-bottom: 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink-2); font-size: 13px; line-height: 1.5; max-width: 1040px; }
 .callout .ico, .callout svg { flex: none; margin-top: 2px; }
 .callout:empty { display: none; }
+.ov-note { max-width: none; margin-bottom: 20px; color: var(--ink); }
+.ov-note a, .fig-link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
+.fig-link { display: inline-block; padding: 4px 0; min-height: 24px; }
 
 /* account menu in the sidebar */
 .side-foot { position: relative; }
@@ -318,8 +321,15 @@ html.motion .skel::after { content: ""; position: absolute; inset: 0; background
 .dialog p { line-height: 1.5; overflow-wrap: anywhere; }
 .dialog .input { min-height: 40px; font-size: 16px; }
 .form-end.end { justify-content: flex-end; }
-.toast { position: fixed; left: 50%; bottom: 28px; z-index: 60; transform: translateX(-50%); max-width: min(520px, calc(100vw - 32px)); padding: 11px 18px; border-radius: 14px; background: var(--ink); color: var(--bg); font-family: var(--font); font-size: 14px; font-weight: 550; line-height: 1.4; box-shadow: var(--shadow-float); text-align: center; }
+.toast { position: fixed; left: 50%; bottom: 28px; z-index: 60; transform: translateX(-50%); display: flex; align-items: center; gap: 4px; width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 6px 6px 6px 16px; border-radius: 14px; background: var(--ink); color: var(--bg); font-family: var(--font); font-size: 14px; font-weight: 550; line-height: 1.4; box-shadow: var(--shadow-float); pointer-events: none; }
 .toast:empty { display: none; }
+.toast-t { flex: 1 1 auto; min-width: 0; padding: 5px 8px 5px 0; overflow-wrap: anywhere; }
+.toast-b, .toast-x { flex: none; display: inline-grid; place-items: center; min-width: 32px; min-height: 32px; padding: 0 10px; border: 0; border-radius: 9px; background: none; color: inherit; font: inherit; cursor: pointer; pointer-events: auto; }
+.toast-b { font-weight: 650; text-decoration: underline; text-underline-offset: 3px; }
+.toast-x { padding: 0; }
+.toast-x .ico { width: 16px; height: 16px; }
+.toast-b:focus-visible, .toast-x:focus-visible { outline: 2px solid var(--bg); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .toast-b:hover, .toast-x:hover { box-shadow: inset 0 0 0 1px currentColor; } }
 html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 @keyframes toast-in { from { opacity: 0; transform: translate(-50%, 10px); } }
 
@@ -472,6 +482,8 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
   .side-acct, .menu { display: none; }
   .empty { padding: 24px; }
   .toast, .offline { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .toast { left: 12px; right: 12px; transform: none; width: auto; max-width: none; font-size: 13.5px; }
+  @keyframes toast-in { from { opacity: 0; } }
   .offline:not(:empty) ~ .toast { bottom: calc(168px + env(safe-area-inset-bottom)); }
   .company { grid-template-columns: minmax(0, 1fr) 32px; }
   .company .topics { grid-column: 1; grid-row: 2; }

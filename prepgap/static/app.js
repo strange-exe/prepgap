@@ -70,12 +70,26 @@ const sum = (list, fn) => list.reduce((n, x) => n + fn(x), 0);
 const list = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
 const width = (node, fraction) => { node.style.setProperty("width", (100 * Math.max(0, Math.min(1, fraction))).toFixed(2) + "%"); return node; };
 
+// The toast: a short confirmation for something that has no slot of its own on screen.
+// It never takes a tap meant for what is under it (only its own buttons do), it can be
+// dismissed, and it waits while the pointer or the keyboard is on it. `opt.action` adds one
+// button, {label, name, run}: "Undo" next to "solved" on a phone, where the list that holds
+// the real Undo button is far down the page.
 let toastTimer;
-function toast(text) {
-  $("toast").textContent = text;
-  clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => { $("toast").textContent = ""; }, 4500);
+function closeToast(keep) {
+  const box = $("toast"), had = keep !== true && box.contains(document.activeElement);
+  clearTimeout(toastTimer); box.replaceChildren();
+  if (had && me) $("main").focus({preventScroll: true});   // the button that had focus is gone: do not leave the keyboard nowhere
 }
+function toast(text, opt = {}) {
+  const box = $("toast"), close = closeToast;
+  const wait = () => { clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (box.matches(":hover, :focus-within")) wait(); else close(); }, opt.action ? 10000 : 6000); };
+  box.replaceChildren(el("span", {class: "toast-t"}, text),
+    opt.action ? el("button", {class: "toast-b", type: "button", "aria-label": opt.action.name || null, onclick: () => { close(true); opt.action.run(); }}, opt.action.label) : null,
+    el("button", {class: "toast-x", type: "button", "aria-label": "Dismiss this message", onclick: () => close()}, ico("x")));
+  wait();
+}
+$("toast").addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.stopPropagation(); closeToast(); } });
 // Inline messages. `msg` is a polite status slot, `err` an alert tied to a field.
 function setMsg(id, text, ok) { const m = $(id); m.textContent = text || ""; m.className = "msg" + (ok ? " ok" : ""); }
 function setErr(errId, text, fieldId) {
@@ -375,16 +389,29 @@ function statusSeg(p, ctx) {
   for (const [v, text] of STATUS) {
     const input = el("input", {type: "radio", name: `st-${ctx}-${p.slug}`, id: `st-${ctx}-${p.slug}-${v}`, value: v});
     input.checked = p.status === v;
-    input.addEventListener("change", () => setStatus(p, v, text));
+    input.addEventListener("change", () => {
+      // One save at a time for a problem: a second choice made before the first is stored is put back.
+      if (isBusy(seg)) { for (const other of seg.querySelectorAll("input")) other.checked = other.value === p.status; return; }
+      seg.setAttribute("aria-busy", "true");   // dimmed until the save returns; the redraw that follows builds a fresh control
+      setStatus(p, v, text);
+    });
     seg.append(el("label", null, input, el("span", null, text)));
   }
   return seg;
 }
+let saidCoverage = false;   // the "coverage does not move" note is given once per session, with the first Solved
 async function setStatus(p, v, text) {
+  const was = p.status;
   try {
     await api("/api/me/progress", {slug: p.slug, status: v});
     await loadReport({fillForm: false});
-    toast(`${p.title}: ${text.toLowerCase()}.`);
+    if (v === "solved") {
+      // Marking it here does not change the LeetCode counts the coverage is built from: say so once, where it happens.
+      const first = !saidCoverage; saidCoverage = true;
+      const back = was === "solved" ? "todo" : was;
+      toast(`${p.title}: solved.` + (first ? " Coverage changes when you paste your Skills panel again." : ""),
+        {action: {label: "Undo", name: `Undo: mark ${p.title} as not solved`, run: () => setStatus(p, back, STATUS.find(s => s[0] === back)[1])}});
+    } else toast(`${p.title}: ${text.toLowerCase()}.`);
     // The control that was used may be gone (a solved problem moves to "Solved here"): follow it there.
     if (current === "practice" && (!document.activeElement || document.activeElement === document.body)) followProblem(p.slug, v);
   } catch (e) {
@@ -407,11 +434,24 @@ function fig(label, value, unit, sub, none) {
     el("dd", {class: "fig-n" + (none ? " none" : "")}, el("span", null, value), unit ? el("small", null, unit) : null), el("dd", {class: "fig-s num"}, sub));
 }
 const SEVERITY = {high: "High", medium: "Medium", info: "Note"};
+// A figure that has no number yet says where the number comes from, and takes the person to the three boxes.
+const addCounts = () => el("a", {class: "fig-link", href: "#plan", "data-go": "plan", "data-anchor": "easy"}, "Add your counts");
+// How old a paste may get before the Overview says so. An estimate, not a rule: two weeks of practice is enough to move the counts.
+const STALE_DAYS = 14;
+const daysSince = iso => { const n = dayNumber(iso); return n === null ? null : Math.max(0, Math.floor(Date.now() / 864e5) - n); };
 function renderOverview() {
   const {rep, rows, fix} = view, N = rows.length, k = byKind(rows);
   const total = sum(rows, r => r.target), covered = sum(rows, r => r.cov), missing = total - covered;
   const read = rows.filter(r => r.inPaste).length + (rep.off_goal || []).length;
-  $("pasteMeta").textContent = `From your last paste: ${plural(read, "topic", "topics")} read`;
+  const pasted = String(rep.skills_saved || "").slice(0, 10), age = pasted ? daysSince(pasted) : null;
+  $("pasteMeta").textContent = rep.example_data ? `Example data: ${plural(read, "topic", "topics")} read`
+    : `From your last paste${pasted ? `, ${dayLabel(pasted, true)}` : ""}: ${plural(read, "topic", "topics")} read`;
+  // Two things the whole report rests on and nothing else on the page says: the numbers are the example's, or they are old.
+  const again = () => el("a", {href: "#plan", "data-go": "plan", "data-anchor": "skills"}, rep.example_data ? "Paste your own Skills panel" : "Paste your Skills panel again");
+  if (rep.example_data) $("ovNote").replaceChildren(el("span", null, el("b", null, "This is the example data, not your own counts. "), again(), " to see your own report."));
+  else if (age !== null && age >= STALE_DAYS) $("ovNote").replaceChildren(el("span", null, `Your Skills panel was pasted ${age} days ago, so problems solved since then are not counted. `, again(), " to bring the report up to date."));
+  else $("ovNote").replaceChildren();
+  $("ovNote").hidden = !$("ovNote").firstChild;
 
   // The page opens with the finding, in words, before any picture.
   const zero = k.gaps.length, short = k.part.length;
@@ -426,9 +466,9 @@ function renderOverview() {
 
   const d = rep.difficulty, all = d ? d.Easy + d.Medium + d.Hard : 0;
   $("figs").replaceChildren(
-    all ? fig("solved", String(all), null, "on LeetCode") : fig("solved", "\u2013", null, "add counts in Your plan", true),
+    all ? fig("solved", String(all), null, "on LeetCode") : fig("solved", "\u2013", null, addCounts(), true),
     fig("of target covered", String(share(covered, total)), "%", `${covered} of ${total}`),
-    all ? fig("Medium + Hard", String(pct(d.Medium + d.Hard, all)), "%", `${d.Medium + d.Hard} of ${all}`) : fig("Medium + Hard", "\u2013", null, "needs difficulty counts", true));
+    all ? fig("Medium + Hard", String(pct(d.Medium + d.Hard, all)), "%", `${d.Medium + d.Hard} of ${all}`) : fig("Medium + Hard", "\u2013", null, addCounts(), true));
 
   // Coverage: the meter, then every topic on one shared axis.
   $("covN").textContent = covered; $("missN").textContent = missing; $("totN").textContent = total;
@@ -529,7 +569,7 @@ function trendWords(c, first, last, year) {
     : `${since}no change in target problems covered (${last.covered} of ${T}).`;
   let rest = "";
   if (c.tag_counts > 0 && c.closing >= 0 && c.past_target >= 0 && c.off_goal >= 0)
-    rest = `Of ${plural(c.tag_counts, "tag-count", "tag-counts")} added, ${c.closing} closed the gap, ${c.past_target} went to topics already past target and ${c.off_goal} to topics outside your goal.`;
+    rest = `Of ${plural(c.tag_counts, "topic count", "topic counts")} added, ${c.closing} closed the gap, ${c.past_target} went to topics already past target and ${c.off_goal} to topics outside your goal.`;
   else if (c.tag_counts || c.closing || c.past_target || c.off_goal)
     rest = `Tag-counts in your pastes changed by ${signed(c.tag_counts)}: ${signed(c.closing)} on the gap, ${signed(c.past_target)} past target and ${signed(c.off_goal)} outside your goal.`;
   else rest = "The counts in your first and last paste are the same.";
@@ -798,7 +838,7 @@ for (const t of FOCUS_TABS) {
 function renderPractice() {
   const {rep, rows} = view, by = new Map(rows.map(r => [r.topic, r])), lead = leadProblem(rep);
   const count = sum(rep.practice, t => t.problems.length);
-  $("todayMeta").textContent = lead ? `${plural(count, "problem", "problems")} \u00B7 ${lead.t.topic} first` : "";
+  $("todayMeta").textContent = lead ? (count > 1 ? `First of ${count} in your queue` : "The only one in your queue") : "";
   $("todayLead").replaceChildren(...(lead
     ? [el("div", {class: "pr-lead-h"}, el("div", null, ...problemHead(lead.p, lead.t.topic, "h4")), statusSeg(lead.p, "pr")), ...ladder(lead.p, "pr")]
     : [el("p", {class: "lead-none"}, rep.practice.length ? "No curated problems for your first topics yet. Use the topic links below."
@@ -1022,7 +1062,7 @@ function go(id, opt = {}) {
   const target = opt.anchor && $(opt.anchor);
   if (target && target.offsetParent !== null) {
     target.scrollIntoView({block: "start", behavior: "auto"});
-    const h = target.matches("[tabindex]") ? target : target.parentElement.querySelector("[tabindex='-1']");
+    const h = target.matches("[tabindex], input, textarea, select") ? target : target.parentElement.querySelector("[tabindex='-1']");
     if (h) h.focus({preventScroll: true});
   } else if (changed || opt.focus) { scrollTo(0, 0); if (opt.focus !== false) $("main").focus({preventScroll: true}); }
 }
@@ -1037,7 +1077,15 @@ addEventListener("hashchange", () => { if (me && location.hash.slice(1) !== curr
 
 // ---- loading the report -----------------------------------------------------
 // The saved paste is not sent back, so the empty box says so in words.
-function savedNote(text) { $("skillsSaved").textContent = text || ""; $("skillsSaved").hidden = !text; }
+// It is hidden while a draft is in the box: "saved" next to text that is not saved yet reads as if the draft were.
+let skillsDraft = false;   // true while the box holds text that has not been saved
+function savedNote(text) { $("skillsSaved").textContent = text || ""; $("skillsSaved").hidden = !text || skillsDraft; }
+function skillsNote(rep) {
+  if (!rep.has_skills) return "";
+  const day = String(rep.skills_saved || "").slice(0, 10), when = day ? ` on ${dayLabel(day, true)}` : "";
+  return rep.example_data ? `The example data is saved${when}, not your own counts. Paste your Skills panel to replace it.`
+    : `Your Skills panel is saved${when}. Paste again to replace it.`;
+}
 // While the report could not be loaded the forms are paused, so their defaults cannot be saved over what is stored.
 function pauseSetup(on) {
   $("railNote").hidden = !on;
@@ -1091,7 +1139,7 @@ async function loadReport({fillForm = true} = {}) {
     for (const [id, key] of DIFF) $(id).value = d ? d[key] : "";
     setErr("diffErr", ""); for (const [id] of DIFF) $(id).removeAttribute("aria-invalid");
     setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("targetsMsg", ""); setErr("targetsErr", "");
-    savedNote(rep.has_skills ? "Your Skills panel is saved. Paste again to replace it." : "");
+    savedNote(skillsNote(rep));
     $("handle").value = rep.cf_handle || "";
     setErr("cfErr", "", "handle"); setMsg("cfMsg", "");
     // The last sync is stored with the account: show it again instead of asking for another 8-second sync.
@@ -1235,7 +1283,8 @@ onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "s
   for (const [id, key] of DIFF) if (r.difficulty) $(id).value = r.difficulty[key];
   $("exampleTag").hidden = true;
   // What is in the box is now what is saved: say so, and stop treating it as a draft.
-  savedNote(`${plural(r.parsed, "topic", "topics")} saved. Paste again to replace them.`);
+  skillsDraft = false;
+  savedNote(view && view.rep.example_data ? skillsNote(view.rep) : `${plural(r.parsed, "topic", "topics")} saved. Paste again to replace them.`);
   const miss = r.missing_goal_topics.length;
   const done = `${plural(r.parsed, "topic", "topics")} read.` + (miss ? ` ${plural(miss, "goal topic", "goal topics")} not in the paste, counted as 0.` : "")
     + (r.difficulty_carried_forward ? " Difficulty counts kept from your last save." : "");
@@ -1282,7 +1331,7 @@ $("retry").addEventListener("click", async () => {
 for (const [id, err] of [["loginUser", "loginUserErr"], ["loginPass", "loginPassErr"], ["signupUser", "signupUserErr"], ["signupPass", "signupPassErr"], ["deletePass", "deleteErr"], ["deleteUser", "deleteUserErr"],
     ["skills", "skillsErr"], ["handle", "cfErr"], ["weeks", "weeksErr"], ["easy", "diffErr"], ["medium", "diffErr"], ["hard", "diffErr"]])
   $(id).addEventListener("input", () => { if ($(id).hasAttribute("aria-invalid")) setErr(err, "", id); });
-$("skills").addEventListener("input", () => { $("exampleTag").hidden = true; });
+$("skills").addEventListener("input", () => { $("exampleTag").hidden = true; skillsDraft = !!$("skills").value.trim(); savedNote($("skillsSaved").textContent); });
 
 // Example data: the text of data/skills_sample.txt. It only fills the form;
 // nothing is stored until the user presses "Read the paste".
@@ -1293,6 +1342,7 @@ const EXAMPLE = ["Advanced", "Dynamic Programming x17", "Divide and Conquer x8",
 $("example").addEventListener("click", () => {
   $("skills").value = EXAMPLE; $("easy").value = 222; $("medium").value = 98; $("hard").value = 8;
   $("exampleTag").hidden = false; setErr("skillsErr", "", "skills"); setErr("diffErr", "");
+  skillsDraft = true; savedNote($("skillsSaved").textContent);
   for (const [id] of DIFF) $(id).removeAttribute("aria-invalid");
   setMsg("skillsMsg", "Example filled in. Nothing is saved until you press Read the paste.");
   $("saveSkills").focus();
@@ -1383,13 +1433,13 @@ function resetApp() {
   histSeq++; hist = null; histRaw = ""; histState = "loading"; trendAt = -1; trendW = 0; trendMark = null; if (trendWatch) trendWatch.disconnect();
   $("trendBody").replaceChildren(); $("trendMeta").textContent = "";
   tgtShown = ""; tgtQueue = Promise.resolve(); $("targetsReset").hidden = true; setMsg("targetsMsg", ""); setErr("targetsErr", ""); estimateNotes();
-  closedRungs.clear(); openRows.clear(); keptTopics.clear(); setSort("priority", "descending");
+  closedRungs.clear(); openRows.clear(); keptTopics.clear(); saidCoverage = false; setSort("priority", "descending");
   pauseSetup(false);
   for (const id of ["skillsErr", "diffErr", "cfErr", "reportErr", "deleteErr", "deleteUserErr", "toast", "reportMsg", "findingSub", "sortMsg", "pasteMeta", "covCap", "covN", "missN", "totN",
       "emhTotal", "fixLead", "todayMeta", "solvedCount", "planCov", "planMiss", "planTot", "accountRole", "gapsNote", "topicsNote"]) $(id).textContent = "";
   setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("cfMsg", ""); setMsg("acctMsg", ""); setErr("acctErr", "");
   fillProfile({role: "sde-general", weeks: 12, companies: {}});
-  savedNote(""); $("exampleTag").hidden = true; $("cfEmpty").hidden = false;
+  skillsDraft = false; savedNote(""); $("exampleTag").hidden = true; $("cfEmpty").hidden = false;
   closeMenu();
   if ($("deleteDialog").open) $("deleteDialog").close();
 }

@@ -138,6 +138,11 @@ class Store:
         solved, difficulty = rows[0]
         return json.loads(solved), (json.loads(difficulty) if difficulty else None)
 
+    def skills_saved_at(self, user: str) -> str | None:
+        """When the newest snapshot was stored (UTC, ISO), or None without one."""
+        rows = self._read('SELECT ts FROM skills WHERE "user" = ? ORDER BY id DESC LIMIT 1', (user,))
+        return rows[0][0] if rows else None
+
     def skills_history(self, user: str, limit: int = MAX_SNAPSHOTS) -> list[dict]:
         """The newest `limit` snapshots, oldest first (for the progress-over-time view).
 
