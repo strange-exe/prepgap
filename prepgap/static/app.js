@@ -95,28 +95,35 @@ function fieldError(message, slot, field) { const e = new Error(message); e.slot
 // GET without a body, POST (always JSON) with one. The session cookie is
 // HttpOnly: this script cannot read it. The browser attaches it by itself to
 // same-origin requests, which is all we ever make.
-async function api(path, body) {
-  let r;
-  try {
-    r = await fetch(path, body === undefined ? {} :
-      {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(body)});
-  } catch (e) { throw new Error("Could not reach the server. Check that it is running."); }
-  const data = await r.json().catch(() => ({}));
-  if (!r.ok) {
-    // FastAPI sends {detail: "text"} for our errors and {detail: [{msg, loc}]} for schema errors.
-    const d = data.detail;
-    const e = new Error(Array.isArray(d) ? d.map(x => `${(x.loc || []).slice(-1)}: ${x.msg}`).join("; ") : (d || r.statusText));
-    e.status = r.status;
+//
+// The request itself is made by net.js: a time limit on every attempt, GETs
+// retried while the server wakes up, POSTs sent once, and every failure turned
+// into a sentence (e.kind says which: "offline", "network", "timeout",
+// "waking", "http" or "auth"). `opts` is passed on: {slow, settled, retry, budget}.
+const net = window.prepgapNet.create();
+async function api(path, body, opts) {
+  try { return await net.request(path, Object.assign({body}, opts)); }
+  catch (e) {
     // 401 means "no valid session" on every route except the login form itself
     // (there it means wrong credentials). If we believed we were signed in, the
     // session expired or was ended elsewhere: go back to the sign-in form.
-    if (r.status === 401 && path !== "/api/auth/login" && me) {
+    if (e.status === 401 && path !== "/api/auth/login" && me) {
       e.shown = true;
       showSignedOut("Your session has ended. Sign in again to continue.");
     }
     throw e;
   }
-  return data;
+}
+// What a wait is called once it has lasted a few seconds (net.js decides when).
+// It says what is known: the server is slow, and why that is usually so here.
+// No promise that it is nearly done and no percentage: nobody knows how long a wake takes.
+const WAKING = "The server is slow to answer. It sleeps when nobody has used it for a while, and waking it can take up to a minute.";
+const WAKING_FORM = "The server is slow to answer; waking it can take up to a minute. Your entries are kept.";
+// A save whose reply never came may or may not have happened. Say that, not "failed".
+const unsure = e => window.prepgapNet.UNSURE.includes(e.kind);
+function unconfirmed(e) {
+  if (unsure(e)) e.message = "We could not confirm that this was saved: the server did not answer. Your entries are still here; try again in a moment.";
+  return e;
 }
 
 // `me` is the signed-in account ({username}) or null. Only the theme and a
@@ -847,7 +854,7 @@ function sendTarget(box, target) {
   li.setAttribute("aria-busy", "true");
   tgtQueue = tgtQueue.then(async () => {
     try {
-      const r = await api("/api/me/targets", {topic, target});
+      const r = await api("/api/me/targets", {topic, target}, {slow: () => { if (asked === epoch) setMsg("targetsMsg", WAKING_FORM); }});
       await loadReport({fillForm: false});
       if (asked !== epoch) return;
       box.value = r.target;   // also when the box still has focus: what is saved is now what it shows
@@ -856,11 +863,12 @@ function sendTarget(box, target) {
       if (!document.activeElement || document.activeElement === document.body) box.focus({preventScroll: true});
     } catch (e) {
       if (e.shown || asked !== epoch) return;
+      setMsg("targetsMsg", "");
       // Our own refusals are sentences; a schema error is not, so it gets the rule instead.
       const lim = targetLimits();
       const text = e.status === 422 && !/^[a-z_]+: /.test(e.message) ? e.message
         : e.status === 422 ? `Enter the target for ${topic} as a whole number from ${lim.min} to ${lim.max}.`
-        : e.status ? `The target for ${topic} was not saved (HTTP ${e.status}). Try again.` : e.message;
+        : unsure(e) || !e.status ? unconfirmed(e).message : `The target for ${topic} was not saved (HTTP ${e.status}). Try again.`;
       setErr("targetsErr", text, box.id);
     } finally { li.removeAttribute("aria-busy"); }
   });
@@ -907,7 +915,7 @@ $("targetsReset").addEventListener("click", async () => {
     $("h-targets").focus({preventScroll: true});   // the button is gone: leave the keyboard at the top of the card
   } catch (e) {
     busy(btn, false);
-    if (!e.shown && asked === epoch) setErr("targetsErr", e.status ? `The targets were not reset (HTTP ${e.status}). Try again.` : e.message);
+    if (!e.shown && asked === epoch) setErr("targetsErr", unsure(e) || !e.status ? unconfirmed(e).message : `The targets were not reset (HTTP ${e.status}). Try again.`);
   }
 });
 
@@ -981,9 +989,11 @@ async function loadReport({fillForm = true} = {}) {
   $("reportErr").textContent = "";
   // Announced only while nothing is on screen yet. A refresh behind a report that is already
   // shown (after a status change, a save) is silent: the action's own message is the news.
-  if (!loaded) { state = "loading"; redraw(); $("reportMsg").textContent = "Loading your report\u2026"; }
+  if (!loaded) { state = "loading"; redraw(); $("reportMsg").textContent = $("loadText").textContent = "Loading your report\u2026"; }
   let rep;
-  try { rep = await api("/api/me/report"); }
+  // A long wait is explained once, in words, under the placeholder and to screen readers. Behind a report
+  // that is already on screen it is not: the control that asked for the refresh shows its own state.
+  try { rep = await api("/api/me/report", undefined, {slow: () => { if (asked === epoch && !loaded) $("reportMsg").textContent = $("loadText").textContent = WAKING; }}); }
   catch (e) {
     $("reportMsg").textContent = "";
     // Nothing loaded yet in this session: show the error state, NOT the empty state (the saved data
@@ -991,8 +1001,9 @@ async function loadReport({fillForm = true} = {}) {
     // With a report already on screen the error is left to the control that asked for the refresh.
     if (!e.shown && asked === epoch && !loaded) {
       state = "error"; redraw();
-      // The server's raw detail is not a sentence for a person; say what kind of failure it was.
-      $("reportErr").textContent = e.status ? `The server answered with an error (HTTP ${e.status}).` : e.message;
+      // net.js has already tried again for over a minute. Its message is a sentence: our server's own
+      // reason when it gave one (the database is not reachable), otherwise what kind of failure it was.
+      $("reportErr").textContent = e.message;
       pauseSetup(true);
       e.shown = true;
     }
@@ -1061,22 +1072,30 @@ function renderCf(d) {
 // ---- forms ------------------------------------------------------------------
 // Run a form's submit: busy button, status text, errors routed to their control.
 // opts.clear lists the [alert, field] pairs this form owns; they are reset first.
+// opts.wait is the status slot that explains a long wait (opts.msg when there is none).
+// opts.auth marks the sign-in forms: only one way of signing in runs at a time.
 function onSubmit(formId, btnId, opts, fn) {
   $(formId).addEventListener("submit", async ev => {
     ev.preventDefault();
-    const btn = $(btnId);
-    if (isBusy(btn)) return;
+    const btn = $(btnId), wait = opts.wait || opts.msg;
+    if (isBusy(btn) || btn.getAttribute("aria-disabled") === "true") return;
     for (const [slot, field] of opts.clear) setErr(slot, "", field);
     if (opts.msg) setMsg(opts.msg, "");
     busy(btn, true, opts.working);
+    if (opts.auth) authLock(btn);
+    // The button's label says what is happening. If that lasts, one sentence says why, once.
+    const slow = wait && !opts.ownWait ? setTimeout(() => setMsg(wait, WAKING_FORM), window.prepgapNet.TIMING.slowAfter) : 0;
+    const quiet = () => { clearTimeout(slow); if (wait && $(wait).textContent === WAKING_FORM) setMsg(wait, ""); };
     try {
       const done = await fn();
-      // One announcement per result: the inline status slot when it is on
-      // screen, otherwise (no slot, or its card is not shown) the toast.
-      if (opts.msg && $(opts.msg).offsetParent !== null) setMsg(opts.msg, done, true);
+      quiet();
+      // One announcement per result: the inline status slot when its card is on
+      // screen, otherwise (no slot, or the card is not shown) the toast.
+      if (opts.msg && $(formId).offsetParent !== null) setMsg(opts.msg, done, true);
       else if (done) toast(done);
-    } catch (e) { showError(e, opts.err); }
+    } catch (e) { quiet(); showError(e, opts.err); }
     busy(btn, false);
+    if (opts.auth) authLock(null);
     if (formId === "goalForm") renderPlan();   // the button's label depends on the step
   });
 }
@@ -1086,7 +1105,11 @@ onSubmit("goalForm", "saveProfile", {err: "profileErr", clear: [["profileErr"], 
     throw fieldError("Enter weeks left as a whole number from 1 to 104.", "weeksErr", "weeks");
   const {companies, merged} = readCompanies();
   if (Object.keys(companies).length > 20) throw fieldError("At most 20 companies can be saved.", "companiesErr");
-  const r = await api("/api/me/profile", {role: $("role").value, weeks, companies});
+  // The role list is asked for when the page starts; if that failed, this press asks again.
+  if (!$("role").value) { await loadRoles(); if (!$("role").value) throw fieldError(ROLES_FAILED, "profileErr"); }
+  let r;
+  try { r = await api("/api/me/profile", {role: $("role").value, weeks, companies}); }
+  catch (e) { throw unconfirmed(e); }
   await loadReport({fillForm: false});   // the form already shows exactly what was just saved
   // A typo would otherwise sit at a 100% gap forever, so name what did not match.
   const done = "Goal saved."
@@ -1117,7 +1140,7 @@ onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "s
   catch (e) {
     if (/difficulty/i.test(e.message)) throw fieldError("Difficulty counts must be whole numbers, 0 or more.", "diffErr", "easy");
     if (e.status === 422) throw fieldError(e.message, "skillsErr", "skills");
-    throw e;
+    throw unconfirmed(e);
   }
   await loadReport({fillForm: false});
   for (const [id, key] of DIFF) if (r.difficulty) $(id).value = r.difficulty[key];
@@ -1133,7 +1156,7 @@ onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "s
 });
 
 let cfTimer;
-onSubmit("cfForm", "syncCf", {err: "cfErr", clear: [["cfErr", "handle"]], msg: "cfMsg", working: "Syncing"}, async () => {
+onSubmit("cfForm", "syncCf", {err: "cfErr", clear: [["cfErr", "handle"]], msg: "cfMsg", ownWait: true, working: "Syncing"}, async () => {
   const handle = $("handle").value.trim();
   if (!handle) throw fieldError("Enter your Codeforces handle.", "cfErr", "handle");
   const asked = epoch;
@@ -1326,6 +1349,7 @@ function showApp(user) {
   scrollTo(0, 0);
   // A returning user gets their report, not a flash of the empty state.
   loadReport().catch(e => showError(e));
+  loadRoles();   // does nothing when the list is already here
 }
 
 // ---- account: sign in / create account --------------------------------------
@@ -1369,7 +1393,16 @@ for (const b of document.querySelectorAll(".pw-toggle"))
 // The same rules the server enforces (auth.py). Checking here only saves a
 // round trip and gives the message at the right field: the server never trusts it.
 const USERNAME_RE = /^[a-z0-9_-]{3,32}$/;
-onSubmit("loginForm", "loginBtn", {err: "loginErr", clear: [["loginErr"], ["loginUserErr", "loginUser"], ["loginPassErr", "loginPass"]], working: "Signing in"}, async () => {
+// A sign-in or sign-up whose reply was lost is not known to have failed. One
+// question settles it: who does the server say we are now? Returns the account
+// when it is the one that was asked for, otherwise null.
+let maybeCreated = "";   // the username of a sign-up whose outcome could not be confirmed
+async function confirmSession(e, username) {
+  if (!unsure(e)) return null;
+  try { const r = await api("/api/auth/me", undefined, {budget: 30000}); return r.user && r.user.username === username ? r.user : null; }
+  catch (err) { return null; }
+}
+onSubmit("loginForm", "loginBtn", {err: "loginErr", clear: [["loginErr"], ["loginUserErr", "loginUser"], ["loginPassErr", "loginPass"]], wait: "loginWait", auth: true, working: "Signing in"}, async () => {
   $("authNotice").textContent = "";
   const username = $("loginUser").value.trim().toLowerCase(), password = $("loginPass").value;
   if (!username) throw fieldError("Enter your username.", "loginUserErr", "loginUser");
@@ -1381,12 +1414,14 @@ onSubmit("loginForm", "loginBtn", {err: "loginErr", clear: [["loginErr"], ["logi
     // purpose; it is shown for the form as a whole, with focus on the password.
     // A 429 (too many attempts) is the server's own sentence and goes to the same place.
     if (e.status === 401) { setErr("loginErr", e.message); $("loginPass").focus(); $("loginPass").select(); e.shown = true; }
-    throw e;
+    // No reply: the server may have signed us in all the same. Ask before saying it failed.
+    r = {user: await confirmSession(e, username)};
+    if (!r.user) throw e;
   }
   showApp(r.user); $("main").focus({preventScroll: true});
   return `Signed in as ${r.user.username}.`;
 });
-onSubmit("signupForm", "signupBtn", {err: "signupErr", clear: [["signupErr"], ["signupUserErr", "signupUser"], ["signupPassErr", "signupPass"]], working: "Creating account"}, async () => {
+onSubmit("signupForm", "signupBtn", {err: "signupErr", clear: [["signupErr"], ["signupUserErr", "signupUser"], ["signupPassErr", "signupPass"]], wait: "signupWait", auth: true, working: "Creating account"}, async () => {
   $("authNotice").textContent = "";
   const username = $("signupUser").value.trim().toLowerCase(), password = $("signupPass").value;
   if (!USERNAME_RE.test(username)) throw fieldError("Use 3 to 32 characters: a-z, 0-9, _ or -.", "signupUserErr", "signupUser");
@@ -1397,10 +1432,24 @@ onSubmit("signupForm", "signupBtn", {err: "signupErr", clear: [["signupErr"], ["
   let r;
   try { r = await api("/api/auth/signup", {username, password}); }
   catch (e) {
+    // "Taken" for the very name whose creation we could not confirm a moment ago: it was most
+    // likely created then. Lead to the sign-in form instead of telling them to pick another name.
+    if (e.status === 409 && username === maybeCreated) {
+      maybeCreated = ""; e.shown = true;
+      $("loginUser").value = username; selectTab("login", true);
+      $("authNotice").textContent = "That username already exists. If you just created it, sign in instead.";
+      throw e;
+    }
     if (e.status === 409 || (e.status === 422 && /username/i.test(e.message))) throw fieldError(e.message, "signupUserErr", "signupUser");
     if (e.status === 422 && /password/i.test(e.message)) throw fieldError(e.message, "signupPassErr", "signupPass");
-    throw e;
+    // No reply: the account may exist and the session cookie may have arrived. Ask before guessing.
+    r = {user: await confirmSession(e, username)};
+    if (!r.user) {
+      if (unsure(e)) { maybeCreated = username; e.message = "We could not confirm whether the account was created. Try signing in with that username and password; if that fails, create it again."; }
+      throw e;
+    }
   }
+  maybeCreated = "";
   showApp(r.user); $("main").focus({preventScroll: true});
   return `Account ${r.user.username} created. You are signed in.`;
 });
@@ -1427,7 +1476,7 @@ async function signOut(opener) {
   catch (e) {
     // Not signed out on the server: say so instead of pretending. (A 401 here
     // has already taken us to the sign-in form.)
-    if (!e.shown) { toast("Could not sign out. " + e.message); opener.focus(); }
+    if (!e.shown) { toast(e.kind === "offline" ? "You are offline, so you are still signed in here. Sign out when you are connected." : "Could not sign out. " + e.message); opener.focus(); }
     return;
   }
   showSignedOut("You are signed out.");
@@ -1507,74 +1556,194 @@ function takeAuthError() {
   history.replaceState(null, "", location.pathname);
   return Object.hasOwn(AUTH_ERRORS, code) ? AUTH_ERRORS[code] : "Sign-in with the provider did not finish. Try again.";
 }
+// Only one way of signing in runs at a time: while one request is in flight the
+// other buttons (both forms' and both providers') are aria-disabled, so a second
+// flow cannot be started beside it. A provider button is also off until the
+// server has said that the provider is configured.
+const PROVIDER_NAMES = {google: "Google", github: "GitHub"};
+const providerButtons = [...document.querySelectorAll("button[data-provider]")];
+let authBusy = null, providersKnown = false;
+function paintAuth() {
+  for (const b of [...providerButtons, $("loginBtn"), $("signupBtn")]) {
+    if (b === authBusy || isBusy(b)) continue;
+    if (authBusy || (b.dataset.provider && !providersKnown)) b.setAttribute("aria-disabled", "true"); else b.removeAttribute("aria-disabled");
+  }
+}
+function authLock(btn) { authBusy = btn; paintAuth(); }
+function resetProvider(btn) {
+  btn.querySelector("span").textContent = "Continue with " + PROVIDER_NAMES[btn.dataset.provider];
+  btn.removeAttribute("aria-busy"); btn.removeAttribute("aria-disabled");
+}
 // Starting a provider sign-in: ask the server (a POST, which only this page can
 // send) for the provider's address, then go there. The server sets the
-// short-lived `state` cookie in the same answer.
-for (const btn of document.querySelectorAll("button[data-provider]")) {
+// short-lived `state` cookie in the same answer. Asking twice changes nothing
+// (a newer state cookie replaces the older one), so unlike every other POST
+// this one is retried while the server wakes up.
+for (const btn of providerButtons) {
   btn.addEventListener("click", async () => {
-    const label = btn.querySelector("span");
-    if (btn.getAttribute("aria-busy") === "true") return;
-    setErr("providerErr", "");
+    if (btn.getAttribute("aria-disabled") === "true") return;   // busy, not checked yet, or another sign-in is running
+    setErr("providerErr", ""); setMsg("providerMsg", "");
     // Not busy(): that helper replaces the button's whole content.
-    const text = label.textContent;
-    label.textContent = "Opening\u2026"; btn.setAttribute("aria-disabled", "true"); btn.setAttribute("aria-busy", "true");
+    btn.querySelector("span").textContent = "Opening\u2026"; btn.setAttribute("aria-disabled", "true"); btn.setAttribute("aria-busy", "true");
+    authLock(btn);
     try {
-      const r = await api("/api/auth/" + btn.dataset.provider + "/start", {});
+      const r = await api("/api/auth/" + btn.dataset.provider + "/start", {}, {retry: true,
+        slow: () => setMsg("providerMsg", `The server is slow to answer; waking it can take up to a minute. You will then be sent to ${PROVIDER_NAMES[btn.dataset.provider]}.`)});
       hint(true);                 // on the way back, paint the loader instead of the landing page
       location.assign(r.url);     // on success the button stays busy until the page is left
     } catch (e) {
-      label.textContent = text; btn.removeAttribute("aria-disabled"); btn.removeAttribute("aria-busy");
-      setErr("providerErr", e.message);
+      resetProvider(btn); authLock(null);
+      setMsg("providerMsg", ""); setErr("providerErr", e.message);
     }
   });
 }
 // Coming back with the browser's Back button can show the page as it was left
 // (the "back/forward cache"), with the button still busy. Reset it.
 window.addEventListener("pageshow", () => {
-  for (const btn of document.querySelectorAll("button[data-provider][aria-busy]")) {
-    btn.querySelector("span").textContent = "Continue with " + (btn.dataset.provider === "google" ? "Google" : "GitHub");
-    btn.removeAttribute("aria-disabled"); btn.removeAttribute("aria-busy");
-  }
+  const left = providerButtons.filter(isBusy);
+  if (!left.length) return;
+  left.forEach(resetProvider);
+  setMsg("providerMsg", ""); authLock(null);
 });
-// Which provider buttons to show. Off (and taking no space) unless the server
-// says a provider is configured; a failed request leaves them off.
+// Which provider buttons to offer. Their place is kept from the start (the
+// buttons are there, switched off), so nothing in the form moves when the
+// answer arrives late from a server that was asleep. A provider that is not
+// configured is then removed; if the question itself fails, the block says so
+// and offers to ask again. Password sign-in never depends on any of this.
 async function loadProviders() {
+  $("providerRetry").hidden = true;
+  // A wait this short is not worth a sentence; a longer one is.
+  const say = setTimeout(() => setMsg("providerMsg", "Checking which sign-in options are available\u2026"), 800);
+  let on;
+  try { on = await api("/api/auth/providers"); }
+  catch (e) {
+    clearTimeout(say);
+    $("providerList").hidden = true; $("providerRetry").hidden = false;
+    setMsg("providerMsg", "Sign-in with Google or GitHub could not be checked: the server did not answer. Signing in with a password does not need it.");
+    return false;
+  }
+  clearTimeout(say);
   let any = false;
-  try {
-    const on = await api("/api/auth/providers");
-    for (const name of ["google", "github"]) { $("p-" + name).hidden = on[name] !== true; any = any || on[name] === true; }
-  } catch (e) { /* password sign-in still works without them */ }
-  $("providers").hidden = !any;
+  for (const name of Object.keys(PROVIDER_NAMES)) { $("p-" + name).hidden = on[name] !== true; any = any || on[name] === true; }
+  providersKnown = true;
+  $("providerList").hidden = false; $("providers").hidden = !any;
+  setMsg("providerMsg", ""); paintAuth();
+  return any;
+}
+$("providerRetry").addEventListener("click", async () => {
+  const btn = $("providerRetry");
+  if (isBusy(btn)) return;
+  busy(btn, true, "Checking");
+  const any = await loadProviders();
+  busy(btn, false);
+  // The button is gone when the check worked: keep the keyboard in the block, or at the form when no provider is on.
+  if (providersKnown) { const to = any ? providerButtons.find(b => !b.parentElement.hidden) : $("tab-signup"); to.focus({preventScroll: true}); }
+  else btn.focus();
+});
+
+// ---- start-up ---------------------------------------------------------------
+// The role list is public (it holds no user data), so it loads in either view,
+// beside the session check and not before it.
+const ROLES_FAILED = "The list of roles did not load. Press Save goal to try again.";
+let rolesAsked = null;   // the request in flight or done; null when there is none or it failed
+function loadRoles() {
+  if (!rolesAsked) rolesAsked = (async () => {
+    try {
+      const r = await api("/api/roles");
+      $("knownTopics").textContent = r.topics.join(", ");
+      for (const name of r.roles) $("role").append(el("option", {value: name}, roleName(name)));
+      // The report may have arrived first: show the saved role, not the first one in the list.
+      $("role").value = view ? view.rep.profile.role : "sde-general";
+      if ($("profileErr").textContent === ROLES_FAILED) setErr("profileErr", "");
+    } catch (e) { rolesAsked = null; setErr("profileErr", ROLES_FAILED); }
+  })();
+  return rolesAsked;
 }
 
-async function boot() {
+// Who are we? Asked once when the page starts, and again from "Try again".
+// - A browser that was signed in last time waits behind the loader. If the wait
+//   lasts, the loader says why; if it fails, it says so and offers to try again.
+// - Any other browser is already looking at the landing page and keeps it,
+//   whatever happens to this request: a visitor must not lose the page, or
+//   what they typed into its form, to a check running in the background.
+// - A reply that arrives after someone has signed in (or out) through a form
+//   is about a state that no longer exists, and is dropped.
+let authError = null;   // the reason a provider sign-in failed; null until the address bar has been read, "" once shown
+let bootTimer = 0;
+function sayAuthError() {
+  if (authError) { $("authNotice").textContent = authError; openAuth("login"); }
+  authError = "";
+}
+async function boot(again) {
+  const asked = epoch, loader = root.classList.contains("has-session");
+  if (authError === null) authError = takeAuthError();
   $("bootMsg").textContent = "Loading\u2026"; $("bootErrBox").hidden = true;
-  const authError = takeAuthError();
+  let r;
   try {
     // Nobody signed in is an ordinary answer ({user: null}), not an error.
-    const r = await api("/api/auth/me");
-    // No focus move on a plain first load: the page has only just appeared. A failed provider sign-in goes to the form, with its reason.
-    if (!r.user) return showSignedOut(authError, !!authError);
-    showApp(r.user);
-    if (authError) toast(authError);
+    r = await api("/api/auth/me", undefined, {
+      slow: () => {
+        if (!loader || asked !== epoch) return;
+        $("boot").classList.add("is-slow"); $("bootMsg").textContent = WAKING;
+        // One more line for a long wake, and then no more: a status that keeps changing is read out again and again.
+        bootTimer = setTimeout(() => { $("bootMsg").textContent = "Still waking up. Thank you for waiting."; }, 26000);
+      },
+      settled: () => { clearTimeout(bootTimer); $("boot").classList.remove("is-slow"); }});
   } catch (e) {
-    showView("boot");
+    if (asked !== epoch) return;
+    if (!loader) return sayAuthError();
     $("bootMsg").textContent = ""; $("bootErr").textContent = "Could not start. " + e.message; $("bootErrBox").hidden = false;
+    $("bootRetry").focus();   // the only control on the screen
+    return;
   }
+  if (asked !== epoch) return;
+  if (r.user) {
+    showApp(r.user);
+    if (again) $("main").focus({preventScroll: true});   // "Try again" is gone: put the keyboard on the page, not nowhere
+    if (authError) toast(authError);
+    authError = "";
+  } else if (loader) {
+    // No focus move on a plain first load: the page has only just appeared. A failed provider
+    // sign-in goes to the form, with its reason; so does "Try again", whose button is gone.
+    const reason = authError; authError = "";
+    showSignedOut(reason, !!reason || again === true);
+  } else { hint(false); sayAuthError(); }
 }
-$("bootRetry").addEventListener("click", boot);
+$("bootRetry").addEventListener("click", () => boot(true));
 
-(async function init() {
+// ---- offline, and a server that went back to sleep ----------------------------
+// navigator.onLine is only trusted when it says "offline" (it says "online" on
+// a network that leads nowhere). Offline is a state, not an event, so it gets a
+// line that stays for as long as it lasts instead of a toast.
+function paintOffline() {
+  $("offline").textContent = navigator.onLine === false ? "You are offline. Nothing can be loaded or saved until you reconnect." : "";
+}
+addEventListener("offline", paintOffline);
+addEventListener("online", () => {
+  paintOffline();
+  // Whatever gave up while the connection was away is asked for again, without a press.
+  if (!$("bootErrBox").hidden && root.classList.contains("has-session")) boot(true);
+  else if (me && state === "error" && !isBusy($("retry"))) $("retry").click();
+  if (!providersKnown && !$("providerRetry").hidden) loadProviders();
+  if (me) loadRoles();
+});
+// A tab left open goes stale: after a while without visitors the server is
+// asleep again. When the person comes back to the tab, or starts typing or
+// pointing in it, one quiet request starts the wake while they are still busy
+// (net.js sends it only after ten minutes without any answer from the server).
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") net.warm(); });
+for (const type of ["focusin", "pointerdown", "keydown"]) document.addEventListener(type, () => net.warm(), {capture: true, passive: true});
+
+(function init() {
   companyRow();
+  paintOffline(); paintAuth();
   // A first-time visitor sees the landing page at once; only a browser that was signed in last time waits behind the loader.
-  if (!root.classList.contains("has-session")) window.prepgapLanding.start();
-  // The role list is public (it holds no user data), so it loads in either view.
-  try {
-    const {roles, topics} = await api("/api/roles");
-    $("knownTopics").textContent = topics.join(", ");
-    for (const r of roles) $("role").append(el("option", {value: r}, roleName(r)));
-    $("role").value = "sde-general";
-  } catch (e) { setErr("profileErr", "Could not load role types. " + e.message); }
-  loadProviders();
-  boot();
+  if (!root.classList.contains("has-session")) {
+    window.prepgapLanding.start();
+    // The page has just woken the server, but not the database: the session check below does not touch it
+    // for a visitor without a cookie. Wake it now, so the first sign-up does not have to.
+    net.warm(true);
+  }
+  // Three independent questions, asked together: none of them waits for another.
+  loadRoles(); loadProviders(); boot();
 })();

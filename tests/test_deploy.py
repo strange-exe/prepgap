@@ -297,6 +297,13 @@ class HealthTest(unittest.TestCase):
             self.assertEqual((r.status_code, r.json()), (503, {"detail": web.DB_DOWN}), method)
             self.assertEqual(r.headers["retry-after"], "5")
             self.assertIn("content-security-policy", r.headers)        # still passes through the guard
+        # The page's first question gets the same answer, so it knows to ask again in five seconds (net.js).
+        with mock.patch.object(store, "session_user", side_effect=db.Unavailable()):
+            r = self.c.get("/api/auth/me")
+        self.assertEqual((r.status_code, r.json(), r.headers["retry-after"]), (503, {"detail": web.DB_DOWN}, "5"))
+        # Without a cookie that question never reaches the database, which is why the page warms it through /healthz.
+        with mock.patch.object(store, "session_user", side_effect=db.Unavailable()):
+            self.assertEqual(TestClient(self.app).get("/api/auth/me").json(), {"user": None})
 
 
 class ProductionRulesTest(unittest.TestCase):

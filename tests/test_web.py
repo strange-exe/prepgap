@@ -69,7 +69,7 @@ class WebTest(unittest.TestCase):
         self.assertNotRegex(r.text, r"<script(?![^>]*\bsrc=)")
         self.assertNotIn("<style", r.text)
         self.assertNotRegex(r.text, r"""\sstyle\s*=|\son[a-z]+\s*=""")
-        for path in ("/static/app.js", "/static/app.css", "/static/theme.js", "/static/landing.js",
+        for path in ("/static/app.js", "/static/net.js", "/static/app.css", "/static/theme.js", "/static/landing.js",
                      "/static/tokens.css", "/static/ui.css", "/static/landing.css"):
             self.assertIn(path, r.text)
             asset = self.c.get(path)
@@ -575,7 +575,7 @@ class WebTest(unittest.TestCase):
         self.assertEqual(page.count('data-anchor="plan-targets">Your plan</a>'), 3)
         self.assertEqual(page.count("<span data-est-note>Targets are estimates.</span>"), 4)   # the fourth is under the progress chart
         js = self.c.get("/static/app.js").text
-        self.assertIn('api("/api/me/targets", {topic, target})', js)
+        self.assertIn('api("/api/me/targets", {topic, target}, ', js)
         self.assertIn('api("/api/me/targets/reset", {})', js)
         # Each box has a label, and its note and the instructions as description.
         self.assertIn('el("label", {class: "tg-n", for: `tgt-${i}`}', js)

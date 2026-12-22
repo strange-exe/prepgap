@@ -631,7 +631,7 @@ class GuardTest(Base):
         self.assertNotIn("unsafe-inline", script_src)
         self.assertNotIn("unsafe-inline", csp)
         scripts = re.findall(r"<script\b([^>]*)>(.*?)</script>", r.text, re.S)
-        self.assertEqual(len(scripts), 3)   # theme.js, landing.js, app.js
+        self.assertEqual(len(scripts), 4)   # theme.js, landing.js, net.js, app.js
         for attrs, body in scripts:
             self.assertRegex(attrs, r'src="/static/[a-z]+\.js\?v=[0-9a-f]{12}"')
             self.assertEqual(body.strip(), "")
@@ -647,8 +647,10 @@ class GuardTest(Base):
     def test_signed_out_view_is_in_the_page(self):
         page = self.c.get("/").text
         for needle in ('autocomplete="username"', 'autocomplete="current-password"', 'autocomplete="new-password"',
-                       'role="tablist"', '<div id="providers" class="providers" hidden>',
-                       '<li id="p-google" hidden>', '<li id="p-github" hidden>',   # off until the server says otherwise
+                       'role="tablist"', '<div id="providers" class="providers">',
+                       # In place from the start, so a late answer moves nothing, but off until the server says otherwise.
+                       '<button class="btn btn-line btn-lg" type="button" data-provider="google" aria-disabled="true"',
+                       '<button class="btn btn-line btn-lg" type="button" data-provider="github" aria-disabled="true"',
                        "never asks for your LeetCode or Codeforces password", "cannot be reset"):
             self.assertIn(needle, page)
         self.assertNotIn("label, not a login", page)

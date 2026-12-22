@@ -45,6 +45,9 @@
 <div class="boot" id="boot">
   <div class="boot-in">
     <p class="boot-brand"><svg class="mark" viewBox="0 0 22 22" aria-hidden="true" focusable="false"><rect class="m-a" x="2" y="3" width="18" height="6" rx="3"/><rect class="m-a" x="2" y="13" width="9" height="6" rx="3"/><rect class="m-b" x="14" y="13" width="6" height="6" rx="3"/></svg><span>prepgap</span></p>
+    <!-- The bar is shown only when the wait has lasted a few seconds (app.js adds .is-slow): it says "still working",
+         not how far along. Without motion it does not move. -->
+    <div class="boot-bar" aria-hidden="true"><i></i></div>
     <p id="bootMsg" class="msg" role="status">Loading&hellip;</p>
     <div id="bootErrBox" class="boot-err" hidden><p id="bootErr" class="err" role="alert"></p><button id="bootRetry" class="btn btn-quiet" type="button">Try again</button></div>
   </div>
@@ -396,6 +399,7 @@
           </div>
           <p id="signupErr" class="err" role="alert"></p>
           <button id="signupBtn" class="btn btn-primary btn-lg" type="submit">Create account</button>
+          <p id="signupWait" class="msg" role="status"></p>
           <p class="help"><b>No password reset.</b> Accounts have no email address, so a forgotten password cannot be recovered. Save it in a password manager.</p>
         </form>
       </div>
@@ -416,17 +420,25 @@
           </div>
           <p id="loginErr" class="err" role="alert"></p>
           <button id="loginBtn" class="btn btn-primary btn-lg" type="submit">Sign in</button>
+          <p id="loginWait" class="msg" role="status"></p>
           <p class="help">Forgot your password? It cannot be reset: accounts have no email address.</p>
         </form>
       </div>
-      <div id="providers" class="providers" hidden>
+      <!-- The two buttons hold their place from the start, switched off, until the server has said which
+           providers are configured (app.js loadProviders): an answer that arrives late moves nothing in the form. -->
+      <div id="providers" class="providers">
         <p class="cta-or" aria-hidden="true"><span>or</span></p>
-        <ul class="cta-alt" aria-label="Other ways to sign in">
-          <li id="p-google" hidden><button class="btn btn-line btn-lg" type="button" data-provider="google"><span>Continue with Google</span></button></li>
-          <li id="p-github" hidden><button class="btn btn-line btn-lg" type="button" data-provider="github"><span>Continue with GitHub</span></button></li>
+        <ul id="providerList" class="cta-alt" aria-label="Other ways to sign in">
+          <li id="p-google"><button class="btn btn-line btn-lg" type="button" data-provider="google" aria-disabled="true" aria-describedby="providerMsg"><span>Continue with Google</span></button></li>
+          <li id="p-github"><button class="btn btn-line btn-lg" type="button" data-provider="github" aria-disabled="true" aria-describedby="providerMsg"><span>Continue with GitHub</span></button></li>
         </ul>
         <p id="providerErr" class="err" role="alert"></p>
-        <p class="help">You sign in on their site. prepgap receives your account id and name from them, never your password, and does not store your email.</p>
+        <!-- A status line, when there is one, takes the place of the note under it instead of pushing the form apart. -->
+        <div class="prov-note">
+          <p id="providerMsg" class="msg" role="status"></p>
+          <p class="help">You sign in on their site. prepgap receives your account id and name from them, never your password, and does not store your email.</p>
+        </div>
+        <button id="providerRetry" class="btn btn-quiet btn-sm" type="button" hidden>Check again</button>
       </div>
       <p class="cta-fine"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5.5" y="11" width="13" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>This password is for prepgap only. The app never asks for your LeetCode or Codeforces password.</p>
     </section>
@@ -480,7 +492,7 @@
 <div class="state" id="loadBox" hidden>
   <div class="skel skel-head"></div>
   <div class="skel-grid"><div class="skel skel-a"></div><div class="skel skel-b"></div></div>
-  <p class="state-p">Loading your report&hellip;</p>
+  <p class="state-p" id="loadText" aria-hidden="true">Loading your report&hellip;</p>
 </div>
 
 <!-- error: the saved data still exists, so this is not the empty state -->
@@ -817,8 +829,11 @@
   </form>
 </dialog>
 
+<!-- Being offline is a state, so its line stays for as long as it lasts; the toast is for events. -->
+<p id="offline" class="offline" role="status"></p>
 <p id="toast" class="toast" role="status" aria-live="polite"></p>
 <script src="/static/landing.js"></script>
+<script src="/static/net.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -229,6 +229,26 @@ html.has-session #landing { display: none; }
 .boot-in { display: grid; gap: 14px; justify-items: center; }
 .boot-brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 600; letter-spacing: -0.03em; }
 .boot-err { display: grid; gap: 14px; justify-items: center; }
+.boot-in .msg, .boot-in .err { max-width: 44ch; font-size: 14px; line-height: 1.45; }
+/* Waiting on a server that was asleep. The bar keeps its place and is only shown once the wait has lasted (.is-slow):
+   it means "still working" and claims no progress. It moves only where motion is allowed; otherwise it is a still bar. */
+.boot-bar { width: 132px; height: 3px; border-radius: 2px; background: var(--skel-hi); overflow: hidden; visibility: hidden; }
+.boot.is-slow .boot-bar { visibility: visible; }
+.boot-bar i { display: block; width: 40%; height: 100%; margin: 0 auto; border-radius: 2px; background: var(--acc-bar); }
+html.motion .boot.is-slow .boot-bar i { margin: 0; animation: boot-bar 1500ms ease-in-out infinite alternate; }
+@keyframes boot-bar { from { transform: translateX(0); } to { transform: translateX(150%); } }
+/* A busy button says so in its label; where motion is allowed a small ring turns beside it. */
+html.motion .btn[aria-busy="true"]::after { content: ""; flex: none; width: 0.85em; height: 0.85em; border-radius: 50%; border: 2px solid currentColor; border-right-color: transparent; animation: spin 800ms linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+/* Offline: one line that stays while it lasts, where the toast appears; a toast that comes meanwhile sits above it. */
+.offline { position: fixed; left: 50%; bottom: 28px; z-index: 60; transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 14px; background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair-2), var(--shadow-float); font-family: var(--font); font-size: 14px; font-weight: 550; line-height: 1.4; text-align: center; text-wrap: balance; }
+.offline:empty { display: none; }
+.offline:not(:empty) ~ .toast { bottom: 96px; }
+.auth .providers > .btn { justify-self: start; }
+.prov-note { display: grid; }
+.prov-note > * { grid-area: 1 / 1; }
+.prov-note .msg:not(:empty) + .help { visibility: hidden; }
+.auth .msg { font-size: 13.5px; line-height: 1.45; }
 
 /* messages. An error is a sentence with a mark in front of it, never colour alone. */
 .msg { font-size: 13px; color: var(--ink-2); min-height: 0; }
@@ -437,7 +457,8 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 @media (max-width: 734px) {
   .side-acct, .menu { display: none; }
   .empty { padding: 24px; }
-  .toast { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .toast, .offline { bottom: calc(84px + env(safe-area-inset-bottom)); }
+  .offline:not(:empty) ~ .toast { bottom: calc(168px + env(safe-area-inset-bottom)); }
   .company { grid-template-columns: minmax(0, 1fr) 32px; }
   .company .topics { grid-column: 1; grid-row: 2; }
   /* the table becomes one small card per topic: name and status on top, the bar, then the numbers with their labels */
