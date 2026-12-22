@@ -145,7 +145,7 @@ many target problems were covered, against a line at the goal's total.
   topics, and a missing goal topic counts as 0. Those days have a hollow
   marker, and when the first and last paste did not include the same goal
   topics the card says that part of the change may be the paste, not solving.
-- **Tag-counts, not problems.** One problem counts toward several topics. The
+- **Topic counts, not problems.** One problem counts toward several topics. The
   sentence under the chart splits the change into what closed the gap, what
   went to topics already past target and what went to topics outside the goal.
 - **No forecast.** The plan stores the weeks but no start date, so there is no
@@ -413,9 +413,11 @@ warning at start-up (provider names only) and keeps both off.
 creates a prepgap account with a username made from your provider login or
 display name (`Asha Rao` becomes `asha-rao`; a number is added if the name is
 taken) and no password. Later sign-ins with the same provider account reach
-the same prepgap account. What is stored: the provider's name and its numeric
-id for you. Not stored: your email, your provider access token (used once to
-ask "who is this?", then dropped), anything else from your profile.
+the same prepgap account. What is stored: the provider's name, its numeric
+id for you and the address of your profile picture (it is shown as the account
+icon, is part of the data download and is deleted with the account). Not
+stored: your email, your provider access token (used once to ask "who is
+this?", then dropped), anything else from your profile.
 
 **Limits of this part.**
 
@@ -496,11 +498,24 @@ at every start before the app serves a request:
 - A database that records a version the code does not know is **refused**:
   the app stops with "This database is at schema version N; this code knows
   versions up to M" and changes nothing. So after a migration has run,
-  **rolling the code back to an older build does not work**; the fix has to be
-  a newer build. (A refused start never answers `/healthz`, so a host that
-  waits for the health check before switching traffic, as Render's deploys
-  are documented to, should keep the previous instance serving. That has not
-  been tried on the live service.)
+  **rolling the code back to a build that has this check but not that
+  migration does not work**; the fix has to be a newer build. (A refused start
+  never answers `/healthz`, so a host that waits for the health check before
+  switching traffic, as Render's deploys are documented to, should keep the
+  previous instance serving. That has not been tried on the live service.)
+- **Builds from before migrations existed have no such check.** The check
+  arrived with the migration runner (commit `76dba25`); a build older than
+  that does not look at the version at all. Tried on SQLite only, with the
+  store of commit `8927379` (a build without migrations): it opened a
+  version-2 database without an error and deleted an account. Its account
+  deletion does not know the `cf_sync` table, so **an account deleted by that
+  build leaves its stored Codeforces sync row behind** (the user row was gone,
+  the `cf_sync` row was still there). This can happen after a rollback to such
+  a build, or while it is still serving during the deploy that first brings
+  migration 2. The row is not shown to anyone (account ids are never reused),
+  but it is not deleted either, and nothing cleans it up at start-up yet:
+  remove such rows by hand (`cf_sync` rows whose `user` is no longer an id in
+  `users`). This is a known gap.
 
 Migrations must be additive (a new table, a nullable column, or a `NOT NULL`
 column with a constant default), because during a deploy the old build keeps
@@ -517,9 +532,11 @@ What this does **not** do:
 - Only version numbers are tracked. A change made to a database by hand is
   not detected.
 - Migration 2 (`cf-sync`, a new table for the last Codeforces sync) is the
-  first one after the baseline. It creates a table and alters none, but once
-  it has run, a build from before it refuses to start on that database (see
-  above), so take the backup first. No migration that alters an existing table
+  first one after the baseline. It creates a table and alters none. Once it
+  has run, a build that has the version check but not this migration refuses
+  to start on that database; the build from before migrations existed still
+  starts, and does not delete `cf_sync` rows with an account (see above). So
+  take the backup first. No migration that alters an existing table
   has been run against the deployed database. Adding a column to a table that
   holds rows is covered by tests (always on SQLite; on Postgres when the suite
   is pointed at a server, see "Run").
@@ -545,10 +562,14 @@ real traffic.
 - The database must use UTF8 encoding (Neon's default). Anything else is
   refused at start-up.
 
-**What was tested.** The whole suite (251 tests) passes on SQLite, and passes
-against a real local PostgreSQL 16.15 through the opt-in run above, including
-a TLS connection and a reconnect after the server side was killed. It has
-**not** been run against Neon itself or through PgBouncer.
+**What was tested.** The whole suite passes on SQLite (`python3 -m unittest
+discover -s tests` prints the count). The suite as it stood when Postgres
+support was added (251 tests then) also passed against a real local PostgreSQL
+16.15 through the opt-in run above, including a TLS connection and a reconnect
+after the server side was killed. The suite has grown since, and no Postgres
+run of the later tests is recorded here: treat them as checked on SQLite only
+until the opt-in run is repeated. Nothing has been run against Neon itself or
+through PgBouncer.
 
 `GET /healthz` answers `{"ok": true}` after one `SELECT 1`, or 503
 `{"ok": false}`. It needs no session and gives no other information.
@@ -580,8 +601,8 @@ a TLS connection and a reconnect after the server side was killed. It has
   Provider sign-in is untested against the real Google and GitHub.
 - **A topic missing from your paste is scored as 0.** The Skills panel hides
   topics behind "Show more", so "missing" is not "never solved". The gap table
-  marks such rows and the insight says "do not appear in your paste", but the
-  gap and priority numbers still use 0.
+  marks such rows and the insight says they "are not in your paste, so they
+  are counted as 0", but the gap and priority numbers still use 0.
 - **Topic rows overlap.** One binary-tree problem counts toward Tree, Binary
   Tree and DFS or BFS, so those rows rise and fall together and the table
   overstates how much separate work is outstanding. The practice list gives
