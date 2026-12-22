@@ -22,6 +22,7 @@ Goal = dict[str, tuple[int, int]]  # topic -> (weight 1-5, target solves)
 
 # PROVISIONAL thresholds (see module docstring).
 CORE_WEIGHT = 4            # weight at or above which a topic counts as "core"
+MAX_WEIGHT = 5             # the top of the weight scale (goals.py), for the wording only
 MIN_HARDER_SHARE = 0.5     # Medium+Hard share of solved below this is flagged
 DIFFICULTY_MIN_TOTAL = 20  # fewer solved problems than this: a difficulty share is noise
 OFF_GOAL_MEDIUM = 0.4      # off-goal share at or above this is "medium", else "info"
@@ -55,12 +56,15 @@ def _zero_core(solved: dict, goal: Goal) -> list[dict]:
     if not missing and not explicit:
         return []
     parts = []
-    core_words = f"with weight {CORE_WEIGHT} or more"
+    # "with weight 4 or 5": the weights themselves, not an operator.
+    weights = [str(w) for w in range(CORE_WEIGHT, MAX_WEIGHT + 1)]
+    core_words = "with weight " + (", ".join(weights[:-1]) + " or " + weights[-1] if len(weights) > 1 else weights[0])
     if missing:
-        parts.append((f"1 goal topic {core_words} is not in your paste and is counted as 0: " if len(missing) == 1
-                      else f"{len(missing)} goal topics {core_words} are not in your paste and are counted as 0: ")
-                     + f"{', '.join(missing)}. If you have solved any, "
-                     "expand 'Show more' in the Skills panel and paste again.")
+        parts.append((f"1 goal topic {core_words} is not in your paste, so it is counted as 0: "
+                      f"{missing[0]}. If you have solved problems in it, " if len(missing) == 1
+                      else f"{len(missing)} goal topics {core_words} are not in your paste, so they are counted as 0: "
+                           f"{', '.join(missing)}. If you have solved any of them, ")
+                     + "expand \u201cShow more\u201d in the Skills panel and paste again.")
     if explicit:
         parts.append((f"1 goal topic {core_words} is listed with 0 solved: " if len(explicit) == 1
                       else f"{len(explicit)} goal topics {core_words} are listed with 0 solved: ")
@@ -81,9 +85,9 @@ def _difficulty_mix(difficulty: dict | None) -> list[dict]:
     if share >= MIN_HARDER_SHARE:
         return []
     return [{"kind": "difficulty-mix", "severity": "medium",
-             "text": f"Medium and Hard together are {m + h} of {total} solved ({_pct(share)}): "
-                     f"Easy {e}, Medium {m}, Hard {h}. Flagged because the share is below "
-                     f"{_pct(MIN_HARDER_SHARE)} (provisional threshold).",
+             "text": f"Medium and Hard are {m + h} of {total} solved ({_pct(share)}): "
+                     f"Easy {e}, Medium {m}, Hard {h}. This is flagged because the share is under "
+                     f"{_pct(MIN_HARDER_SHARE)}, a cut-off that is our estimate.",
              "evidence": {"easy": e, "medium": m, "hard": h, "total": total,
                           "medium_hard_share": round(share, 3), "threshold": MIN_HARDER_SHARE}}]
 
@@ -98,9 +102,9 @@ def _off_goal(solved: dict, goal: Goal) -> list[dict]:
     top = sorted(off.items(), key=lambda x: (-x[1], x[0]))[:3]
     return [{"kind": "off-goal-effort",
              "severity": "medium" if share >= OFF_GOAL_MEDIUM else "info",
-             "text": f"{off_total} of your {total} topic counts ({_pct(share)}) are on topics outside the goal. "
+             "text": f"{off_total} of your {total} topic counts ({_pct(share)}) are in topics outside this goal. "
                      f"The largest: {', '.join(f'{t} ({n})' for t, n in top)}. "
-                     "One problem counts under several topics, so this is a share of topic counts, not of problems.",
+                     "One problem counts for several topics, so this is a share of topic counts, not of problems.",
              "evidence": {"off_goal_tag_counts": off_total, "total_tag_counts": total,
                           "share": round(share, 3), "top": top}}]
 
@@ -124,13 +128,15 @@ def _hint_dependence(progress: dict, catalog: list[dict]) -> list[dict]:
         enough = n >= HINT_MIN_FOR_SHARE
         # Below HINT_MIN_FOR_SHARE the count is reported as a plain fact:
         # "2 of 3" is true, "67%" would dress it up as a rate.
-        counted = f"{hinted} of {n} tracked solves" + (f" ({_pct(share)})" if enough else "")
+        counted = (f"{hinted} of {n} problems you marked Solved here" if n != 1
+                   else f"{hinted} of 1 problem you marked Solved here") + (f" ({_pct(share)})" if enough else "")
+        opened = " or ".join(str(level) for level in range(HINT_LEVEL, 4))   # "2 or 3"
         out.append({"kind": "hint-dependence",
                     "severity": "medium" if enough and share >= HINT_SHARE_MEDIUM else "info",
-                    "text": f"{topic}: {counted} used a hint of level {HINT_LEVEL} or deeper. "
-                            "Covers only problems tracked in this app; 'solved' and hint use are "
-                            "your own clicks, not verified."
-                            + ("" if enough else f" Fewer than {HINT_MIN_FOR_SHARE} solves: too few for a rate."),
+                    "text": f"{topic}: {counted} had hint {opened} opened. "
+                            "This covers only problems you marked in prepgap; nothing here is "
+                            "checked against LeetCode."
+                            + ("" if enough else f" Fewer than {HINT_MIN_FOR_SHARE} problems, so no percentage is shown."),
                     "evidence": {"topic": topic, "solved": n, "hinted": hinted,
                                  "share": round(share, 3), "hint_level": HINT_LEVEL,
                                  "enough_for_share": enough}})
@@ -142,9 +148,9 @@ def _thin_data(solved: dict, goal: Goal) -> list[dict]:
     if total >= THIN_DATA_TOTAL:
         return []
     return [{"kind": "thin-data", "severity": "info",
-             "text": f"Your goal topics add up to {total} solved in the paste, below {THIN_DATA_TOTAL} "
-                     "(provisional threshold). With this little data the rankings and shares "
-                     "shown here are weak evidence.",
+             "text": f"Your goal topics have {total} solved in total, fewer than {THIN_DATA_TOTAL} "
+                     "(a cut-off that is our estimate). With this little to go on, treat the "
+                     "rankings and percentages here as rough.",
              "evidence": {"goal_topic_tag_counts": total, "threshold": THIN_DATA_TOTAL}}]
 
 

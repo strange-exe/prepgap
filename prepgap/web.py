@@ -37,6 +37,7 @@ import re
 import threading
 import time
 import traceback
+import urllib.error
 from datetime import datetime, timezone
 from typing import Annotated
 from urllib.parse import urlsplit
@@ -87,6 +88,14 @@ DB_DOWN = "The database is not reachable right now. Try again in a moment."
 BUSY = "The server is busy right now. Try again in a few seconds."
 TOO_LARGE = "That request is too large."
 SERVER_ERROR = "Something went wrong on the server. Try again."
+# The page tells these two apart by their words (app.js): only an unknown handle marks the field.
+CF_UNKNOWN_HANDLE = "Codeforces request failed: it does not know that handle. Check the spelling."
+CF_FAILED = "Codeforces request failed. It may be busy or down. Try again in a minute."
+
+
+def _count(n: int, one: str, many: str) -> str:
+    """'1 minute', '2 minutes': a real singular, never '1 minutes'."""
+    return f"{n} {one if n == 1 else many}"
 
 # Content-Security-Policy: the browser refuses to run or load anything this
 # list does not allow. Scripts and styles come only from our own files
@@ -517,7 +526,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         if blocked:
             window, oldest = blocked
             wait = max(1, oldest + window - t)
-            raise HTTPException(429, f"Too many attempts. Try again in {wait // 60 + 1} minutes.",
+            raise HTTPException(429, f"Too many attempts. Try again in {_count(-(-wait // 60), 'minute', 'minutes')}.",
                                 headers={"Retry-After": str(wait)})
 
     def busy(keys: list[str], t: int) -> HTTPException:
@@ -808,7 +817,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         # Only catalog problems can be tracked: otherwise progress rows could
         # be filled with arbitrary strings that no report ever shows.
         if slug not in by_slug:
-            raise HTTPException(404, f"unknown problem {slug!r}")
+            raise HTTPException(404, "That problem is no longer in the list. Reload the page.")
         return by_slug[slug]
 
     def problem_view(p: dict, prog: dict) -> dict:
@@ -859,10 +868,11 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     @app.post("/api/me/profile")
     def save_profile(body: ProfileIn, user: str = Depends(user_key)):
         if body.role not in PRESETS:
-            raise HTTPException(422, f"unknown role; choose from {sorted(PRESETS)}")
+            raise HTTPException(422, "That role type is not available. Choose one from the list.")
         if len(body.companies) > 20 or any(len(c) > 60 or len(ts) > 30 or any(len(t) > 60 for t in ts)
                                            for c, ts in body.companies.items()):
-            raise HTTPException(422, "at most 20 companies, 30 topics each, 60 characters per name")
+            raise HTTPException(422, "A goal can hold at most 20 companies, 30 topics for each, "
+                                     "and 60 characters in a name.")
         # Unknown topics are allowed (LeetCode has more labels than our presets),
         # but a typo becomes a goal topic that no paste can ever match, ranked
         # and counted as missing. So the page asks first: it sends the
@@ -941,12 +951,13 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         if not solved:
             # Storing an empty snapshot would silently turn every topic into a
             # 100% gap; better to tell the user the paste did not parse.
-            raise HTTPException(422, "No 'Topic x12' entries found. Paste the Skills panel "
-                                     "from your LeetCode profile page.")
+            raise HTTPException(422, "No topics were found in that paste. Each line should look like "
+                                     "“Trie x2”. Copy the Skills panel from your LeetCode profile "
+                                     "and paste it again.")
         if body.difficulty:
             difficulty = {k: body.difficulty.get(k, 0) for k in ("Easy", "Medium", "Hard")}
             if min(difficulty.values()) < 0:
-                raise HTTPException(422, "difficulty counts cannot be negative")
+                raise HTTPException(422, "Difficulty counts must be whole numbers, 0 or more.")
         else:
             # Not given this time: carry the last saved split forward. Storing
             # None would silently switch the difficulty-mix insight off just
@@ -1058,7 +1069,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     def set_progress(body: ProgressIn, user: str = Depends(user_key)):
         known(body.slug)
         if body.status not in STATUSES:
-            raise HTTPException(422, f"status must be one of {list(STATUSES)}")
+            raise HTTPException(422, "That status is not valid. Choose To do, Attempting or Solved.")
         store.set_progress(user, body.slug, body.status)
         return {"slug": body.slug, "status": body.status}
 
@@ -1066,14 +1077,14 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     def reveal_hint(body: HintIn, user: str = Depends(user_key)):
         p = known(body.slug)
         if body.level not in (1, 2, 3):
-            raise HTTPException(422, "level must be 1, 2 or 3")
+            raise HTTPException(422, "A problem has hints 1, 2 and 3 only.")
         row = store.progress(user).get(body.slug, {})
         seen = row.get("max_hint", 0)
         if body.level > seen + 1:
             # The ladder must be climbed in order: hint 3 is close to the
             # solution, and jumping to it would also make "deepest hint used"
             # meaningless as a measure of how much help was needed.
-            raise HTTPException(409, f"reveal hint {seen + 1} first")
+            raise HTTPException(409, f"Open hint {seen + 1} first.")
         if body.level > seen:
             # Log only a NEW level. Re-reading an old hint changes nothing that
             # is measured (max level per problem), and not logging it bounds
@@ -1096,7 +1107,8 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         now = time.monotonic()
         last = cf_last.get(user)
         if last is not None and now - last < CF_COOLDOWN:
-            raise HTTPException(429, f"Synced a moment ago. Try again in {int(CF_COOLDOWN - (now - last)) + 1} seconds.")
+            raise HTTPException(429, "Synced a moment ago. Try again in "
+                                         f"{_count(int(CF_COOLDOWN - (now - last)) + 1, 'second', 'seconds')}.")
         # One upstream slot (see cf_busy above). A caller WAITS briefly for it
         # instead of failing at once: a sync takes 2-8 s, so honest people
         # queue behind each other and all get an answer. Only CF_WAITERS may
@@ -1113,7 +1125,8 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             now = time.monotonic()
             last = cf_last.get(user)
             if last is not None and now - last < CF_COOLDOWN:   # again: this account may have synced while we waited
-                raise HTTPException(429, f"Synced a moment ago. Try again in {int(CF_COOLDOWN - (now - last)) + 1} seconds.")
+                raise HTTPException(429, "Synced a moment ago. Try again in "
+                                         f"{_count(int(CF_COOLDOWN - (now - last)) + 1, 'second', 'seconds')}.")
             # Per ADDRESS, across accounts (see CF_MAX_PER_IP), counted in the
             # database so that making a new account does not reset it.
             reserve([(f"cf-ip:{client_ip(request)}", CF_MAX_PER_IP, auth.THROTTLE_WINDOW)], auth.now())
@@ -1159,15 +1172,22 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # OSError covers URLError/HTTPError/timeouts; RuntimeError is the
             # API's own status=FAILED; the rest are an unexpected body shape.
             # 502 = "the upstream service failed", so the page can say whose fault it is.
-            raise HTTPException(502, f"Codeforces request failed ({e}). Check the handle "
-                                     "and try again in a minute.") from e
+            # The exception text ("<urlopen error ...>") is for the log, not the page. One case
+            # is worth its own sentence: Codeforces answers an unknown handle with HTTP 400.
+            # (Its API can also say so in a FAILED body: "handle: User with handle x not found".)
+            unknown = ((isinstance(e, urllib.error.HTTPError) and e.code == 400)
+                       or (isinstance(e, RuntimeError) and "not found" in str(e).lower()))
+            # The type only: the text can hold the handle, which is the user's own input.
+            logging.getLogger("prepgap").warning("Codeforces sync failed: %s", type(e).__name__)
+            raise HTTPException(502, CF_UNKNOWN_HANDLE if unknown else CF_FAILED) from e
         finally:
             cf_busy.release()
         result = {"handle": handle, "level": level, "weak_tags": weak, "suggestions": suggestions,
                   "min_attempted": cf.RANK_MIN_ATTEMPTED,
-                  "note": "Ranked by the upper bound of a 95% interval on your solve rate, so a few "
-                          "failed attempts on a tag do not count as evidence. Still confounded by the "
-                          "difficulty of what you chose to attempt, and not validated against outcomes."}
+                  "note": "Tags are ranked by a cautious estimate of your solve rate: the highest rate "
+                          "that still fits your results (the top of a 95% interval). So a tag with only a "
+                          "few failed attempts is not called weak. Two limits: harder problems lower the "
+                          "rate whatever the tag, and this ranking has not been checked against real results."}
         # Saved only after a successful sync, handle and result together. The
         # result is kept so a reload shows it again: a new sync costs about 8
         # seconds and is allowed once a minute. It is the user's own public

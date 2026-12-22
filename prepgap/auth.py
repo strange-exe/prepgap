@@ -23,7 +23,7 @@ import time
 # Usernames are stored lowercased so "Asha" and "asha" cannot be two accounts
 # that people confuse with each other.
 USERNAME_RE = re.compile(r"[a-z0-9_-]{3,32}")
-USERNAME_RULE = "Username must be 3-32 characters: a-z, 0-9, _ or -."
+USERNAME_RULE = "Username must be 3 to 32 characters: a-z, 0-9, _ or -."
 # Length is the only password rule. Composition rules ("one digit, one symbol")
 # push people toward predictable patterns; NIST SP 800-63B advises against them.
 PASSWORD_MIN = 10
@@ -32,7 +32,7 @@ PASSWORD_MIN = 10
 # Longer input is REJECTED, never silently truncated: truncation would make two
 # different passwords equal.
 PASSWORD_MAX = 256
-PASSWORD_RULE = f"Password must be {PASSWORD_MIN}-{PASSWORD_MAX} characters."
+PASSWORD_RULE = f"Password must be {PASSWORD_MIN} to {PASSWORD_MAX} characters."
 
 # --- scrypt parameters ----------------------------------------------------------
 # N=2^15, r=8, p=3 is one of the settings listed in the OWASP Password Storage
