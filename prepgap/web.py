@@ -89,7 +89,10 @@ BUSY = "The server is busy right now. Try again in a few seconds."
 TOO_LARGE = "That request is too large."
 SERVER_ERROR = "Something went wrong on the server. Try again."
 # The page tells these two apart by their words (app.js): only an unknown handle marks the field.
-CF_UNKNOWN_HANDLE = "Codeforces request failed: it does not know that handle. Check the spelling."
+# The attempt counts toward the cooldown (it used the upstream API), so the sentence says when the next one is possible.
+CF_UNKNOWN_HANDLE = "Codeforces request failed: it does not know that handle. Check the spelling, then try again in a minute."
+# Said during the cooldown. Not "Synced": the attempt before may have failed (a misspelt handle), and it counts all the same.
+CF_ASKED = "Codeforces was asked a moment ago."
 CF_FAILED = "Codeforces request failed. It may be busy or down. Try again in a minute."
 
 
@@ -1107,7 +1110,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         now = time.monotonic()
         last = cf_last.get(user)
         if last is not None and now - last < CF_COOLDOWN:
-            raise HTTPException(429, "Synced a moment ago. Try again in "
+            raise HTTPException(429, CF_ASKED + " Try again in "
                                          f"{_count(int(CF_COOLDOWN - (now - last)) + 1, 'second', 'seconds')}.")
         # One upstream slot (see cf_busy above). A caller WAITS briefly for it
         # instead of failing at once: a sync takes 2-8 s, so honest people
@@ -1125,7 +1128,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             now = time.monotonic()
             last = cf_last.get(user)
             if last is not None and now - last < CF_COOLDOWN:   # again: this account may have synced while we waited
-                raise HTTPException(429, "Synced a moment ago. Try again in "
+                raise HTTPException(429, CF_ASKED + " Try again in "
                                          f"{_count(int(CF_COOLDOWN - (now - last)) + 1, 'second', 'seconds')}.")
             # Per ADDRESS, across accounts (see CF_MAX_PER_IP), counted in the
             # database so that making a new account does not reset it.

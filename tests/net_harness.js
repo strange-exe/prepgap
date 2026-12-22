@@ -205,7 +205,7 @@ const cases = {
       assert.ok(!/Proxy Status Text|Gateway|html/i.test(r.error.message), r.error.message);
       assert.equal(r.error.kind, status >= 502 ? "waking" : "http");
     }
-    const refused = "Codeforces request failed: it does not know that handle. Check the spelling.";
+    const refused = "Codeforces request failed: it does not know that handle. Check the spelling, then try again in a minute.";
     const e = net.classify(502, {detail: refused}, null);    // our own 502 (Codeforces refused) keeps its detail
     assert.equal(e.kind, "http"); assert.equal(e.message, refused); assert.equal(e.retry, false);
   },

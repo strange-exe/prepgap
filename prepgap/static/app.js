@@ -61,7 +61,25 @@ function titleLink(url, title) {
   const words = title.split(" "), last = words.pop();
   return ext(url, null, words.length ? words.join(" ") + " " : null, el("span", {class: "nb"}, last, ico("ext")), el("span", {class: "vh"}, " on LeetCode"));
 }
+// words:begin -- sentences with a count in them. Pure text, no page: tests/words_harness.js runs this block under node.
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+// After "N of M" the noun stays plural ("1 of 21 goal topics"); only the verb follows the count.
+const findingTail = (n, nothing) => nothing ? ` goal topics ${n === 1 ? "has" : "have"} nothing counted yet.` : ` goal topics ${n === 1 ? "is" : "are"} still under target.`;
+// The text alternative of the coverage chart. c: {covered, total, percent, zero, topics, absent, short, met}.
+function covCaption(c) {
+  const missing = c.total - c.covered;
+  const why = !c.absent ? "" : c.zero === 1 ? ", because it is not in your paste"
+    : `, ${c.absent} of them because ${c.absent === 1 ? "it is" : "they are"} not in your paste`;
+  return `${c.covered} of ${c.total} target problems ${c.covered === 1 ? "is" : "are"} covered, ${c.percent} percent. ${missing} ${missing === 1 ? "is" : "are"} missing. `
+    + `${c.zero} of ${c.topics} topics ${c.zero === 1 ? "has" : "have"} nothing counted${why}; ${c.short} ${c.short === 1 ? "is" : "are"} under target; `
+    + `${c.met} ${c.met === 1 ? "has met its target" : "have met their target"}.`;
+}
+const moreToTarget = (solved, target, left) => `You have ${solved} of ${target}: ${left} more ${left === 1 ? "reaches" : "reach"} the target.`;
+const restOutside = (topics, solved) => topics === 1 ? `And 1 more topic with ${solved} solved. ` : `And ${topics} more topics with ${solved} solved between them. `;
+const notInThisPaste = n => n === 1 ? "1 goal topic was not in this paste and counts as 0." : `${n} goal topics were not in this paste and count as 0.`;
+// Where to go when every target is met. More weeks would not help: targets only shrink at 8 weeks or fewer.
+const RAISE = "To see more, raise a target or add company topics in Your plan.";
+// words:end
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pct = (n, of) => of ? Math.round(100 * n / of) : 0;
 // Coverage as a whole percent. It never rounds UP to 100: "100%" is only shown when the target is met.
@@ -299,7 +317,7 @@ function fixLong(f, missing) {
   }
   if (m.custom && !m.inPaste) return `A topic you typed under a company, with weight ${m.weight} of 5 and a target of ${m.target}. It is not in your paste and prepgap has no problems for it: it only counts if LeetCode\u2019s Skills panel uses exactly this name.`;
   if (m.solved === 0) return `Weight ${m.weight} of 5 in your goal and nothing counted against a target of ${m.target}.` + (m.inPaste ? "" : " It is not in your paste, so it is counted as 0.");
-  return `Weight ${m.weight} of 5. You have ${m.solved} of ${m.target}, so ${m.left} more reach the target.`;
+  return `Weight ${m.weight} of 5. ${moreToTarget(m.solved, m.target, m.left)}`;
 }
 
 // `view` is the report on screen: the server's reply and what is derived from it.
@@ -461,8 +479,8 @@ function renderOverview() {
   // The page opens with the finding, in words, before any picture.
   const zero = k.gaps.length, short = k.part.length;
   const h = $("finding"); h.replaceChildren();
-  if (zero) h.append(el("em", null, el("span", {class: "num"}, String(zero)), ` of ${N}`), ` goal ${zero === 1 ? "topic has" : "topics have"} nothing counted yet.`);
-  else if (short) h.append(el("em", null, el("span", {class: "num"}, String(short)), ` of ${N}`), ` goal ${short === 1 ? "topic is" : "topics are"} still under target.`);
+  if (zero) h.append(el("em", null, el("span", {class: "num"}, String(zero)), ` of ${N}`), findingTail(zero, true));
+  else if (short) h.append(el("em", null, el("span", {class: "num"}, String(short)), ` of ${N}`), findingTail(short, false));
   else h.append("Every target in this goal is met.");
   const holes = [...rows].filter(r => r.left > 0).sort((a, b) => b.left - a.left).slice(0, 3).map(r => r.topic);
   const over = [...rows].filter(r => r.past > 0).sort((a, b) => b.past - a.past).slice(0, 3).map(r => r.topic);
@@ -479,8 +497,7 @@ function renderOverview() {
   $("covN").textContent = covered; $("missN").textContent = missing; $("totN").textContent = total;
   drawMeter($("covMeter"), rows);
   const absent = k.gaps.filter(r => !r.inPaste), measured = k.gaps.filter(r => r.inPaste), axis = axisFor(rows);
-  $("covCap").textContent = `${covered} of ${total} target problems are covered, ${share(covered, total)} percent. ${missing} are missing. `
-    + `${zero} of ${N} topics have nothing counted${absent.length ? `, ${absent.length} of them because they are not in your paste` : ""}; ${short} are under target; ${k.met.length} have met their target.`;
+  $("covCap").textContent = covCaption({covered, total, percent: share(covered, total), zero, topics: N, absent: absent.length, short, met: k.met.length});
   const head = (text, n, cls) => el("li", {class: "cov-g " + cls}, el("span", null, text), el("span", {class: "num"}, String(n)));
   const row = r => el("li", {class: `cov-row is-${r.kind}`}, el("span", {class: "nm", title: r.topic}, r.topic), topicBar(r, axis), el("span", {class: "ct"}, `${r.solved} / ${r.target}`));
   const left = el("ul"), right = el("ul");
@@ -537,7 +554,7 @@ function renderOverview() {
       s("svg", {class: "bar", viewBox: "0 0 100 6", preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false"}, s("rect", {class: "b-t", width: 100, height: 6}), s("rect", {class: "b-f", width: (100 * n / max).toFixed(1), height: 6})),
       el("span", {class: "ct num"}, String(n)));
     $("outBody").replaceChildren(el("ul", null, ...top.map(o => line(o.topic, o.solved))),
-      el("p", {class: "note cov-foot"}, rest.length ? `And ${plural(rest.length, "more topic", "more topics")} with ${sum(rest, o => o.solved)} solved between them. ` : "",
+      el("p", {class: "note cov-foot"}, rest.length ? restOutside(rest.length, sum(rest, o => o.solved)) : "",
         "Counted by LeetCode, not part of this goal. One problem can count for several topics."));
   } else $("outBody").replaceChildren(el("p", {class: "note"}, "Nothing in your paste is outside this goal."));
 
@@ -563,7 +580,7 @@ const signed = n => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n);
 function pointText(p, year) {
   return `${dayLabel(p.day, year)}: ${p.covered} of ${hist.target_total} target problems covered (${share(p.covered, hist.target_total)}%), `
     + `${p.topics_met} of ${plural(hist.goal_topics, "topic", "topics")} at target.`
-    + (p.missing_goal_topics ? ` ${plural(p.missing_goal_topics, "goal topic was", "goal topics were")} not in this paste and count as 0.` : "")
+    + (p.missing_goal_topics ? " " + notInThisPaste(p.missing_goal_topics) : "")
     + (p.pastes > 1 ? ` The last of ${p.pastes} pastes that day.` : "");
 }
 // The answer in words, built from the change between the first and the last day shown.
@@ -757,7 +774,7 @@ function renderFocus() {
   const {rep, rows, fix} = view, missing = sum(rows, r => r.left);
   $("fixLead").textContent = fix.length
     ? `${plural(fix.length, "topic", "topics")}, in order. Each is ranked by its weight in your goal multiplied by the share of its target still missing.`
-    : "Every target in this goal is met, so there is nothing to fix first. Raise the goal in Your plan (more weeks, company topics) to see more.";
+    : "Every target in this goal is met, so there is nothing to fix first. " + RAISE;
   $("focusList").replaceChildren(...fix.map((f, i) => el("li", {class: "focus-item"},
     el("span", {class: "focus-rank num"}, String(i + 1)),
     el("div", {class: "focus-body"}, el("h3", {class: "focus-t"}, fixName(f), f.main.custom ? " " : null, f.main.custom ? customTag() : null), el("p", {class: "focus-why"}, fixLong(f, missing)),
@@ -849,7 +866,7 @@ function renderPractice() {
   $("todayLead").replaceChildren(...(lead
     ? [el("div", {class: "pr-lead-h"}, el("div", null, ...problemHead(lead.p, lead.t.topic, "h4")), statusSeg(lead.p, "pr")), ...ladder(lead.p, "pr")]
     : [el("p", {class: "lead-none"}, rep.practice.length ? "prepgap has no problems listed for your first topics yet. Use the \u201CAll on LeetCode\u201D links below."
-        : "Every target in this goal is met, so no problem is picked. Raise the goal in Your plan (more weeks, company topics) to see more.")]));
+        : "Every target in this goal is met, so no problem is picked. " + RAISE)]));
   const box = $("thenList"); box.replaceChildren();
   $("thenCard").hidden = !rep.practice.length;
   let n = 1;
@@ -1214,7 +1231,7 @@ function renderCf(d, synced) {
   } else weak.append(el("p", {class: "note"}, `No weak tag found. A tag is listed only after ${d.min_attempted} or more attempted problems with at least one unsolved (our own rule, an estimate). The suggestions below follow the LeetCode topics where you are missing the most.`));
   out.append(weak);
   const sug = el("section", null, el("h4", null, "Suggested problems"),
-    el("p", {class: "note"}, "Rating range (an estimate): from your median to 200 above it, or 800 to 1200 if you have no rated solved problems."));
+    el("p", {class: "note"}, "Rating range (an estimate): for a weak tag, from the median rating of what you have solved to 200 above it; for a LeetCode topic, 800 to 1200."));
   for (const g of d.suggestions) {
     // Name the Codeforces tag that was really queried: "Backtracking" problems are in fact "brute force" results.
     sug.append(el("p", {class: "cf-sh num"}, el("b", null, g.basis === "gap-topic" ? `${g.for}: closest tag ${g.cf_tag}` : g.cf_tag),
@@ -1345,7 +1362,7 @@ onSubmit("cfForm", "syncCf", {err: "cfErr", clear: [["cfErr", "handle"]], msg: "
     // Codeforces answers an unknown handle with HTTP 400, which the server passes on as a 502 with its own sentence.
     const unknown = e.status === 502 && /does not know that handle/.test(e.message);
     // Only a wrong handle marks the field; a rate limit or an outage is not the handle's fault.
-    throw fieldError(unknown ? `Codeforces does not know the handle \u201C${handle}\u201D. Check the spelling.` : e.message, "cfErr", unknown || e.status === 422 ? "handle" : undefined);
+    throw fieldError(unknown ? `Codeforces does not know the handle \u201C${handle}\u201D. Check the spelling, then try again in a minute.` : e.message, "cfErr", unknown || e.status === 422 ? "handle" : undefined);
   }
   finally { clearInterval(cfTimer); $("cfProgress").hidden = true; setMsg("cfMsg", ""); }
   return `Synced ${handle}.`;
