@@ -1,0 +1,15 @@
+# Getting help
+
+- **How do I use it?** The README explains what prepgap does, how the gap
+  score works and how to run it yourself.
+- **Something is broken.** Open a bug report from the Issues tab. Say what
+  you did, what happened and what you expected.
+- **I have an idea.** Open a feature request from the Issues tab.
+- **I found a security problem.** Do not open a public issue. Follow
+  [SECURITY.md](SECURITY.md).
+
+Never post passwords, tokens, session cookies or other people's data in an
+issue. prepgap never asks for your LeetCode or Codeforces password.
+
+This project is maintained by one person in their spare time, so replies can
+take a few days.

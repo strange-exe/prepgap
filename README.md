@@ -138,6 +138,7 @@ PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 
 | `prepgap/oauth.py` | optional sign-in with Google or GitHub: configuration, state and PKCE, the token and userinfo calls |
 | `.env.example` | the list of environment variables, with empty values |
 | `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md` | terms of use, how to suggest or contribute, how to report a security problem |
+| `CODE_OF_CONDUCT.md`, `SUPPORT.md`, `.github/` | expected behaviour, where to get help, issue and pull request forms |
 | `prepgap/web.py` | FastAPI app: routes, the session dependency, CSRF check, security headers |
 | `prepgap/static/index.html`, `app.js`, `landing.js`, `theme.js`, `tokens.css`, `ui.css`, `landing.css`, `app.css` | the single page: a landing page when signed out and the app (Overview, Focus, Practice, Your plan) when signed in; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |
 | `prepgap/static/fonts/` | self-hosted typeface (Inter, SIL OFL 1.1) and its licence |
@@ -466,4 +467,6 @@ The Inter typeface in `prepgap/static/fonts/` is under the SIL Open Font
 License 1.1 (see the licence file in that folder). prepgap is not affiliated
 with LeetCode or Codeforces.
 
-To report a security problem, see [SECURITY.md](SECURITY.md).
+To report a security problem, see [SECURITY.md](SECURITY.md). For help, see
+[SUPPORT.md](SUPPORT.md). Everyone taking part is expected to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).

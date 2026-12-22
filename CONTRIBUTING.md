@@ -5,9 +5,12 @@ not open source: the code is
 licensed under the [PolyForm Strict License 1.0.0](LICENSE), which allows
 non-commercial use but not redistribution or modified versions.
 
+Everyone taking part is expected to follow the
+[Code of Conduct](CODE_OF_CONDUCT.md).
+
 ## Suggest a feature or report a bug
 
-Open an issue. Say what you were trying to do, what happened and what you
+Open an issue using the bug report or feature request form. Say what you were trying to do, what happened and what you
 expected. For a bug, add the steps to reproduce it and your browser.
 
 Do not put passwords, tokens or other people's data in an issue. For a
