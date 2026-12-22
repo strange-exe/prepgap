@@ -19,6 +19,8 @@ It runs at https://prepgap.abhinesh.codes.
    (nudge, approach, key step). The insights are simple rules: most have a
    minimum sample (for example 20 problems before a difficulty share is
    reported), and a "thin data" caveat is shown first when the paste is small.
+   Paste again on a later day and the Overview also shows whether the gap is
+   closing (see "Progress over time").
 4. **Codeforces (optional).** Give a public handle; the official API is used to
    show the median rating of the problems you solved (not your Codeforces
    rating), list tags with a low solve rate, and suggest unsolved problems.
@@ -108,6 +110,40 @@ estimate; "Reset all to estimates" does so for every topic.
 Not built: editing a **weight**, and removing a topic from the goal (a target
 of 0 is refused).
 
+### Progress over time
+
+Every paste is kept (the newest 200 per account), and the Overview card "Am I
+closing the gap?" draws them: one point per day that has a paste, showing how
+many target problems were covered, against a line at the goal's total.
+
+- **Scored against the goal as it is today.** The goal a paste was saved
+  under is not stored, so every point is re-scored with the current role,
+  weeks, company topics and edited targets, by the same function as the
+  report. Changing the goal moves the whole line; it never shows as a slope.
+  The cost is that the chart does not show what the report said on that day.
+- **One point per UTC day.** Several pastes on a day count as the last one, so
+  a paste that was corrected a few minutes later is not drawn as a dip. A
+  paste late in the evening east or west of UTC can land on the neighbouring
+  day.
+- **Counts can go down.** A paste with a collapsed "Show more" has fewer
+  topics, and a missing goal topic counts as 0. Those days have a hollow
+  marker, and when the first and last paste did not include the same goal
+  topics the card says that part of the change may be the paste, not solving.
+- **Tag-counts, not problems.** One problem counts toward several topics. The
+  sentence under the chart splits the change into what closed the gap, what
+  went to topics already past target and what went to topics outside the goal.
+- **No forecast.** The plan stores the weeks but no start date, so there is no
+  deadline to draw a pace against, and none is drawn.
+- With one day of data the card shows one point and asks for a second paste.
+  At most the newest 90 days with a paste are returned and at most 30 changed
+  topics listed; both are provisional guesses (`history.MAX_POINTS`,
+  `history.MAX_MOVED`).
+- The same numbers are available as a table in the card, and the chart can be
+  read one day at a time with the arrow keys.
+
+Route: `GET /api/me/history` (no parameters; the user comes from the session).
+It needs no schema change.
+
 ## Run
 
 ```
@@ -159,6 +195,7 @@ PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 
 | `prepgap/importer.py` | parses the pasted Skills panel |
 | `prepgap/goals.py` | role presets, `Profile`, `base_goal` (the estimates), `build_goal` (with the targets a user set) |
 | `prepgap/report.py` | gap scoring |
+| `prepgap/history.py` | the saved pastes as a timeline: one point per day, scored against the current goal |
 | `prepgap/insights.py` | rule-based insights |
 | `prepgap/catalog.py`, `data/catalog/` | curated problems and original hints |
 | `prepgap/cf.py` | Codeforces official API and per-tag statistics |
@@ -528,7 +565,9 @@ a TLS connection and a reconnect after the server side was killed. It has
 3. Use the hint log: does hint depth on a topic fall over time?
 4. Per-topic target editing: done (see "Your own target for a topic").
    Next: editing a weight, and removing a topic from the goal.
-5. Skills history view (snapshots are already stored on every paste).
+5. Skills history view: done (see "Progress over time"). Next: store the
+   goal with each paste, so a day can also be shown as it was scored then, and
+   a start date for the plan, without which no pace can be drawn.
 6. Catalog entries for the topics the other presets add.
 7. Backups: a scheduled export, and a backup step before each schema migration
    (migrations themselves exist, see "Database").
