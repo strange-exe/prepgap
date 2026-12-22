@@ -134,7 +134,7 @@ class Store:
 
     # --- profile (role, timeline, companies) -------------------------------
     def save_profile(self, user: str, profile_dict: dict) -> None:
-        self._write("INSERT INTO profile VALUES (?, ?) "
+        self._write('INSERT INTO profile ("user", data) VALUES (?, ?) '
                     'ON CONFLICT("user") DO UPDATE SET data = excluded.data',
                     (user, json.dumps(profile_dict)))
 
@@ -174,8 +174,8 @@ class Store:
     def set_progress(self, user: str, slug: str, status: str) -> None:
         if status not in STATUSES:
             raise ValueError(f"status must be one of {STATUSES}, got {status!r}")
-        self._write('INSERT INTO progress VALUES (?, ?, ?, ?) ON CONFLICT("user", slug) '
-                    "DO UPDATE SET status = excluded.status, updated = excluded.updated",
+        self._write('INSERT INTO progress ("user", slug, status, updated) VALUES (?, ?, ?, ?) '
+                    'ON CONFLICT("user", slug) DO UPDATE SET status = excluded.status, updated = excluded.updated',
                     (user, slug, status, _now()))
 
     def log_hint(self, user: str, slug: str, level: int) -> None:
@@ -206,7 +206,7 @@ class Store:
 
     # --- Codeforces handle (public username, not a credential) -------------
     def set_cf_handle(self, user: str, handle: str) -> None:
-        self._write("INSERT INTO cf_handle VALUES (?, ?) "
+        self._write('INSERT INTO cf_handle ("user", handle) VALUES (?, ?) '
                     'ON CONFLICT("user") DO UPDATE SET handle = excluded.handle', (user, handle))
 
     def get_cf_handle(self, user: str) -> str | None:
@@ -220,7 +220,7 @@ class Store:
         if url is None:
             self._write('DELETE FROM avatars WHERE "user" = ?', (user,))
         else:
-            self._write("INSERT INTO avatars VALUES (?, ?) "
+            self._write('INSERT INTO avatars ("user", url) VALUES (?, ?) '
                         'ON CONFLICT("user") DO UPDATE SET url = excluded.url', (user, url))
 
     def get_avatar(self, user: str) -> str | None:
@@ -285,7 +285,8 @@ class Store:
         def create(tx):
             user_id = tx.query("INSERT INTO users (username, password_hash, created) VALUES (?, NULL, ?) RETURNING id",
                                (username, _now()))[0][0]
-            tx.execute("INSERT INTO identities VALUES (?, ?, ?, ?)", (provider, subject, user_id, _now()))
+            tx.execute("INSERT INTO identities (provider, subject, user_id, created) VALUES (?, ?, ?, ?)",
+                       (provider, subject, user_id, _now()))
             return user_id
         try:
             return self._db.run(create)
@@ -307,7 +308,8 @@ class Store:
                 tx.execute("DELETE FROM sessions WHERE user_id = ? AND token_hash NOT IN "
                            "(SELECT token_hash FROM sessions WHERE user_id = ? ORDER BY created DESC LIMIT ?)",
                            (user_id, user_id, max(keep - 1, 0)))
-            tx.execute("INSERT INTO sessions VALUES (?, ?, ?, ?)", (token_hash, user_id, created, expires))
+            tx.execute("INSERT INTO sessions (token_hash, user_id, created, expires) VALUES (?, ?, ?, ?)",
+                       (token_hash, user_id, created, expires))
         self._db.run(create)
 
     def session_user(self, token_hash: str, now: int) -> dict | None:
@@ -330,7 +332,7 @@ class Store:
 
     # --- login / signup attempt log -------------------------------------------
     def add_event(self, key: str, ts: int) -> None:
-        self._write("INSERT INTO auth_events VALUES (?, ?)", (key, ts))
+        self._write("INSERT INTO auth_events (key, ts) VALUES (?, ?)", (key, ts))
 
     def count_events(self, key: str, since: int) -> tuple[int, int | None]:
         """(how many events since `since`, time of the oldest of them)."""
@@ -373,7 +375,7 @@ class Store:
                 if count >= limit:
                     return window, (oldest if oldest is not None else ts)   # limit 0: nothing to wait for
             for key, _, _ in wanted:
-                tx.execute("INSERT INTO auth_events VALUES (?, ?)", (key, ts))
+                tx.execute("INSERT INTO auth_events (key, ts) VALUES (?, ?)", (key, ts))
             return None
         return self._db.run(reserve)
 
@@ -390,5 +392,5 @@ class Store:
                 if n:
                     tx.execute("DELETE FROM auth_events WHERE key = ? AND ts = ?", (key, ts))
                     for _ in range(n - 1):
-                        tx.execute("INSERT INTO auth_events VALUES (?, ?)", (key, ts))
+                        tx.execute("INSERT INTO auth_events (key, ts) VALUES (?, ?)", (key, ts))
         self._db.run(release)
