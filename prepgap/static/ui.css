@@ -113,6 +113,8 @@ a.card-a .ico { width: 12px; height: 12px; }
 .fix-sh { grid-column: 2 / -1; display: block; height: 3px; margin-top: 9px; border-radius: 1.5px; background: var(--track); overflow: hidden; }
 .fix-sb { display: block; height: 100%; border-radius: 1.5px; background: var(--acc-bar); transform-origin: left center; }
 .fix-ct small { display: block; font-size: 11.5px; font-weight: 400; color: var(--ink-3); }
+/* On a phone the share takes two lines ("58% of what / is missing"), so the topic name keeps its width. */
+@media (max-width: 480px) { .fix-ct small { white-space: normal; max-width: 84px; margin-left: auto; line-height: 1.35; } }
 .fix-rank { font-size: 12px; color: var(--ink-3); font-variant-numeric: tabular-nums; line-height: 1.6; }
 .fix-nm { font-weight: 600; display: block; }
 .fix-why { color: var(--ink-3); font-size: 12px; display: block; }

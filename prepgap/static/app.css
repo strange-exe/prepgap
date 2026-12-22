@@ -351,7 +351,7 @@ html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 
 /* Overview: live pieces */
 .app .find-p:empty { display: none; }
-.cov-row.is-absent .nm::after { content: " \00b7  not in paste"; color: var(--ink-3); font-size: 11.5px; }
+.cov-row.is-absent .nm::after { content: " \00b7  not in your paste"; color: var(--ink-3); font-size: 11.5px; }
 .tb .tb-t.is-absent { background: transparent; box-shadow: none; outline: 1px dashed var(--acc-bar); outline-offset: -1px; }
 .cov-key i.k-absent { background: transparent; outline: 1px dashed var(--acc-bar); outline-offset: -1px; }
 .so-list .sev { display: block; font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; color: var(--ink-3); text-transform: uppercase; }

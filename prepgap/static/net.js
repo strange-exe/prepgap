@@ -32,6 +32,7 @@
   const TEXT = {
     offline: "You are offline. Your entries are still here; try again when you are connected.",
     unanswered: "The server did not answer. It may still be waking up; try again in a moment.",
+    invalid: "Some of what was sent is not valid. Check the form and try again.",
   };
   // Kinds whose outcome is unknown: the request may or may not have reached the app.
   const UNSURE = ["network", "timeout", "waking"];
@@ -53,10 +54,14 @@
     return Math.min(Number(value) * 1000, TIMING.retryAfterMax);
   }
   // FastAPI sends {detail: "text"} for our errors and {detail: [{msg, loc}]} for schema errors.
+  // A schema error is written for a programmer ("Input should be less than or equal to 100000"),
+  // so the person gets one plain sentence instead; the caller can read which fields were
+  // refused from e.fields and say something better.
+  const schemaFields = data => Array.isArray(data && data.detail) ? data.detail.map(x => String((x.loc || []).slice(-1))) : null;
   function detailText(data) {
     const d = data && data.detail;
     if (typeof d === "string" && d) return d;
-    if (Array.isArray(d) && d.length) return d.map(x => `${(x.loc || []).slice(-1)}: ${x.msg}`).join("; ");
+    if (Array.isArray(d) && d.length) return TEXT.invalid;
     return "";
   }
   // What a reply that is not 2xx means. `data` is the parsed JSON body, or null
@@ -71,6 +76,8 @@
     // 503 is our server's "try again shortly" (the database was asleep); a proxy's 502 to 504 means the app is not up yet.
     e.retry = e.kind === "waking" || status === 503;
     e.retryAfter = retryAfter(retryHeader);
+    const fields = schemaFields(data);
+    if (fields && fields.length) { e.schema = true; e.fields = fields; }
     return e;
   }
 

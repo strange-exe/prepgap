@@ -53,7 +53,7 @@ function ext(url, attrs, ...kids) {
   let ok = false;
   try { ok = new URL(url).protocol === "https:"; } catch (e) {}
   if (!ok) return el("span", null, ...kids);
-  return el("a", Object.assign({href: url, target: "_blank", rel: "noopener noreferrer"}, attrs), ...kids, el("span", {class: "vh"}, " (opens in a new tab)"));
+  return el("a", Object.assign({href: url, target: "_blank", rel: "noopener noreferrer"}, attrs), ...kids, el("span", {class: "vh"}, ", opens in a new tab"));
 }
 // A title that links out. The arrow is tied to the last word, so it can never
 // wrap onto a line of its own.
@@ -84,9 +84,10 @@ function closeToast(keep) {
 function toast(text, opt = {}) {
   const box = $("toast"), close = closeToast;
   const wait = () => { clearTimeout(toastTimer); toastTimer = setTimeout(() => { if (box.matches(":hover, :focus-within")) wait(); else close(); }, opt.action ? 10000 : 6000); };
-  box.replaceChildren(el("span", {class: "toast-t"}, text),
+  // The parts go through el(), which leaves out a null: replaceChildren(a, null, b) would print the word "null".
+  box.replaceChildren(...el("div", null, el("span", {class: "toast-t"}, text),
     opt.action ? el("button", {class: "toast-b", type: "button", "aria-label": opt.action.name || null, onclick: () => { close(true); opt.action.run(); }}, opt.action.label) : null,
-    el("button", {class: "toast-x", type: "button", "aria-label": "Dismiss this message", onclick: () => close()}, ico("x")));
+    el("button", {class: "toast-x", type: "button", "aria-label": "Dismiss this message", onclick: () => close()}, ico("x"))).childNodes);
   wait();
 }
 $("toast").addEventListener("keydown", ev => { if (ev.key === "Escape") { ev.stopPropagation(); closeToast(); } });
@@ -156,7 +157,7 @@ function showError(e, errId) {
 }
 
 // ---- goal form --------------------------------------------------------------
-const ROLE_NAMES = {"sde-general": "SDE, general", "backend": "Backend", "data-analyst": "Data analyst", "competitive": "Competitive"};
+const ROLE_NAMES = {"sde-general": "Software engineer", "backend": "Backend", "data-analyst": "Data analyst", "competitive": "Competitive"};
 const roleName = r => ROLE_NAMES[r] || r;
 let coSeq = 0;
 // Each row is a named group ("Company 2") and its Remove button names what it
@@ -176,7 +177,7 @@ function companyRow(name = "", topics = []) {
       el("input", {class: "input", id: `co-name-${n}`, placeholder: "Company name\u2026", maxlength: 60, value: name, autocomplete: "off", "aria-describedby": "companiesErr", oninput: clear})),
     el("button", {class: "icon-btn", type: "button", title: "Remove",
       onclick: () => { row.remove(); $("companiesErr").textContent = ""; $("topicCheck").replaceChildren(); nameRows(); $("addco").focus(); }}, ico("x")),
-    el("div", {class: "topics"}, el("label", {for: `co-topics-${n}`, class: "vh"}, "Topics you believe it asks, comma separated"),
+    el("div", {class: "topics"}, el("label", {for: `co-topics-${n}`, class: "vh"}, "Topics you believe it asks about, separated by commas"),
       el("input", {class: "input", id: `co-topics-${n}`, placeholder: "Graph, Dynamic Programming\u2026", value: topics.join(", "), autocomplete: "off", "aria-describedby": "companiesErr", oninput: clear})));
   row.append(row.children[1]);   // order: name, topics, remove
   $("companies").append(row); nameRows();
@@ -196,7 +197,7 @@ function readCompanies() {
     if (!name) throw fieldError("Name the company these topics are for, or remove the row.", "companiesErr", nameIn.id);
     if (!topics.length) throw fieldError(`Add at least one topic for ${name}, or remove the row.`, "companiesErr", topicsIn.id);
     const long = topics.find(t => t.length > 60);
-    if (long) throw fieldError(`A topic for ${name} is longer than 60 characters: "${long.slice(0, 24)}\u2026".`, "companiesErr", topicsIn.id);
+    if (long) throw fieldError(`A topic for ${name} is longer than 60 characters: \u201C${long.slice(0, 24)}\u2026\u201D.`, "companiesErr", topicsIn.id);
     if (topics.length > 30) throw fieldError(`${name} has ${topics.length} topics. The limit is 30.`, "companiesErr", topicsIn.id);
     if (name in out) { merged.push(name); out[name] = [...new Set([...out[name], ...topics])]; }
     else out[name] = topics;
@@ -225,7 +226,7 @@ function askTopics(items) {
   };
   const rows = items.map((it, i) => {
     const row = el("li", null,
-      el("p", {id: `tc-${i}`}, el("b", null, `\u201C${it.topic}\u201D`), " is not a topic prepgap knows. ",
+      el("p", {id: `tc-${i}`}, el("b", null, `\u201C${it.topic}\u201D`), " is not a topic name prepgap recognises. ",
         it.suggestion ? `Did you mean ${it.suggestion}?` : "It only counts if LeetCode\u2019s Skills panel uses exactly this name."),
       el("div", {class: "tc-act"},
         it.suggestion ? el("button", {class: "btn btn-quiet btn-sm", type: "button", "aria-describedby": `tc-${i}`, onclick: () => {
@@ -284,19 +285,19 @@ function fixItems(rep, rows) {
     return {topic: t.topic, entry: t, main, group, miss, solved: sum(group, r => r.cov), target: sum(group, r => r.target), share: missing ? miss / missing : 0};
   });
 }
-function fixName(f) { return f.group.length > 1 ? `${f.topic} + ${f.group.length - 1} linked` : f.topic; }
+function fixName(f) { return f.group.length > 1 ? `${f.topic} and ${plural(f.group.length - 1, "linked topic", "linked topics")}` : f.topic; }
 function fixWhy(f) {
-  if (f.group.length > 1) return `${f.group.length} linked topics, ${f.solved ? `${f.solved} of ${f.target} counted` : "none counted"}.`;
-  return `Weight ${f.main.weight} of 5, ${f.main.solved ? `${f.main.left} short` : "none counted"}.`;
+  if (f.group.length > 1) return f.solved ? `${f.solved} of ${f.target} counted.` : "Nothing counted yet.";
+  return `Weight ${f.main.weight} of 5, ${f.main.solved ? `${f.main.left} missing` : "nothing counted"}.`;
 }
 function fixLong(f, missing) {
   const m = f.main;
   if (f.group.length > 1) {
     const others = f.group.slice(1).map(r => r.topic);
-    return `${m.topic} is usually practised together with ${list(others)}: one problem often counts for all of them, so they share one slot. `
+    return `${m.topic} is usually practised together with ${list(others)}: one problem often counts for all of them, so they are ranked as one. `
       + `${f.miss} of the ${missing} missing problems are here.`;
   }
-  if (m.custom && !m.inPaste) return `A topic you typed under a company, with weight ${m.weight} of 5 and a target of ${m.target}. It is not in your paste and prepgap has no problems for it: it only counts if LeetCode's Skills panel uses exactly this name.`;
+  if (m.custom && !m.inPaste) return `A topic you typed under a company, with weight ${m.weight} of 5 and a target of ${m.target}. It is not in your paste and prepgap has no problems for it: it only counts if LeetCode\u2019s Skills panel uses exactly this name.`;
   if (m.solved === 0) return `Weight ${m.weight} of 5 in your goal and nothing counted against a target of ${m.target}.` + (m.inPaste ? "" : " It is not in your paste, so it is counted as 0.");
   return `Weight ${m.weight} of 5. You have ${m.solved} of ${m.target}, so ${m.left} more reach the target.`;
 }
@@ -350,7 +351,7 @@ function ladder(p, ctx) {
   HINT_NAMES.forEach((name, i) => {
     const revealed = i < p.max_hint, next = i === p.max_hint, key = p.slug + ":" + i;
     const label = el("span", null, name);
-    if (!revealed && !next) label.append(el("small", {class: "rung-lock"}, ico("lock"), `opens after step ${i}`));
+    if (!revealed && !next) label.append(el("small", {class: "rung-lock"}, ico("lock"), `opens after hint ${i}`));
     const sm = el("summary", {id: `rung-${ctx}-${p.slug}-${i}`}, el("span", {class: "rung-n"}, String(i + 1)), label, ico("chev"));
     const rung = el("details", {class: "rung" + (revealed || next ? "" : " is-locked")}, sm, el("div", {class: "rung-c"}, el("p", null, revealed ? p.hints[i] : "")));
     rung.open = revealed && !closedRungs.has(key);
@@ -375,7 +376,7 @@ function ladder(p, ctx) {
     } else {
       // Locked, and it says why. aria-disabled, not removed from the tab order: the reason must be reachable.
       sm.setAttribute("aria-disabled", "true");
-      sm.setAttribute("aria-label", `Hint ${i + 1} of 3, ${name}: locked, opens after step ${i}`);
+      sm.setAttribute("aria-label", `Hint ${i + 1} of 3, ${name}: locked, opens after hint ${i}`);
       sm.addEventListener("click", ev => ev.preventDefault());
     }
     box.append(rung);
@@ -409,9 +410,9 @@ async function setStatus(p, v, text) {
       // Marking it here does not change the LeetCode counts the coverage is built from: say so once, where it happens.
       const first = !saidCoverage; saidCoverage = true;
       const back = was === "solved" ? "todo" : was;
-      toast(`${p.title}: solved.` + (first ? " Coverage changes when you paste your Skills panel again." : ""),
+      toast(`Marked ${p.title} as Solved.` + (first ? " Coverage changes when you paste your Skills panel again." : ""),
         {action: {label: "Undo", name: `Undo: mark ${p.title} as not solved`, run: () => setStatus(p, back, STATUS.find(s => s[0] === back)[1])}});
-    } else toast(`${p.title}: ${text.toLowerCase()}.`);
+    } else toast(`Marked ${p.title} as ${text}.`);
     // The control that was used may be gone (a solved problem moves to "Solved here"): follow it there.
     if (current === "practice" && (!document.activeElement || document.activeElement === document.body)) followProblem(p.slug, v);
   } catch (e) {
@@ -433,7 +434,8 @@ function fig(label, value, unit, sub, none) {
   return el("div", {class: "fig"}, el("dt", {class: "fig-l"}, label),
     el("dd", {class: "fig-n" + (none ? " none" : "")}, el("span", null, value), unit ? el("small", null, unit) : null), el("dd", {class: "fig-s num"}, sub));
 }
-const SEVERITY = {high: "High", medium: "Medium", info: "Note"};
+// Not "High / Medium": Medium is also a difficulty, and the two stood side by side in this list.
+const SEVERITY = {high: "Important", medium: "Worth a look", info: "Note"};
 // A figure that has no number yet says where the number comes from, and takes the person to the three boxes.
 const addCounts = () => el("a", {class: "fig-link", href: "#plan", "data-go": "plan", "data-anchor": "easy"}, "Add your counts");
 // How old a paste may get before the Overview says so. An estimate, not a rule: two weeks of practice is enough to move the counts.
@@ -461,14 +463,14 @@ function renderOverview() {
   else h.append("Every target in this goal is met.");
   const holes = [...rows].filter(r => r.left > 0).sort((a, b) => b.left - a.left).slice(0, 3).map(r => r.topic);
   const over = [...rows].filter(r => r.past > 0).sort((a, b) => b.past - a.past).slice(0, 3).map(r => r.topic);
-  $("findingSub").textContent = (holes.length ? `${list(holes)} ${holes.length === 1 ? "holds" : "hold"} the most of what is missing.` : "")
+  $("findingSub").textContent = (holes.length ? `${list(holes)} ${holes.length === 1 ? "has" : "have"} the most problems missing.` : "")
     + (over.length ? ` ${list(over)} ${over.length === 1 ? "is" : "are"} already past target.` : "");
 
   const d = rep.difficulty, all = d ? d.Easy + d.Medium + d.Hard : 0;
   $("figs").replaceChildren(
     all ? fig("solved", String(all), null, "on LeetCode") : fig("solved", "\u2013", null, addCounts(), true),
     fig("of target covered", String(share(covered, total)), "%", `${covered} of ${total}`),
-    all ? fig("Medium + Hard", String(pct(d.Medium + d.Hard, all)), "%", `${d.Medium + d.Hard} of ${all}`) : fig("Medium + Hard", "\u2013", null, addCounts(), true));
+    all ? fig("Medium and Hard", String(pct(d.Medium + d.Hard, all)), "%", `${d.Medium + d.Hard} of ${all}`) : fig("Medium and Hard", "\u2013", null, addCounts(), true));
 
   // Coverage: the meter, then every topic on one shared axis.
   $("covN").textContent = covered; $("missN").textContent = missing; $("totN").textContent = total;
@@ -496,19 +498,19 @@ function renderOverview() {
   $("fixList").replaceChildren(...fix.slice(0, 3).map((f, i) => el("li", {class: "fix-row"},
     el("span", {class: "fix-rank"}, String(i + 1)),
     el("span", null, el("b", {class: "fix-nm"}, fixName(f)), el("span", {class: "fix-why"}, fixWhy(f))),
-    el("span", {class: "fix-ct"}, `${f.solved} / ${f.target}`, el("small", null, el("span", {class: "num"}, pct(f.miss, missing) + "%"), " of the gap")),
+    el("span", {class: "fix-ct"}, `${f.solved} / ${f.target}`, el("small", null, el("span", {class: "num"}, pct(f.miss, missing) + "%"), " of what is missing")),
     el("span", {class: "fix-sh", "aria-hidden": "true"}, width(el("i", {class: "fix-sb"}), f.share)))));
 
   // Today's problem: the first pick, with its ladder. The same problem leads the Practice page.
   const lead = leadProblem(rep);
   $("todayOv").replaceChildren(...(lead ? [...problemHead(lead.p, lead.t.topic, "h4"), ...ladder(lead.p, "ov")]
-    : [el("p", {class: "note"}, fix.length ? "No curated problem for your first topic yet. Open Practice for the topic links." : "Every target in this goal is met, so no problem is picked.")]));
+    : [el("p", {class: "note"}, fix.length ? "prepgap has no problem listed for your first topic yet. Open Practice for a link to the topic on LeetCode." : "Every target in this goal is met, so no problem is picked.")]));
 
   // What stands out: the server's rules, each with the numbers behind it. The word in front carries the weight, not a colour.
   const item = (cls, word, text) => el("li", {class: cls}, el("span", null, el("span", {class: "sev"}, word), text));
   $("insights").replaceChildren(...(rep.insights.length
-    ? rep.insights.map(i => item(i.severity === "high" ? "is-gap" : null, i.kind === "thin-data" ? "Caveat" : (SEVERITY[i.severity] || i.severity), i.text))
-    : [item(null, "Note", "No rule was triggered by the current data.")]));
+    ? rep.insights.map(i => item(i.severity === "high" ? "is-gap" : null, i.kind === "thin-data" ? "Read first" : (SEVERITY[i.severity] || i.severity), i.text))
+    : [item(null, "Note", "Nothing stands out in your numbers right now.")]));
 
   // Easy, Medium, Hard: one bar, three steps of grey, and the counts in words.
   $("emhTotal").textContent = all ? `${all} solved` : "";
@@ -521,8 +523,8 @@ function renderOverview() {
       el("figcaption", {class: "vh"}, `Easy ${d.Easy}, Medium ${d.Medium}, Hard ${d.Hard}. Medium and Hard together are ${pct(d.Medium + d.Hard, all)} percent.`), bar,
       el("div", {class: "emh-keys"}, ...parts.map(([cls, n, name]) => el("div", {class: "emh-k " + cls}, el("b", null, String(n)), el("span", null, el("i"), name))))),
       el("p", {class: "note cov-foot2"}, "Medium and Hard together: ", el("b", {class: "num"}, pct(d.Medium + d.Hard, all) + "%"), ` (${d.Medium + d.Hard} of ${all}).`));
-  } else $("emhBody").replaceChildren(el("p", {class: "note"}, "No difficulty counts saved. Add your Easy, Medium and Hard counts under ",
-    el("a", {href: "#plan", "data-go": "plan", "data-anchor": "plan-progress"}, "Update your LeetCode progress"), " to see this."));
+  } else $("emhBody").replaceChildren(el("p", {class: "note"}, "No difficulty counts saved. Add your Easy, Medium and Hard counts under \u201CPaste your Skills panel\u201D in ",
+    el("a", {href: "#plan", "data-go": "plan", "data-anchor": "plan-progress"}, "Your plan"), " to see this."));
 
   // Solved outside your goal: what the paste holds that this goal does not ask for.
   const off = rep.off_goal || [];
@@ -532,8 +534,8 @@ function renderOverview() {
       s("svg", {class: "bar", viewBox: "0 0 100 6", preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false"}, s("rect", {class: "b-t", width: 100, height: 6}), s("rect", {class: "b-f", width: (100 * n / max).toFixed(1), height: 6})),
       el("span", {class: "ct num"}, String(n)));
     $("outBody").replaceChildren(el("ul", null, ...top.map(o => line(o.topic, o.solved))),
-      el("p", {class: "note cov-foot"}, rest.length ? `And ${plural(rest.length, "more topic", "more topics")} with ${sum(rest, o => o.solved)} between them. ` : "",
-        "Counted by LeetCode, not part of this goal. One problem can carry several topics."));
+      el("p", {class: "note cov-foot"}, rest.length ? `And ${plural(rest.length, "more topic", "more topics")} with ${sum(rest, o => o.solved)} solved between them. ` : "",
+        "Counted by LeetCode, not part of this goal. One problem can count for several topics."));
   } else $("outBody").replaceChildren(el("p", {class: "note"}, "Nothing in your paste is outside this goal."));
 
   // Progress over time has its own request (loadHistory); here it is only drawn if this view was hidden when the reply came.
@@ -571,10 +573,10 @@ function trendWords(c, first, last, year) {
   if (c.tag_counts > 0 && c.closing >= 0 && c.past_target >= 0 && c.off_goal >= 0)
     rest = `Of ${plural(c.tag_counts, "topic count", "topic counts")} added, ${c.closing} closed the gap, ${c.past_target} went to topics already past target and ${c.off_goal} to topics outside your goal.`;
   else if (c.tag_counts || c.closing || c.past_target || c.off_goal)
-    rest = `Tag-counts in your pastes changed by ${signed(c.tag_counts)}: ${signed(c.closing)} on the gap, ${signed(c.past_target)} past target and ${signed(c.off_goal)} outside your goal.`;
+    rest = `Topic counts in your pastes changed by ${signed(c.tag_counts)}: ${signed(c.closing)} in topics under target, ${signed(c.past_target)} in topics already past target and ${signed(c.off_goal)} in topics outside your goal.`;
   else rest = "The counts in your first and last paste are the same.";
   const notes = [];
-  if (!c.comparable) notes.push(c.covered >= 0 ? "Part of this change may be a fuller paste, not new solves: the two pastes did not include the same goal topics."
+  if (!c.comparable) notes.push(c.covered >= 0 ? "Part of this change may be a fuller paste, not newly solved problems: the two pastes did not include the same goal topics."
     : "The two pastes did not include the same goal topics, so part of this drop may be a shorter paste, not lost work.");
   if (hist.truncated) notes.push(`Only the newest ${hist.max_points} days with a paste are shown.`);
   else if (hist.snapshots >= hist.max_snapshots) notes.push(`Only your newest ${hist.max_snapshots} pastes are kept, so this starts at the oldest one still stored.`);
@@ -694,11 +696,11 @@ function renderTrend() {
         : "Chart: target problems covered on the one day with a paste. The same numbers are in the table below."}),
     el("p", {class: "tr-read", id: "trendRead", "aria-live": "polite"}),
     el("ul", {class: "tr-keys"}, key("k-part", "target problems covered"), n > 1 ? key("k-gap", "still missing") : null, key("tk-goal", "your goal today (an estimate)"),
-      hollow ? key("tk-hollow", "paste did not include every goal topic; missing topics count as 0") : null));
+      hollow ? key("tk-hollow", "the paste did not include every goal topic; topics not in it count as 0") : null));
   const side = el("div", {class: "tr-side"});
   if (!c) {
     side.append(el("p", {class: "tr-say"}, el("b", null, "One day of data so far."), " Paste again after you have practised to see a trend. Each day you paste on becomes one point."),
-      el("p", {class: "note"}, el("a", {href: "#plan", "data-go": "plan", "data-anchor": "plan-progress"}, "Update your LeetCode progress")));
+      el("p", {class: "note"}, el("a", {href: "#plan", "data-go": "plan", "data-anchor": "plan-progress"}, "Paste your Skills panel")));
   } else {
     side.append(el("p", {class: "tr-say"}, el("b", null, words.head), " " + words.rest), ...words.notes.map(t => el("p", {class: "note tr-warn"}, t)));
     const axis = axisFor(view ? view.rows : []), shown = hist.topics.slice(0, 6), more = hist.topics.length - shown.length + hist.topics_more;
@@ -708,7 +710,7 @@ function renderTrend() {
         el("span", {class: "ct"}, el("span", {"aria-hidden": "true"}, `${m.first} \u2192 ${m.last} / ${m.target}`), el("span", {class: "vh"}, `from ${m.first} to ${m.last}, target ${m.target}`)));
     };
     if (shown.length) side.append(el("ul", {class: "tr-list"}, el("li", {class: "cov-g"}, el("span", null, "Goal topics that changed"), el("span", null, "first \u2192 last / target")), ...shown.map(row)),
-      more > 0 ? el("p", {class: "note"}, `And ${plural(more, "more goal topic", "more goal topics")} changed.`) : null);
+      more > 0 ? el("p", {class: "note"}, `And ${plural(more, "more goal topic", "more goal topics")} changed.`) : "");   // "" and not null: append() would print the word "null"
     else side.append(el("p", {class: "note"}, "No goal topic has a different count in the first and the last paste."));
   }
   const cell = (text, cls) => el("td", {class: cls || "num"}, text);
@@ -716,7 +718,7 @@ function renderTrend() {
     el("div", {class: "tr-scroll", id: "trendScroll", tabindex: "0", role: "region", "aria-label": "Progress over time, as a table"},
       el("table", {class: "tr-tbl"}, el("caption", {class: "vh"}, `Target problems covered on each day with a paste, scored against today's goal of ${T}.`),
         el("thead", null, el("tr", null, el("th", {scope: "col"}, "Day"), el("th", {scope: "col", class: "num"}, "Covered"), el("th", {scope: "col", class: "num"}, `Of ${T}`),
-          el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Topics "), "At target"), el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Goal topics "), "Not in paste"))),
+          el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Topics "), "At target"), el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Goal topics "), "Not in your paste"))),
         el("tbody", null, ...pts.map(p => el("tr", null, el("th", {scope: "row"}, dayLabel(p.day, true)), cell(String(p.covered)), cell(share(p.covered, T) + "%"),
           cell(`${p.topics_met} of ${hist.goal_topics}`), cell(String(p.missing_goal_topics))))))));
   body.replaceChildren(el("div", {class: "tr" + (c ? "" : " is-one")}, fig, side), table);
@@ -751,7 +753,7 @@ function leadProblem(rep) {
 function renderFocus() {
   const {rep, rows, fix} = view, missing = sum(rows, r => r.left);
   $("fixLead").textContent = fix.length
-    ? `${plural(fix.length, "topic", "topics")}, in order. Each is ranked by its weight in your goal times the share of its target still missing.`
+    ? `${plural(fix.length, "topic", "topics")}, in order. Each is ranked by its weight in your goal multiplied by the share of its target still missing.`
     : "Every target in this goal is met, so there is nothing to fix first. Raise the goal in Your plan (more weeks, company topics) to see more.";
   $("focusList").replaceChildren(...fix.map((f, i) => el("li", {class: "focus-item"},
     el("span", {class: "focus-rank num"}, String(i + 1)),
@@ -775,9 +777,9 @@ function renderGaps() {
     const d = sortKey === "topic" ? a.topic.localeCompare(b.topic) : sortKey === "cov" ? a.solved / a.target - b.solved / b.target : a[sortKey] - b[sortKey];
     return (sortDir === "ascending" ? d : -d) || a.rank - b.rank;
   });
-  const status = r => !r.inPaste ? el("span", {class: "st st-absent"}, "Not in paste")
+  const status = r => !r.inPaste ? el("span", {class: "st st-absent"}, "Not in your paste")
     : r.kind === "gap" ? el("span", {class: "st st-gap"}, "Nothing counted")
-    : r.kind === "part" ? el("span", {class: "st st-part"}, `${r.left} short`) : el("span", {class: "st"}, r.past ? `Target met, +${r.past}` : "Target met");
+    : r.kind === "part" ? el("span", {class: "st st-part"}, `${r.left} missing`) : el("span", {class: "st"}, r.past ? `Target met, +${r.past}` : "Target met");
   // Explicit roles: the phone layout sets display:grid on rows, which would otherwise strip the table semantics in some browsers.
   $("gaps").replaceChildren(...sorted.map(r => el("tr", {role: "row", class: "is-" + r.kind},
     el("th", {scope: "row", role: "rowheader"}, r.custom ? el("span", null, r.topic, " ", customTag()) : ext(topicUrl(rep, r.topic), null, r.topic)),
@@ -798,7 +800,9 @@ function setSort(key, dir, say) {
   $("sortBy").value = key;
   $("sortDir").textContent = key === "topic" ? (dir === "ascending" ? "A to Z" : "Z to A") : (dir === "descending" ? "Largest first" : "Smallest first");
   if (hasReport()) renderGaps();
-  if (say) $("sortMsg").textContent = `Sorted by ${$("sortBy").selectedOptions[0].textContent.toLowerCase()}, ${dir}.`;
+  // The same words as the button, not the ARIA value ("ascending").
+  const order = key === "topic" ? $("sortDir").textContent : $("sortDir").textContent.toLowerCase();
+  if (say) $("sortMsg").textContent = `Sorted by ${$("sortBy").selectedOptions[0].textContent.toLowerCase()}, ${order}.`;
 }
 const flip = dir => dir === "ascending" ? "descending" : "ascending";
 for (const b of document.querySelectorAll("#topicTable thead button")) b.addEventListener("click", () =>
@@ -841,7 +845,7 @@ function renderPractice() {
   $("todayMeta").textContent = lead ? (count > 1 ? `First of ${count} in your queue` : "The only one in your queue") : "";
   $("todayLead").replaceChildren(...(lead
     ? [el("div", {class: "pr-lead-h"}, el("div", null, ...problemHead(lead.p, lead.t.topic, "h4")), statusSeg(lead.p, "pr")), ...ladder(lead.p, "pr")]
-    : [el("p", {class: "lead-none"}, rep.practice.length ? "No curated problems for your first topics yet. Use the topic links below."
+    : [el("p", {class: "lead-none"}, rep.practice.length ? "prepgap has no problems listed for your first topics yet. Use the \u201CAll on LeetCode\u201D links below."
         : "Every target in this goal is met, so no problem is picked. Raise the goal in Your plan (more weeks, company topics) to see more.")]));
   const box = $("thenList"); box.replaceChildren();
   $("thenCard").hidden = !rep.practice.length;
@@ -849,13 +853,13 @@ function renderPractice() {
   rep.practice.forEach((t, i) => {
     const g = by.get(t.topic);
     box.append(el("div", {class: "pq-g", id: "pq-" + i, tabindex: "-1"},
-      el("span", null, el("b", null, t.topic), g.custom ? customTag() : null, g.custom ? " " : null, el("span", {class: "num"}, `${g.solved} / ${g.target} solved \u00B7 weight ${g.weight}` + (g.inPaste ? "" : " \u00B7 not in your paste")
+      el("span", null, el("b", null, t.topic), g.custom ? customTag() : null, g.custom ? " " : null, el("span", {class: "num"}, `${g.solved} / ${g.target} solved \u00B7 weight ${g.weight} of 5` + (g.inPaste ? "" : " \u00B7 not in your paste")
         + (t.solved_here_count ? ` \u00B7 ${t.solved_here_count} solved here` : ""))),
       // No link for a typed topic: its tag page on LeetCode is a guess.
       g.custom ? null : ext(t.topic_url, null, el("span", {class: "vh"}, `${t.topic}: `), "All on LeetCode", ico("ext"))));
     const items = t.problems.filter(p => !lead || p !== lead.p);
     if (!t.problems.length) box.append(el("p", {class: "pq-none"}, g.custom ? "A topic you typed: prepgap has no problems for it. If it was a misspelling, correct it under Goal in Your plan."
-      : "No curated problems for this topic yet. Use the topic link."));
+      : "prepgap has no problems listed for this topic yet. Use \u201CAll on LeetCode\u201D above."));
     else if (items.length) box.append(el("ol", {class: "pq-list"}, ...items.map(p => queueRow(p, t.topic, ++n))));
     else box.append(el("p", {class: "pq-none"}, "Its first problem is the one above."));
     if (t.also_counts_toward.length) box.append(el("p", {class: "pq-also"}, `Usually also counts toward ${list(t.also_counts_toward)}.`));
@@ -969,9 +973,9 @@ function sendTarget(box, target) {
       setMsg("targetsMsg", "");
       // Our own refusals are sentences; a schema error is not, so it gets the rule instead.
       const lim = targetLimits();
-      const text = e.status === 422 && !/^[a-z_]+: /.test(e.message) ? e.message
+      const text = e.status === 422 && !e.schema ? e.message
         : e.status === 422 ? `Enter the target for ${topic} as a whole number from ${lim.min} to ${lim.max}.`
-        : unsure(e) || !e.status ? unconfirmed(e).message : `The target for ${topic} was not saved (HTTP ${e.status}). Try again.`;
+        : unsure(e) || !e.status ? unconfirmed(e).message : `The target for ${topic} was not saved (error ${e.status}). Try again in a moment.`;
       setErr("targetsErr", text, box.id);
     } finally { li.removeAttribute("aria-busy"); }
   });
@@ -1018,7 +1022,7 @@ $("targetsReset").addEventListener("click", async () => {
     $("h-targets").focus({preventScroll: true});   // the button is gone: leave the keyboard at the top of the card
   } catch (e) {
     busy(btn, false);
-    if (!e.shown && asked === epoch) setErr("targetsErr", unsure(e) || !e.status ? unconfirmed(e).message : `The targets were not reset (HTTP ${e.status}). Try again.`);
+    if (!e.shown && asked === epoch) setErr("targetsErr", unsure(e) || !e.status ? unconfirmed(e).message : `The targets were not reset (error ${e.status}). Try again in a moment.`);
   }
 });
 
@@ -1177,23 +1181,23 @@ function renderCf(d, synced) {
   if (d.weak_tags.length) {
     const max = Math.max(...d.weak_tags.map(w => w.attempted));
     weak.append(el("ul", {class: "cf-bars"}, ...d.weak_tags.map(w => el("li", null, el("span", {class: "tagname"}, w.tag),
-        el("span", {class: "nums num"}, `${w.solved} of ${w.attempted} solved \u00B7 ${Math.round(w.solve_rate * 100)}% (upper estimate ${Math.round(w.rate_upper * 100)}%)`),
+        el("span", {class: "nums num"}, `${w.solved} of ${w.attempted} solved \u00B7 ${Math.round(w.solve_rate * 100)}% (likely no higher than ${Math.round(w.rate_upper * 100)}%)`),
         el("span", {class: "bar2", "aria-hidden": "true"}, width(el("span", {class: "att"}, width(el("span", {class: "sol"}), w.solve_rate)), w.attempted / max))))),
       el("p", {class: "cf-key"}, el("span", null, el("i", {class: "att", "aria-hidden": "true"}), `Attempted (longest bar: ${max})`), el("span", null, el("i", {"aria-hidden": "true"}), "Solved")),
       el("details", {class: "more"}, el("summary", null, "How tags are ranked"), el("div", null, el("p", null, d.note))));
-  } else weak.append(el("p", {class: "note"}, `No tag qualifies: a tag needs ${d.min_attempted}+ attempted problems and a solve rate below 100% (provisional rule). Suggestions follow your LeetCode gap topics instead.`));
+  } else weak.append(el("p", {class: "note"}, `No weak tag found. A tag is listed only after ${d.min_attempted} or more attempted problems with at least one unsolved (our own rule, an estimate). The suggestions below follow the LeetCode topics where you are missing the most.`));
   out.append(weak);
   const sug = el("section", null, el("h4", null, "Suggested problems"),
-    el("p", {class: "note"}, "Provisional rating band: your median up to 200 above it, or 800-1200 without history."));
+    el("p", {class: "note"}, "Rating range (an estimate): from your median to 200 above it, or 800 to 1200 if you have no rated solved problems."));
   for (const g of d.suggestions) {
     // Name the Codeforces tag that was really queried: "Backtracking" problems are in fact "brute force" results.
-    sug.append(el("p", {class: "cf-sh num"}, el("b", null, g.basis === "gap-topic" ? `${g.for} \u2192 ${g.cf_tag}` : g.cf_tag),
-      ` \u00B7 ${g.basis === "gap-topic" ? "closest tag, approximate \u00B7 " : ""}rating ${g.lo}-${g.hi}`));
+    sug.append(el("p", {class: "cf-sh num"}, el("b", null, g.basis === "gap-topic" ? `${g.for}: closest tag ${g.cf_tag}` : g.cf_tag),
+      ` \u00B7 ${g.basis === "gap-topic" ? "an estimate \u00B7 " : ""}rating ${g.lo} to ${g.hi}`));
     sug.append(el("ul", {class: "cf-list"}, ...(g.problems.length
       ? g.problems.map(p => el("li", null, el("span", {class: "cf-t"}, ext(p.url, null, p.name)), el("span", {class: "cf-r num"}, String(p.rating))))
-      : [el("li", null, el("span", {class: "note"}, "No unsolved problem found in this band."))])));
+      : [el("li", null, el("span", {class: "note"}, "No unsolved problem found in this range."))])));
   }
-  if (!d.suggestions.length) sug.append(el("p", {class: "note"}, "None available."));
+  if (!d.suggestions.length) sug.append(el("p", {class: "note"}, "No suggestions this time."));
   out.append(sug);
   $("cfEmpty").hidden = true;
   $("cf").replaceChildren(out);
@@ -1258,15 +1262,17 @@ onSubmit("goalForm", "saveProfile", {err: "profileErr", clear: [["profileErr"], 
   return done;
 });
 const DIFF = [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]];
-onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "skills"], ["diffErr", "easy"], ["diffErr", "medium"], ["diffErr", "hard"]], msg: "skillsMsg", working: "Reading"}, async () => {
+onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "skills"], ["diffErr", "easy"], ["diffErr", "medium"], ["diffErr", "hard"]], msg: "skillsMsg", working: "Saving"}, async () => {
   const body = {text: $("skills").value};
   if (!body.text.trim()) throw fieldError("Paste your Skills panel text first, or load the example data.", "skillsErr", "skills");
+  if (Array.from(body.text).length > 20000) throw fieldError("That paste is longer than 20,000 characters. Paste only the Skills panel.", "skillsErr", "skills");
   // Each count must be a whole number, 0 or more; the error goes to the box that is wrong.
   const counts = {};
   for (const [id, key] of DIFF) {
     const raw = $(id).value.trim(), n = Number(raw);
     if ($(id).validity.badInput || (raw && (!Number.isInteger(n) || n < 0)))
       throw fieldError(`${key} must be a whole number, 0 or more.`, "diffErr", id);
+    if (n > 100000) throw fieldError(`${key} must be 100,000 or less.`, "diffErr", id);
     counts[key] = raw ? n : 0;
   }
   // Send the difficulty split only if at least one box was filled: all-empty means "not given", not "zero".
@@ -1310,10 +1316,10 @@ onSubmit("cfForm", "syncCf", {err: "cfErr", clear: [["cfErr", "handle"]], msg: "
   }
   catch (e) {
     if (e.shown) throw e;
-    // Codeforces answers an unknown handle with HTTP 400, which the server passes on as a 502.
-    const unknown = e.status === 502 && /HTTP Error 400/.test(e.message);
+    // Codeforces answers an unknown handle with HTTP 400, which the server passes on as a 502 with its own sentence.
+    const unknown = e.status === 502 && /does not know that handle/.test(e.message);
     // Only a wrong handle marks the field; a rate limit or an outage is not the handle's fault.
-    throw fieldError(unknown ? `Codeforces does not know the handle "${handle}". Check the spelling.` : e.message, "cfErr", unknown || e.status === 422 ? "handle" : undefined);
+    throw fieldError(unknown ? `Codeforces does not know the handle \u201C${handle}\u201D. Check the spelling.` : e.message, "cfErr", unknown || e.status === 422 ? "handle" : undefined);
   }
   finally { clearInterval(cfTimer); $("cfProgress").hidden = true; setMsg("cfMsg", ""); }
   return `Synced ${handle}.`;
@@ -1334,7 +1340,7 @@ for (const [id, err] of [["loginUser", "loginUserErr"], ["loginPass", "loginPass
 $("skills").addEventListener("input", () => { $("exampleTag").hidden = true; skillsDraft = !!$("skills").value.trim(); savedNote($("skillsSaved").textContent); });
 
 // Example data: the text of data/skills_sample.txt. It only fills the form;
-// nothing is stored until the user presses "Read the paste".
+// nothing is stored until the user presses "Save paste".
 const EXAMPLE = ["Advanced", "Dynamic Programming x17", "Divide and Conquer x8", "Backtracking x6", "Quickselect x2", "Trie x2",
   "Monotonic Stack x2", "Data Stream x1", "Game Theory x1", "Intermediate", "Math x79", "Hash Table x55", "Database x28",
   "Bit Manipulation x27", "Binary Search x26", "Greedy x22", "Recursion x12", "Sliding Window x7", "Fundamental", "Array x121",
@@ -1344,7 +1350,7 @@ $("example").addEventListener("click", () => {
   $("exampleTag").hidden = false; setErr("skillsErr", "", "skills"); setErr("diffErr", "");
   skillsDraft = true; savedNote($("skillsSaved").textContent);
   for (const [id] of DIFF) $(id).removeAttribute("aria-invalid");
-  setMsg("skillsMsg", "Example filled in. Nothing is saved until you press Read the paste.");
+  setMsg("skillsMsg", "Example filled in. Nothing is saved until you press Save paste.");
   $("saveSkills").focus();
 });
 
@@ -1513,7 +1519,7 @@ for (const t of TABS) {
     if (to) { ev.preventDefault(); selectTab(to, true); }
   });
 }
-// Every "Create account", "Sign in" and "Open the app" on the landing page leads to the card.
+// Every "Create account" and "Sign in" on the landing page leads to the card.
 document.addEventListener("click", ev => {
   const a = ev.target.closest("a[data-auth]");
   if (!a || me) return;
@@ -1711,9 +1717,9 @@ document.addEventListener("visibilitychange", async () => {
 // put on the page: anyone can craft a link with any query they like, and
 // showing it would let them put their own words in our sign-in form.
 const AUTH_ERRORS = {
-  denied: "Sign-in was cancelled at the provider. Nothing was changed.",
+  denied: "Sign-in was cancelled on the Google or GitHub page. Nothing was changed.",
   state: "That sign-in attempt expired or did not start in this browser. Try again.",
-  failed: "The provider could not confirm who you are. Try again in a minute.",
+  failed: "Google or GitHub could not confirm your account. Try again in a minute.",
   limit: "Too many sign-in attempts from this network. Try again later.",
 };
 function takeAuthError() {
@@ -1721,7 +1727,7 @@ function takeAuthError() {
   if (code === null) return "";
   // Clean the address bar, so a reload or a bookmark does not repeat the message.
   history.replaceState(null, "", location.pathname);
-  return Object.hasOwn(AUTH_ERRORS, code) ? AUTH_ERRORS[code] : "Sign-in with the provider did not finish. Try again.";
+  return Object.hasOwn(AUTH_ERRORS, code) ? AUTH_ERRORS[code] : "Sign-in with Google or GitHub did not finish. Try again.";
 }
 // Only one way of signing in runs at a time: while one request is in flight the
 // other buttons (both forms' and both providers') are aria-disabled, so a second

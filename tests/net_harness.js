@@ -116,13 +116,16 @@ const cases = {
       [{status: 429, json: {detail: "Too many attempts."}, headers: {"Retry-After": "2"}}, "http", "Too many attempts."],
       [{status: 500, text: "Internal Server Error"}, "http", "Something went wrong on the server, so this was not done (error 500). Try again in a moment."],
       [{status: 401, json: {detail: "Sign in first."}}, "auth", "Sign in first."],
-      [{status: 422, json: {detail: [{loc: ["body", "weeks"], msg: "must be a whole number"}]}}, "http", "weeks: must be a whole number"],
+      [{status: 422, json: {detail: [{loc: ["body", "weeks"], msg: "must be a whole number"}]}}, "http", "Some of what was sent is not valid. Check the form and try again."],
     ]) {
       const w = world([step, {status: 200, json: {}}]);
       const r = w.run("/api/me/report");
       await w.advance(60000);
       assert.equal(w.calls.length, 1, message);
       assert.equal(r.error.kind, kind); assert.equal(r.error.message, message); assert.equal(r.error.status, step.status);
+      // Only a schema error is marked as one, and it names the fields without showing the validator's text.
+      assert.equal(r.error.schema === true, Array.isArray(step.json && step.json.detail), message);
+      if (r.error.schema) assert.deepEqual(r.error.fields, ["weeks"]);
     }
   },
   async "a POST is sent exactly once, whatever goes wrong"() {
@@ -202,8 +205,9 @@ const cases = {
       assert.ok(!/Proxy Status Text|Gateway|html/i.test(r.error.message), r.error.message);
       assert.equal(r.error.kind, status >= 502 ? "waking" : "http");
     }
-    const e = net.classify(502, {detail: "HTTP Error 400"}, null);    // our own 502 (Codeforces refused) keeps its detail
-    assert.equal(e.kind, "http"); assert.equal(e.message, "HTTP Error 400"); assert.equal(e.retry, false);
+    const refused = "Codeforces request failed: it does not know that handle. Check the spelling.";
+    const e = net.classify(502, {detail: refused}, null);    // our own 502 (Codeforces refused) keeps its detail
+    assert.equal(e.kind, "http"); assert.equal(e.message, refused); assert.equal(e.retry, false);
   },
   async "a 200 that is not JSON is not taken for an answer"() {
     const w = world([{status: 200, text: "<html>waking</html>"}, {status: 200, json: {ok: 1}}]);
