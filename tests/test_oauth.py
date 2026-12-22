@@ -565,6 +565,45 @@ class SecretsTest(OAuthBase):
         self.assertIn('"GET /api/auth/me HTTP', line("/api/auth/me"))
 
 
+class TwoAddressesTest(OAuthBase):
+    """PREPGAP_ALT_BASE_URL: the same app under a second address."""
+    ALT = "https://alt.example"
+    ENV = {**ENV, "PREPGAP_ALT_BASE_URL": ALT,
+           "ALT_GITHUB_CLIENT_ID": "alt-github-id", "ALT_GITHUB_CLIENT_SECRET": "alt-github-secret-NOT-REAL"}
+
+    def params(self, provider, host):
+        r = self.c.post(f"/api/auth/{provider}/start", json={}, headers={"Host": host})
+        self.assertEqual(r.status_code, 200, r.text)
+        return {k: v[0] for k, v in parse_qs(urlsplit(r.json()["url"]).query).items()}
+
+    def test_each_address_gets_its_own_callback(self):
+        q = self.params("google", "alt.example")
+        self.assertEqual((q["client_id"], q["redirect_uri"]),
+                         ("google-client-id", self.ALT + "/api/auth/google/callback"))   # Google: same client
+        q = self.params("github", "alt.example")
+        self.assertEqual((q["client_id"], q["redirect_uri"]),
+                         ("alt-github-id", self.ALT + "/api/auth/github/callback"))      # an ALT_ client overrides the main one
+        q = self.params("github", "prepgap.example")
+        self.assertEqual((q["client_id"], q["redirect_uri"]),
+                         ("github-client-id", BASE + "/api/auth/github/callback"))
+
+    def test_an_unknown_host_still_gets_the_main_callback(self):
+        q = self.params("google", "evil.example")
+        self.assertEqual(q["redirect_uri"], BASE + "/api/auth/google/callback")
+
+    def test_load_alt(self):
+        host, found = oauth.load_alt(self.ENV, FAKE)
+        self.assertEqual((host, set(found)), ("alt.example", {"google", "github"}))
+        self.assertNotIn("NOT-REAL", repr(found))
+        # Without ALT_ values the main client is reused on the second address.
+        env = {k: v for k, v in self.ENV.items() if not k.startswith("ALT_")}
+        again = oauth.load_alt(env, FAKE)[1]
+        self.assertEqual((again["github"].client_id, again["github"].redirect_uri),
+                         ("github-client-id", self.ALT + "/api/auth/github/callback"))
+        for bad in ("", "http://alt.example", "https://alt.example/app", BASE):
+            self.assertEqual(oauth.load_alt({**self.ENV, "PREPGAP_ALT_BASE_URL": bad}, FAKE), ("", {}), bad)
+
+
 class RealRequestTest(unittest.TestCase):
     """oauth._request itself, without the fake. Still no network: every case
     here fails before a connection would be opened."""

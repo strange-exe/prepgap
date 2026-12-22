@@ -156,7 +156,7 @@ class ForwardedForProductionTest(test_auth.Base):
         self.assertEqual(pick(["6.6.6.6, 203.0.113.9"], "10.0.0.1", 1), "203.0.113.9")
         self.assertEqual(pick(["6.6.6.6, 203.0.113.9, 10.9.9.9"], "10.0.0.1", 2), "203.0.113.9")
         self.assertEqual(pick(["6.6.6.6", "203.0.113.9"], "10.0.0.1", 1), "203.0.113.9")     # two header lines
-        self.assertEqual(pick(["2001:DB8::1"], "10.0.0.1", 1), "2001:db8::1")
+        self.assertEqual(pick(["2001:DB8::1"], "10.0.0.1", 1), "2001:db8::/64")
         # Not through the expected proxies, or not an address: the socket's peer.
         for header in ([], [""], ["not an address"], ["x" * 5000], ["1.2.3.4, "]):
             self.assertEqual(pick(header, "10.0.0.1", 1), "10.0.0.1", header)
@@ -617,3 +617,25 @@ class CodeforcesSlotTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ClientIpHeader(unittest.TestCase):
+    """PREPGAP_CLIENT_IP_HEADER: the address a CDN reports (Render + Cloudflare)."""
+
+    def test_setting(self):
+        from prepgap import config
+        self.assertEqual(config.client_ip_header({}), "")
+        self.assertEqual(config.client_ip_header({"PREPGAP_CLIENT_IP_HEADER": " CF-Connecting-IP "}), "cf-connecting-ip")
+        self.assertIsNone(config.client_ip_header({"PREPGAP_CLIENT_IP_HEADER": "X-Forwarded-For"}))
+
+    def test_header_address(self):
+        from prepgap import config
+        self.assertEqual(config.header_address(["203.0.113.9"]), "203.0.113.9")
+        self.assertIsNone(config.header_address([]))
+        self.assertIsNone(config.header_address(["203.0.113.9", "203.0.113.10"]))
+        self.assertIsNone(config.header_address(["not an address"]))
+        # IPv6 is counted per /64: one customer can use any address in theirs.
+        self.assertEqual(config.header_address(["2001:db8:1:2:aaaa::1"]),
+                         config.header_address(["2001:db8:1:2:bbbb::2"]))
+        self.assertNotEqual(config.header_address(["2001:db8:1:2::1"]),
+                            config.header_address(["2001:db8:1:3::1"]))

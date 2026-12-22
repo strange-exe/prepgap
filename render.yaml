@@ -25,6 +25,11 @@ services:
     envVars:
       - key: PREPGAP_ENV
         value: production
+      # Render's traffic comes through Cloudflare, which sets this header to
+      # the visitor's address and rejects requests that already carry it. The
+      # login limits count by it (docs/DEPLOY.md, "The client address").
+      - key: PREPGAP_CLIENT_IP_HEADER
+        value: CF-Connecting-IP
       # The Python version the test suite was run with.
       - key: PYTHON_VERSION
         value: "3.13.18"
@@ -43,4 +48,7 @@ services:
       - key: GITHUB_CLIENT_ID
         sync: false
       - key: GITHUB_CLIENT_SECRET
+        sync: false
+      # Optional second address (docs/DEPLOY.md, "Two addresses").
+      - key: PREPGAP_ALT_BASE_URL
         sync: false

@@ -47,6 +47,9 @@ def production_problems(environ) -> list[str]:
         # Guessing here would silently change whose address the limits count.
         problems.append("PREPGAP_TRUSTED_PROXY_HOPS must be a whole number from 1 to 10 "
                         "(how many proxies stand in front of the app; default 1).")
+    if client_ip_header(environ) is None:
+        problems.append("PREPGAP_CLIENT_IP_HEADER must be empty or one of: "
+                        + ", ".join(CLIENT_IP_HEADERS) + ".")
     return problems
 
 
@@ -120,7 +123,49 @@ def client_address(forwarded_for: list[str], peer: str, hops: int) -> str:
     entries = [e.strip() for value in forwarded_for for e in value.split(",")]
     if len(entries) >= hops:
         try:
-            return str(ipaddress.ip_address(entries[-hops]))
+            return throttle_address(entries[-hops])
         except ValueError:
             pass
     return peer
+
+
+def throttle_address(text: str) -> str:
+    """One counting key per client. Raises ValueError if `text` is no address.
+
+    An IPv6 customer is normally handed a whole /64 (2**64 addresses) and can
+    change address within it at will, so IPv6 is counted per /64 network.
+    """
+    ip = ipaddress.ip_address(text.strip())
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            return str(ip.ipv4_mapped)
+        return str(ipaddress.ip_network((ip, 64), strict=False).network_address) + "/64"
+    return str(ip)
+
+
+# Headers a CDN in front of the host sets to the address it saw. Only safe
+# when EVERY public request passes through that CDN and the CDN refuses or
+# overwrites a client-sent copy. On Render both hold for CF-Connecting-IP:
+# Cloudflare answers 403 (error 1000) to a request that already carries it
+# (checked against the live service on 2026-12-22).
+CLIENT_IP_HEADERS = ("cf-connecting-ip",)
+
+
+def client_ip_header(environ) -> str | None:
+    """The header to read the client address from (PREPGAP_CLIENT_IP_HEADER),
+    lower-cased; "" if unset; None if the value is not one we know is safe."""
+    raw = environ.get("PREPGAP_CLIENT_IP_HEADER", "").strip().lower()
+    if not raw:
+        return ""
+    return raw if raw in CLIENT_IP_HEADERS else None
+
+
+def header_address(values: list[str]) -> str | None:
+    """The address from a CDN header, or None unless there is exactly one
+    value and it is an IP address (then the caller falls back)."""
+    if len(values) != 1:
+        return None
+    try:
+        return throttle_address(values[0])
+    except ValueError:
+        return None

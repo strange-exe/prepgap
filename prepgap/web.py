@@ -295,9 +295,13 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             store = Store(os.environ.get("PREPGAP_DB", "prepgap.db"))
     # Enabled sign-in providers, read once from the environment. Empty = all off.
     providers = oauth.load(os.environ, oauth_endpoints)
+    # An optional second address with its own callback URLs (oauth.load_alt).
+    alt_host, alt_providers = oauth.load_alt(os.environ, oauth_endpoints)
     # In production X-Forwarded-For is read counting this many entries from
     # the right (config.client_address explains why from the right).
     proxy_hops = config.trusted_proxy_hops(os.environ) or config.DEFAULT_PROXY_HOPS
+    # If set, a CDN header is preferred over X-Forwarded-For (config.CLIENT_IP_HEADERS).
+    ip_header = config.client_ip_header(os.environ) or ""
 
     def flow_cookies(provider: str) -> tuple[str, str]:
         """Names of the two short-lived cookies of a sign-in in progress:
@@ -464,6 +468,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         peer = request.client.host if request.client else "unknown"
         if not production:
             return peer
+        if ip_header:
+            found = config.header_address(request.headers.getlist(ip_header))
+            if found:
+                return found
         return config.client_address(request.headers.getlist("x-forwarded-for"), peer, proxy_hops)
 
     def reserve(wanted: list[tuple[str, int, int]], t: int) -> None:
@@ -622,11 +630,20 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         return {"deleted": True}
 
     # --- sign in with a provider (oauth.py explains the flow) ---------------------
-    def provider_or_404(name: str) -> oauth.Provider:
-        if name not in providers:
+    def providers_for(request: Request) -> dict[str, oauth.Provider]:
+        # The Host header only CHOOSES between the two configured sets; it is
+        # never copied into a callback address. A forged or unknown Host gets
+        # the main set, whose callback is PREPGAP_BASE_URL.
+        if alt_host and request.headers.get("host", "").lower() == alt_host:
+            return alt_providers
+        return providers
+
+    def provider_or_404(name: str, request: Request) -> oauth.Provider:
+        available = providers_for(request)
+        if name not in available:
             # The same answer for "switched off" and "no such provider".
             raise HTTPException(404, "not configured")
-        return providers[name]
+        return available[name]
 
     def flow_cookie(response: Response, name: str, value: str) -> None:
         response.set_cookie(
@@ -651,9 +668,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         return response
 
     @app.get("/api/auth/providers")
-    def auth_providers():
+    def auth_providers(request: Request):
         # Public: the sign-in view asks which buttons to show. Names only.
-        return {name: name in providers for name in oauth.ENDPOINTS}
+        available = providers_for(request)
+        return {name: name in available for name in oauth.ENDPOINTS}
 
     # POST, not GET. As a GET link, ANY website could send a visitor here
     # (<a>, <img>, a redirect): the provider, already authorised, bounced the
@@ -662,8 +680,8 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     # like every other write, so only this app's own page can start a
     # sign-in. The page then navigates to the returned address itself.
     @app.post("/api/auth/{provider}/start")
-    def oauth_start(provider: str, response: Response):
-        p = provider_or_404(provider)
+    def oauth_start(provider: str, request: Request, response: Response):
+        p = provider_or_404(provider, request)
         state_cookie, pkce_cookie = flow_cookies(provider)
         state = oauth.new_state()
         verifier = oauth.new_verifier() if p.endpoints.pkce else None
@@ -688,7 +706,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         cookie, and in production cannot set it either (flow_cookies explains
         the __Host- prefix and what remains open on http://localhost).
         """
-        p = provider_or_404(provider)
+        p = provider_or_404(provider, request)
         state_cookie, pkce_cookie = flow_cookies(provider)
         q = request.query_params
         t = auth.now()

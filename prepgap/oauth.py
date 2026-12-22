@@ -110,6 +110,41 @@ class Provider:
         return f"Provider({self.name})"
 
 
+# A second address for the same app (PREPGAP_ALT_BASE_URL), for example the
+# host's own name next to a custom domain. Sign-in must start and finish on
+# ONE address (the state cookie is bound to the host), so each address needs
+# its own callback URL. Google and GitHub both let one client list several
+# redirect URIs (GitHub: up to 10, seen in its settings page on 2026-12-22),
+# so the main client is reused. ALT_<NAME>_CLIENT_ID / _SECRET override it for
+# a provider that needs a separate client per address.
+# Accounts are found by the provider's own user id, so a person reaches the
+# same account from both addresses.
+
+
+def load_alt(environ, endpoints: dict[str, Endpoints] | None = None) -> tuple[str, dict[str, Provider]]:
+    """(host of the second address, its providers). ("", {}) when not set or unusable."""
+    endpoints = ENDPOINTS if endpoints is None else endpoints
+    base = environ.get("PREPGAP_ALT_BASE_URL", "").strip().rstrip("/")
+    if not base:
+        return "", {}
+    problem = base_url_problem(base)
+    if problem is None and base == environ.get("PREPGAP_BASE_URL", "").strip().rstrip("/"):
+        problem = "it is the same as PREPGAP_BASE_URL"
+    if problem:
+        log.warning("PREPGAP_ALT_BASE_URL is ignored: %s.", problem)
+        return "", {}
+    found = {}
+    for name in endpoints:
+        pairs = [(f"ALT_{name.upper()}_CLIENT_ID", f"ALT_{name.upper()}_CLIENT_SECRET"),
+                 (f"{name.upper()}_CLIENT_ID", f"{name.upper()}_CLIENT_SECRET")]
+        for id_key, secret_key in pairs:
+            cid, secret = environ.get(id_key, "").strip(), environ.get(secret_key, "").strip()
+            if cid and secret:
+                found[name] = Provider(name, cid, secret, f"{base}/api/auth/{name}/callback", endpoints[name])
+                break
+    return urllib.parse.urlsplit(base).netloc.lower(), found
+
+
 class OAuthError(Exception):
     """A sign-in step failed. The message names the step and never contains a
     token, a code or a secret, so it is safe to log."""
