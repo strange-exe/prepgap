@@ -73,8 +73,40 @@ All of the following are hand-written starting points, not measured data:
 - catalog slugs and difficulty labels, written from memory and never checked
   against leetcode.com (by the no-request rule). Click through before relying on them.
 
-To edit: list topics under a company, change the timeline, or pass your own
-goal as JSON on the command line (`--goal-file`, `{"Topic": [weight, target]}`).
+To edit: list topics under a company, change the timeline, set your own
+target for a topic (below), or pass your own goal as JSON on the command line
+(`--goal-file`, `{"Topic": [weight, target]}`).
+
+### Your own target for a topic
+
+In **Your plan**, the Targets card has one number box per goal topic. Type a
+number and press Enter (or leave the box): it is saved at once and replaces
+the estimate for that topic. Reset, or an empty box, returns the topic to the
+estimate; "Reset all to estimates" does so for every topic.
+
+- The number you set replaces the **target only**. The weight stays, so a
+  company topic still gains its point.
+- It is used as typed: not scaled by the weeks left and not raised to the
+  floor of 3 that scaled estimates have. Changing the weeks moves the
+  estimates and leaves your numbers alone.
+- Only a topic that is in your goal can be edited (a preset topic, or one you
+  listed under a company). When a topic leaves the goal, because the role
+  changed or the company topic was removed, its edited target is removed with
+  it and the "Goal saved" message names it. It does not come back if the
+  topic does.
+- Lowering a target raises "of target covered" without any new solve. That is
+  what the number means, but it is not progress.
+- A whole number from 1 to 500, and at most 100 edited targets per account.
+  Both limits are provisional guesses (`goals.TARGET_MAX`,
+  `goals.MAX_TARGET_OVERRIDES`).
+- Stored inside the profile row (`"targets": {"Graph": 20}`), so it needs no
+  schema change and is deleted with the account. Routes:
+  `POST /api/me/targets` with `{"topic": "Graph", "target": 20}` (or
+  `"target": null` to reset one) and `POST /api/me/targets/reset` with `{}`.
+  In the report each gap row carries `estimate` and `edited`.
+
+Not built: editing a **weight**, and removing a topic from the goal (a target
+of 0 is refused).
 
 ## Run
 
@@ -125,7 +157,7 @@ PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 
 | File | Role |
 | --- | --- |
 | `prepgap/importer.py` | parses the pasted Skills panel |
-| `prepgap/goals.py` | role presets, `Profile`, `build_goal` |
+| `prepgap/goals.py` | role presets, `Profile`, `base_goal` (the estimates), `build_goal` (with the targets a user set) |
 | `prepgap/report.py` | gap scoring |
 | `prepgap/insights.py` | rule-based insights |
 | `prepgap/catalog.py`, `data/catalog/` | curated problems and original hints |
@@ -459,8 +491,12 @@ a TLS connection and a reconnect after the server side was killed. It has
   those labels. The owner should click through all 126 links before sharing.
 - The practice list starts from Easy when the pasted count for a topic is
   below 5, even for someone experienced overall.
-- Weights cannot yet be edited per topic in the web page, only through company
-  topics, the timeline, or `--goal-file` in the CLI.
+- A target can be set per topic in the web page (see "Your own target for a
+  topic"); a weight cannot, only through company topics or `--goal-file` in
+  the CLI. A topic cannot be removed from a goal.
+- Two saves of the same profile are made one after another by the database
+  only on Postgres and inside one server process on SQLite. Two processes
+  sharing one SQLite file could still overwrite each other's change.
 - The catalog has 126 problems whose primary topics are the 21 `sde-general`
   topics. Prefix Sum, Sorting, Shortest Path, Design and Queue are covered only
   by tags on those problems (one to five each). Math, Number Theory,
@@ -490,7 +526,8 @@ a TLS connection and a reconnect after the server side was killed. It has
      and 5-10 profiles can only show a large difference.
    The same comparison is needed for `cf.rank_weak` against `cf.weak_tags`.
 3. Use the hint log: does hint depth on a topic fall over time?
-4. Per-topic weight and target editing in the page.
+4. Per-topic target editing: done (see "Your own target for a topic").
+   Next: editing a weight, and removing a topic from the goal.
 5. Skills history view (snapshots are already stored on every paste).
 6. Catalog entries for the topics the other presets add.
 7. Backups: a scheduled export, and a backup step before each schema migration
