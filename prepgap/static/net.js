@@ -176,7 +176,12 @@
       const ctl = new AbortController();
       const timer = later(() => ctl.abort(), TIMING.postTimeout);
       Promise.resolve().then(() => doFetch("/healthz", {signal: ctl.signal, cache: "no-store"}))
-        .then(r => { if (r.ok) answered = now(); }, () => {})
+        .then(r => {
+          if (r.ok) answered = now();
+          // The answer's text is not needed. Dropping it tells the browser the
+          // request is over, so it does not sit open as "still loading".
+          if (r.body) r.body.cancel().catch(() => {});
+        }, () => {})
         .then(() => cancel(timer));
       return true;
     }
