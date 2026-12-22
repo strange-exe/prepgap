@@ -3,7 +3,7 @@
 A small interview-preparation tool: you say what you are preparing for, paste
 your LeetCode Skills panel, and it shows which topics are under-practised
 relative to that goal, with a short list of problems and stepwise hints for
-each. It is an education and portfolio project, not a product.
+each.
 
 It runs at https://prepgap.abhinesh.codes.
 

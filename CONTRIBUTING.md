@@ -1,7 +1,7 @@
 # Contributing to prepgap
 
-prepgap is a personal education and portfolio project. It is free to use, and
-suggestions and contributions are welcome. It is not open source: the code is
+prepgap is free to use, and suggestions and contributions are welcome. It is
+not open source: the code is
 licensed under the [PolyForm Strict License 1.0.0](LICENSE), which allows
 non-commercial use but not redistribution or modified versions.
 

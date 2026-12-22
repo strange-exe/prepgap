@@ -315,7 +315,7 @@ html.js .hl-ctrl { display: flex; justify-content: center; align-items: center; 
 .numc dd { margin: 20px auto 0; max-width: 32ch; font-size: clamp(17px, 1.46vw, 21px); line-height: 1.38; font-weight: 600; letter-spacing: -0.012em; color: var(--ink-3); text-wrap: pretty; }
 .numc dd b { color: var(--ink); font-weight: 600; }
 
-/* ---------- closer look at a hint: the one band on the other ground ---------- */
+/* ---------- closer look at a hint: a band one step off the page ground ---------- */
 .band { margin-top: var(--sec); background: var(--band); padding-bottom: 96px; }
 .demo-stage { width: min(780px, 100% - 48px); margin: 56px auto 0; display: grid; justify-items: center; }
 .demo-tabs-w { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
