@@ -18,6 +18,13 @@
 .ov { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 20px; align-items: start; }
 .ov-head { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.72fr); gap: 40px; align-items: end; padding: 6px 4px 14px; }
 .ov-rail { display: grid; gap: 20px; }
+/* In the markup Fix first and Today's problem come before the coverage card, which is the order a phone shows them in,
+   so Tab and a screen reader follow what is on screen there. Side by side, coverage keeps the wide left column. */
+.ov { grid-auto-flow: dense; }
+/* the note takes a whole row (so nothing is packed in beside it) and stays as wide as the left column: 348px rail + 20px gap */
+.ov > .ov-note { grid-column: 1 / -1; margin-right: 368px; }
+.ov > .ov-rail { grid-column: 2; }
+.ov > .ov-cov { grid-column: 1; }
 /* the coverage card is as tall as the two cards beside it, with its note on the floor of the card: the row ends on one line */
 .ov > .ov-cov { align-self: stretch; display: flex; flex-direction: column; }
 .ov-cov > figure { flex: 1; }
@@ -90,6 +97,8 @@
   .shell { grid-template-columns: 208px minmax(0, 1fr); }
   .app main { padding: 0 28px 56px; }
   .ov, .pr { grid-template-columns: minmax(0, 1fr); }
+  .ov > .ov-rail { grid-column: 1; }
+  .ov > .ov-note { margin-right: 0; }
   .ov-rail, .pr-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .ov-low { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov-low .so { grid-column: 1 / -1; }
@@ -101,13 +110,15 @@
 }
 /* phone: the sidebar becomes a bottom tab bar */
 @media (max-width: 734px) {
+  /* The bar is fixed over the page: a control scrolled into view by Tab must stop above it, not under it (WCAG 2.4.11). */
+  html { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
   .shell { display: block; }
   .shell > .side { position: fixed; top: auto; bottom: 0; left: 0; right: 0; height: auto; z-index: 20; flex-direction: row; align-items: stretch; padding: 6px 8px calc(6px + env(safe-area-inset-bottom)); border-right: 0; border-top: 1px solid var(--hair); background: color-mix(in srgb, var(--app-bg) 96%, transparent); -webkit-backdrop-filter: saturate(1.8) blur(20px); backdrop-filter: saturate(1.8) blur(20px); }
   .side-brand, .side-sep, .side-foot .avatar, .side-foot .side-user { display: none; }
   .side-nav { display: contents; }
   .side-nav a { flex: 1; display: grid; grid-template-columns: 1fr; justify-items: center; row-gap: 3px; padding: 7px 2px; text-align: center; min-height: 48px; }
   .side-nav a .ico { margin: 0; width: 20px; height: 20px; }
-  .side-nav a b { font-size: 11px; }
+  .side-nav a b { font-size: 11px; white-space: nowrap; }
   .side-nav a small { display: none; }
   .side-nav a[aria-current="page"] { background: transparent; box-shadow: none; }
   .side-foot { margin: 0; padding: 0; border: 0; align-self: center; }
@@ -481,6 +492,9 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 
 @media (max-width: 1180px) {
   .skel-grid { grid-template-columns: minmax(0, 1fr); } .skel-b { display: none; }
+  /* The account menu opens upward into the strip where a message sits (on a phone the message covered Sign out and
+     Delete account and let taps through to them): while the menu is open the message is shown at the top instead. */
+  body:has(#accountMenu:not([hidden])) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }
   .plan.is-setup { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 734px) {
@@ -536,9 +550,6 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
   .side-foot .side-acct .avatar { display: grid; }
   .side-foot .side-acct .side-user { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .menu { left: auto; right: 0; bottom: calc(100% + 14px); width: min(280px, calc(100vw - 16px)); }
-  .ov > .ov-rail { order: -1; }
-  .ov > .ov-note { order: -3; }
-  .ov > .ov-head { order: -2; }
   .tbl tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 12px 0; }
   .tbl tbody th { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
   .tbl tbody td.t-st { flex: 0 1 auto; order: 1; margin-left: auto; }

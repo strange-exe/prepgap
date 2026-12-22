@@ -226,5 +226,51 @@ class TargetRowFeedbackTest(unittest.TestCase):
         self.assertIn("delete box.dataset.sending;", block(self.js, "function sendTarget(box, target) {", "\n}"))
 
 
+class KeyboardOnAPhoneTest(unittest.TestCase):
+    def setUp(self):
+        self.js, self.page, self.css = read("app.js"), read("index.html"), read("app.css")
+        self.phone = block(self.css, "/* phone: the sidebar becomes a bottom tab bar */", "\n}")
+
+    def test_a_focused_control_stops_above_the_tab_bar(self):
+        # WCAG 2.4.11: Tab scrolled the next field to the bottom edge, exactly under the fixed bar.
+        self.assertIn(".shell > .side { position: fixed;", self.phone)
+        self.assertIn("html { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }", self.phone)
+
+    def test_tab_order_is_the_order_on_screen(self):
+        # Fix first and Today's problem were moved above the coverage card with `order` only, so focus
+        # went to the bottom of the coverage card and then jumped back up. The markup has the phone's order now.
+        ov = block(self.page, '<div class="ov" data-full>', 'class="ov-low"')
+        order = [ov.index(mark) for mark in ('id="ovNote"', 'class="ov-head"', 'class="ov-rail"', 'class="card cov ov-cov"', 'id="trendCard"')]
+        self.assertEqual(order, sorted(order))
+        self.assertNotRegex(self.css, r"\.ov > \.ov-(rail|note|head) \{ order:")
+        # Side by side on a wide screen the coverage card keeps the left column.
+        for rule in (".ov { grid-auto-flow: dense; }", ".ov > .ov-rail { grid-column: 2; }", ".ov > .ov-cov { grid-column: 1; }",
+                     ".ov > .ov-note { grid-column: 1 / -1; margin-right: 368px; }"):
+            self.assertIn(rule, self.css)
+
+    def test_a_failed_status_change_keeps_the_keyboard_on_the_problem(self):
+        body = block(self.js, "async function setStatus(", "\n}")
+        failed = body[body.index("} catch (e) {"):]
+        self.assertIn("redraw();", failed)
+        self.assertIn("followProblem(p.slug, was);", failed)
+        self.assertLess(failed.index("redraw();"), failed.index("followProblem(p.slug, was);"))
+
+    def test_a_message_does_not_cover_the_open_account_menu(self):
+        # The toast has pointer-events: none, so a tap on it reached the hidden Sign out or Delete account under it.
+        rule = "body:has(#accountMenu:not([hidden])) .toast { top: calc(12px + env(safe-area-inset-top)); bottom: auto; }"
+        self.assertIn(rule, block(self.css, "@media (max-width: 1180px) {\n  .skel-grid", "\n}"))
+
+    def test_tab_labels_and_lock_notes_do_not_break_badly_at_320(self):
+        self.assertIn(".side-nav a b { font-size: 11px; white-space: nowrap; }", self.phone)
+        self.assertIn("`opens after hint\\u00A0${i}`", self.js)
+
+    def test_an_offline_error_is_corrected_when_the_connection_returns(self):
+        back = block(self.js, 'addEventListener("online", () => {', "\n});")
+        self.assertIn('document.querySelectorAll(".err, .tg-fb")', back)
+        self.assertIn("slot.textContent === window.prepgapNet.TEXT.offline", back)
+        self.assertIn('const BACK_ONLINE = "You are connected again. Your entries are still here; save again.";', self.js)
+        self.assertIn("TEXT, UNSURE}", read("net.js"))
+
+
 if __name__ == "__main__":
     unittest.main()

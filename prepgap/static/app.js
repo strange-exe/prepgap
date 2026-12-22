@@ -351,7 +351,7 @@ function ladder(p, ctx) {
   HINT_NAMES.forEach((name, i) => {
     const revealed = i < p.max_hint, next = i === p.max_hint, key = p.slug + ":" + i;
     const label = el("span", null, name);
-    if (!revealed && !next) label.append(el("small", {class: "rung-lock"}, ico("lock"), `opens after hint ${i}`));
+    if (!revealed && !next) label.append(el("small", {class: "rung-lock"}, ico("lock"), `opens after hint\u00A0${i}`));   // no-break space: the number never wraps onto a line of its own
     const sm = el("summary", {id: `rung-${ctx}-${p.slug}-${i}`}, el("span", {class: "rung-n"}, String(i + 1)), label, ico("chev"));
     const rung = el("details", {class: "rung" + (revealed || next ? "" : " is-locked")}, sm, el("div", {class: "rung-c"}, el("p", null, revealed ? p.hints[i] : "")));
     rung.open = revealed && !closedRungs.has(key);
@@ -416,7 +416,10 @@ async function setStatus(p, v, text) {
     // The control that was used may be gone (a solved problem moves to "Solved here"): follow it there.
     if (current === "practice" && (!document.activeElement || document.activeElement === document.body)) followProblem(p.slug, v);
   } catch (e) {
-    if (!e.shown) { toast(`Could not update ${p.title}. ${e.message}`); redraw(); }   // the redraw puts the radio back on what the server holds
+    if (e.shown) return;
+    toast(`Could not update ${p.title}. ${e.message}`); redraw();   // the redraw puts the radio back on what the server holds
+    // The redraw replaced the radio that had focus: go back to the problem, on the status the server still has.
+    if (current === "practice" && (!document.activeElement || document.activeElement === document.body)) followProblem(p.slug, was);
   }
 }
 
@@ -1911,12 +1914,15 @@ $("bootRetry").addEventListener("click", () => boot(true));
 // navigator.onLine is only trusted when it says "offline" (it says "online" on
 // a network that leads nowhere). Offline is a state, not an event, so it gets a
 // line that stays for as long as it lasts instead of a toast.
+const BACK_ONLINE = "You are connected again. Your entries are still here; save again.";
 function paintOffline() {
   $("offline").textContent = navigator.onLine === false ? "You are offline. Nothing can be loaded or saved until you reconnect." : "";
 }
 addEventListener("offline", paintOffline);
 addEventListener("online", () => {
   paintOffline();
+  // A save tried while offline left "You are offline..." under its form or its row. That is no longer true.
+  for (const slot of document.querySelectorAll(".err, .tg-fb")) if (slot.textContent === window.prepgapNet.TEXT.offline) slot.textContent = BACK_ONLINE;
   // Whatever gave up while the connection was away is asked for again, without a press.
   if (!$("bootErrBox").hidden && root.classList.contains("has-session")) boot(true);
   else if (me && state === "error" && !isBusy($("retry"))) $("retry").click();
