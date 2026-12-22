@@ -5,7 +5,8 @@ Store writes every query ONCE, in one SQL dialect, and hands it to one of the
 two adapters below. Only what really differs between the engines lives here:
 
   placeholders    Store writes `?`; psycopg wants `%s` (see to_format_style).
-  auto ids        `{autoid}` in the schema becomes AUTOINCREMENT or IDENTITY.
+  auto ids        `{autoid}` in a migration becomes AUTOINCREMENT or IDENTITY.
+  schema changes  schema_change(): one transaction under an engine-level lock.
   connections     SQLite: one connection and a lock. Postgres: a few short-lived
                   connections that are replaced when the server dropped them.
   errors          both drivers' errors become IntegrityError / Unavailable.
@@ -89,9 +90,28 @@ class Sqlite:
         self._conn = sqlite3.connect(path, check_same_thread=False)
         self._lock = threading.Lock()
 
-    def create_schema(self, template: str) -> None:
-        with self._lock, self._conn:
-            self._conn.executescript(template.replace("{autoid}", self.AUTOID))
+    def schema_change(self, fn):
+        """Call fn(tx) inside ONE transaction that may change the schema, and
+        return its result (used by migrations.py).
+
+        Not run(): Python's sqlite3 opens a transaction by itself only before
+        INSERT/UPDATE/DELETE, so under run() each CREATE or ALTER would be
+        committed on its own and a migration that failed half-way would stay
+        half applied. An explicit BEGIN makes the DDL part of the transaction.
+        IMMEDIATE takes the file's write lock at once: a second process that
+        starts at the same moment waits here (up to sqlite3's 5 s default,
+        then fails with "database is locked"; starting it again is safe) and
+        afterwards sees what the first one did.
+        """
+        with self._lock:
+            self._conn.execute("BEGIN IMMEDIATE")
+            try:
+                result = fn(_SqliteTx(self._conn))
+                self._conn.commit()
+                return result
+            except BaseException:
+                self._conn.rollback()
+                raise
 
     def run(self, fn):
         """Call fn(tx) inside ONE transaction and return its result."""
@@ -176,7 +196,7 @@ class Postgres:
     MAX_IDLE = 2
     MAX_IDLE_SECONDS = 240
     # Any fixed number: all prepgap processes use the same one to take turns
-    # creating tables (see create_schema).
+    # changing the schema (see schema_change).
     SCHEMA_LOCK = 0x70726570
 
     def __init__(self, url: str, require_tls: bool = False, connect=None):
@@ -261,22 +281,31 @@ class Postgres:
                     self._checkin(conn)
                     return result
 
-    def create_schema(self, template: str) -> None:
-        def create(tx):
+    def schema_change(self, fn):
+        """Call fn(tx) inside ONE transaction that may change the schema, and
+        return its result (used by migrations.py). DDL is transactional in
+        Postgres: if fn raises, none of its statements take effect.
+
+        run() retries only when the very first statement failed, so a retry
+        cannot apply a migration twice. A failure at COMMIT raises Unavailable
+        and the start fails; the next start reads the recorded versions again.
+        """
+        def work(tx):
             # psycopg hands text back as bytes from a database whose encoding is
             # SQL_ASCII ("no encoding"). Say so at start-up, not as a puzzling
             # error on the first login. Neon databases are UTF8.
             encoding = tx.query("SHOW server_encoding")[0][0]
             if encoding != "UTF8":
                 raise RuntimeError("prepgap needs a UTF8 Postgres database (CREATE DATABASE ... ENCODING 'UTF8').")
-            # Two processes starting together could both try to create the same
-            # table, and CREATE TABLE IF NOT EXISTS is not safe against that in
-            # Postgres. This lock makes them take turns; it is released when
-            # the transaction ends.
+            # Two processes starting together must not both apply the same
+            # migration (and CREATE TABLE IF NOT EXISTS is not safe against a
+            # parallel CREATE in Postgres). This lock makes them take turns: the
+            # second waits here, then finds the first one's work recorded. It is
+            # released when the transaction ends, so it also works through a
+            # transaction-mode pooler (PgBouncer).
             tx.execute("SELECT pg_advisory_xact_lock(?)", (self.SCHEMA_LOCK,))
-            for statement in _statements(template.replace("{autoid}", self.AUTOID)):
-                tx.execute(statement)
-        self.run(create)
+            return fn(tx)
+        return self.run(work)
 
     def tables(self) -> list[str]:
         return [r[0] for r in self.run(lambda tx: tx.query(

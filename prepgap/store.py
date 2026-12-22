@@ -24,7 +24,7 @@ name somebody else's rows.
 import json
 from datetime import datetime, timezone
 
-from . import db
+from . import db, migrations
 from .db import IntegrityError
 
 STATUSES = ("todo", "attempting", "solved")
@@ -33,60 +33,8 @@ STATUSES = ("todo", "attempting", "solved")
 # without bound. 200 pastes is years of weekly use. PROVISIONAL number.
 MAX_SNAPSHOTS = 200
 
-# Created at every start with CREATE ... IF NOT EXISTS: running it twice changes
-# nothing. That is a deliberate simplification, not a migration tool: it can add
-# a missing table but can never alter an existing one (see README, "Database").
-# BIGINT for seconds-since-1970 and for user ids: Postgres' INTEGER is 32 bits
-# and runs out in 2038; in SQLite every integer is 64 bits already.
-_SCHEMA = """
-CREATE TABLE IF NOT EXISTS profile ("user" TEXT PRIMARY KEY, data TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS cf_handle ("user" TEXT PRIMARY KEY, handle TEXT NOT NULL);
--- The picture address a provider reported at the last sign-in (oauth.picture_url
--- has checked it). Its own table because `users` already exists in deployed
--- databases and this schema can only add tables, never columns.
-CREATE TABLE IF NOT EXISTS avatars ("user" TEXT PRIMARY KEY, url TEXT NOT NULL);
--- Append-only: every paste of the skills panel is a new row, so progress over
--- time can be plotted later. get_skills reads the newest row.
-CREATE TABLE IF NOT EXISTS skills (
-    id {autoid},
-    "user" TEXT NOT NULL, ts TEXT NOT NULL,
-    solved TEXT NOT NULL, difficulty TEXT);
-CREATE TABLE IF NOT EXISTS progress (
-    "user" TEXT NOT NULL, slug TEXT NOT NULL,
-    status TEXT NOT NULL, updated TEXT NOT NULL,
-    PRIMARY KEY ("user", slug));
--- Append-only log of hint reveals. Kept separate from `progress` so that
--- changing a status can never erase the fact that a hint was used.
-CREATE TABLE IF NOT EXISTS hint_log (
-    id {autoid},
-    "user" TEXT NOT NULL, slug TEXT NOT NULL,
-    level INTEGER NOT NULL, ts TEXT NOT NULL);
--- {autoid} is filled in per engine (db.py). Both forms never hand an id out
--- twice, so rows that somehow outlived a deleted account can never become a
--- new user's data.
--- password_hash may be NULL for accounts that only sign in through a provider.
-CREATE TABLE IF NOT EXISTS users (
-    id {autoid},
-    username TEXT NOT NULL UNIQUE,
-    password_hash TEXT,
-    created TEXT NOT NULL);
-CREATE TABLE IF NOT EXISTS sessions (
-    token_hash TEXT PRIMARY KEY,
-    user_id BIGINT NOT NULL,
-    created BIGINT NOT NULL, expires BIGINT NOT NULL);
--- One row per counted attempt (a failed login, a signup, a login try, ...). Kept in the
--- database, not in memory, so a restart does not hand an attacker fresh tries.
-CREATE TABLE IF NOT EXISTS auth_events (key TEXT NOT NULL, ts BIGINT NOT NULL);
-CREATE INDEX IF NOT EXISTS auth_events_key ON auth_events (key, ts);
--- Provider sign-in: which account a Google or GitHub user maps to. `subject`
--- is the provider's own permanent id for the person. UNIQUE(provider, subject)
--- means one provider account can never point at two users. There is no email
--- column on purpose: accounts are never matched by email (see oauth.py).
-CREATE TABLE IF NOT EXISTS identities (
-    provider TEXT NOT NULL, subject TEXT NOT NULL,
-    user_id BIGINT NOT NULL, created TEXT NOT NULL,
-    UNIQUE (provider, subject));
-"""
+# The tables themselves are defined in migrations.py (version 1 is the schema
+# this file used to create at every start).
 
 # Every table keyed by `user`. delete_user empties all of them; a test checks
 # that no table with a `user` column is missing from this list.
@@ -108,7 +56,14 @@ class Store:
         else:
             raise ValueError("Store needs a SQLite path or a database_url")
         self.dialect = self._db.dialect
-        self._db.create_schema(_SCHEMA)
+        # Creates the tables on a new database, applies whatever migrations an
+        # older one is missing, and raises migrations.SchemaError (the app
+        # does not start) on a database newer than this code.
+        try:
+            migrations.apply(self._db)
+        except BaseException:
+            self._db.close()        # nobody will get this object, so nobody else can close it
+            raise
 
     def close(self) -> None:
         self._db.close()

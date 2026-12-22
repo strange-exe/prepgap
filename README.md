@@ -132,6 +132,7 @@ PREPGAP_TEST_DATABASE_URL=postgresql://user@127.0.0.1:5432/prepgap_test python3 
 | `prepgap/cf.py` | Codeforces official API and per-tag statistics |
 | `prepgap/store.py` | every query, written once (data, users, sessions, login-attempt log) |
 | `prepgap/db.py` | the two engines behind the store: SQLite and Postgres (placeholders, ids, connections, errors) |
+| `prepgap/migrations.py` | the numbered schema migrations and the runner that applies them at start-up |
 | `prepgap/config.py` | production rules: required settings, host and port, proxy headers |
 | `render.yaml` | Render Blueprint for the web service |
 | `prepgap/auth.py` | password hashing, session tokens, username and password rules, throttle limits |
@@ -317,7 +318,8 @@ every restart, so a SQLite file there would lose every account.
 | Difference | SQLite | Postgres | Where it is handled |
 | --- | --- | --- | --- |
 | Placeholders | `?` | `%s` | queries are written with `?`; `db.to_format_style` rewrites them |
-| Auto ids | `INTEGER PRIMARY KEY AUTOINCREMENT` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `{autoid}` in the schema |
+| Auto ids | `INTEGER PRIMARY KEY AUTOINCREMENT` | `BIGINT GENERATED ALWAYS AS IDENTITY` | `{autoid}` in a migration |
+| Schema changes | one transaction after `BEGIN IMMEDIATE` | one transaction under `pg_advisory_xact_lock` | `schema_change` on each adapter |
 | Connections | one, behind a lock | a few short-lived ones, replaced when dropped | `db.Sqlite`, `db.Postgres` |
 | Errors | `sqlite3.IntegrityError` | `psycopg.IntegrityError`, `OperationalError` | both become `db.IntegrityError` / `db.Unavailable` |
 | Upsert | `ON CONFLICT ... DO UPDATE` | the same text | nothing to do |
@@ -332,14 +334,52 @@ Two details that are easy to trip over:
 - Values are always passed as parameters, on both engines. The placeholder
   rewrite changes the markers only.
 
-**Tables are created at start-up** with `CREATE TABLE IF NOT EXISTS`. This is a
-deliberate simplification instead of a migration tool. It is enough while the
-schema only ever gains whole tables. It stops being enough the first time an
-existing table must change (a new column, a new constraint, a renamed column):
-`IF NOT EXISTS` sees the old table and does nothing, so a deployed database
-would silently keep the old shape. At that point the project needs numbered
-migration scripts and a table recording which have run (Alembic is the usual
-tool), and a backup before each one.
+**The schema is built by numbered migrations** (`prepgap/migrations.py`), applied
+at every start before the app serves a request:
+
+- A table, `schema_migrations`, records which versions a database has had.
+  The app compares it with the list in the code and runs what is missing,
+  oldest first. On a database that is up to date this is a handful of
+  statements and changes nothing.
+- Each migration runs in one transaction together with the row that records
+  it. If a statement fails, the whole migration is undone, its version is not
+  recorded, and the app does not start; the next start tries again from a
+  clean state.
+- The transaction holds a lock (`BEGIN IMMEDIATE` on SQLite, an advisory lock
+  on Postgres), and the recorded versions are read inside it. Two processes
+  starting together therefore take turns: one applies the migration, the other
+  finds it done.
+- Version 1, "baseline", is the set of tables the app used to create at every
+  start with `CREATE TABLE IF NOT EXISTS`. On a database from before
+  migrations existed it finds every table already there, creates nothing, and
+  is recorded. No existing row is read, changed or deleted by it.
+- A database that records a version the code does not know is **refused**:
+  the app stops with "This database is at schema version N; this code knows
+  versions up to M" and changes nothing. So after a migration has run,
+  **rolling the code back to an older build does not work**; the fix has to be
+  a newer build. (A refused start never answers `/healthz`, so a host that
+  waits for the health check before switching traffic, as Render's deploys
+  are documented to, should keep the previous instance serving. That has not
+  been tried on the live service.)
+
+Migrations must be additive (a new table, a nullable column, or a `NOT NULL`
+column with a constant default), because during a deploy the old build keeps
+serving after the new one has migrated. For the same reason every `INSERT` in
+`store.py` names its columns. The rules for writing one, and the SQL that both
+engines accept, are in the docstring of `prepgap/migrations.py`; a test pins
+the baseline so that it is never edited after the fact.
+
+What this does **not** do:
+
+- **No backups.** Nothing exports or backs up the data, and there is no "down"
+  migration. Before deploying a migration that touches existing tables, take a
+  backup by hand (on Neon: a branch or a snapshot).
+- Only version numbers are tracked. A change made to a database by hand is
+  not detected.
+- So far only the baseline exists: no migration that alters an existing table
+  has been run against the deployed database. Adding a column to a table that
+  holds rows is covered by tests (always on SQLite; on Postgres when the suite
+  is pointed at a server, see "Run").
 
 **Connections to a hosted Postgres drop.** Neon suspends an idle database
 after 5 minutes, and every open connection dies with it. So `db.Postgres` keeps
@@ -379,8 +419,10 @@ a TLS connection and a reconnect after the server side was killed. It has
   separately. On another host the address comes from `X-Forwarded-For`,
   counted `PREPGAP_TRUSTED_PROXY_HOPS` entries from the right; that number
   must be checked there. Outside production the header is ignored.
-- **No migrations and no backups.** See "Database" above. Nothing exports or
-  backs up the data.
+- **No backups, and migrations only go forward.** Nothing exports or backs up
+  the data. Schema changes are applied by numbered migrations at start-up (see
+  "Database" above); there is no way to undo one except a newer build or a
+  backup taken by hand beforehand.
 
 - **Accounts are deliberately minimal.** See "Accounts and security" below:
   no email, so **no password reset**; no second factor; no admin tools.
@@ -451,7 +493,8 @@ a TLS connection and a reconnect after the server side was killed. It has
 4. Per-topic weight and target editing in the page.
 5. Skills history view (snapshots are already stored on every paste).
 6. Catalog entries for the topics the other presets add.
-7. Schema migrations before the first table change.
+7. Backups: a scheduled export, and a backup step before each schema migration
+   (migrations themselves exist, see "Database").
 
 ## Licence and contributing
 

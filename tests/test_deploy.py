@@ -15,7 +15,7 @@ import psycopg
 from fastapi.testclient import TestClient
 
 import support
-from prepgap import auth, config, db, web
+from prepgap import auth, config, db, migrations, web
 from prepgap.store import Store
 
 ROOT = pathlib.Path(__file__).parent.parent
@@ -46,10 +46,11 @@ class SqliteAdapterTest(unittest.TestCase):
     def setUp(self):
         self.d = db.Sqlite(":memory:")
         self.addCleanup(self.d.close)
-        self.d.create_schema("CREATE TABLE IF NOT EXISTS t (id {autoid}, name TEXT UNIQUE);")
+        self.create = lambda tx: tx.execute(f"CREATE TABLE IF NOT EXISTS t (id {self.d.AUTOID}, name TEXT UNIQUE)")
+        self.d.schema_change(self.create)
 
     def test_schema_is_idempotent_and_ids_autoincrement(self):
-        self.d.create_schema("CREATE TABLE IF NOT EXISTS t (id {autoid}, name TEXT UNIQUE);")
+        self.d.schema_change(self.create)
         ids = [self.d.run(lambda tx: tx.query("INSERT INTO t (name) VALUES (?) RETURNING id", (n,)))[0][0] for n in "ab"]
         self.assertEqual(ids, [1, 2])
         self.assertEqual((self.d.tables(), self.d.columns("t")), (["t"], ["id", "name"]))
@@ -61,6 +62,20 @@ class SqliteAdapterTest(unittest.TestCase):
         with self.assertRaises(db.IntegrityError):
             self.d.run(both)
         self.assertEqual(self.d.run(lambda tx: tx.query("SELECT COUNT(*) FROM t")), [(0,)])
+
+    def test_a_failed_schema_change_leaves_nothing_behind(self):
+        # Under run() the ALTER would be committed on its own (sqlite3 does not
+        # open a transaction for DDL); schema_change must undo it.
+        def half(tx):
+            tx.execute("ALTER TABLE t ADD COLUMN extra TEXT")
+            tx.execute("CREATE TABLE other (x TEXT)")
+            tx.execute("INSERT INTO t (name) VALUES (?)", ("kept?",))
+            raise RuntimeError("stop")
+        with self.assertRaisesRegex(RuntimeError, "stop"):
+            self.d.schema_change(half)
+        self.assertEqual((self.d.tables(), self.d.columns("t")), (["t"], ["id", "name"]))
+        self.assertEqual(self.d.run(lambda tx: tx.query("SELECT COUNT(*) FROM t")), [(0,)])
+        self.assertEqual(self.d.schema_change(lambda tx: 7), 7)      # the adapter is still usable
 
     def test_columns_refuses_a_name_that_is_not_a_table(self):
         with self.assertRaises(ValueError):
@@ -164,18 +179,64 @@ class PostgresAdapterTest(unittest.TestCase):
         d.close()
         self.assertTrue(new.closed)
 
-    def test_schema_uses_identity_and_takes_the_start_up_lock(self):
+    def test_a_schema_change_checks_the_encoding_then_takes_the_start_up_lock(self):
+        conn = FakeConn([[("UTF8",)], [], [(5,)]])
+        d = self.adapter(conn)
+        self.assertEqual(d.schema_change(lambda tx: tx.query("SELECT ?", (5,))), [(5,)])
+        self.assertEqual(conn.sql[0], "SHOW server_encoding")
+        self.assertIn("pg_advisory_xact_lock", conn.sql[1])
+        self.assertEqual((conn.sql[2:], conn.commits), (["SELECT %s"], 1))
+
+    def test_a_failed_schema_change_is_rolled_back(self):
         conn = FakeConn([[("UTF8",)]])
         d = self.adapter(conn)
-        d.create_schema("-- note\nCREATE TABLE IF NOT EXISTS t (id {autoid}, n TEXT);\nCREATE INDEX IF NOT EXISTS i ON t (n);")
+
+        def boom(tx):
+            tx.execute("ALTER TABLE t ADD COLUMN x TEXT")
+            raise ValueError("bad migration")
+        with self.assertRaises(ValueError):
+            d.schema_change(boom)
+        self.assertEqual((conn.commits, conn.rollbacks), (0, 1))
+
+    def test_a_new_database_gets_the_baseline_in_one_transaction(self):
+        # SHOW, lock, CREATE version table, SELECT (no rows), baseline, INSERT version.
+        conn = FakeConn([[("UTF8",)]])
+        d = self.adapter(conn)
+        script = "-- note\nCREATE TABLE IF NOT EXISTS t (id {autoid}, n TEXT);\nCREATE INDEX IF NOT EXISTS i ON t (n);"
+        self.assertEqual(migrations.apply(d, [(1, "baseline", script)]), [1])
+        self.assertEqual(conn.sql[0], "SHOW server_encoding")
         self.assertIn("pg_advisory_xact_lock", conn.sql[1])
-        self.assertEqual(conn.sql[2], "CREATE TABLE IF NOT EXISTS t (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, n TEXT)")
+        self.assertIn("CREATE TABLE IF NOT EXISTS schema_migrations", conn.sql[2])
+        self.assertEqual(conn.sql[3], "SELECT version FROM schema_migrations")
+        self.assertEqual(conn.sql[4], "CREATE TABLE IF NOT EXISTS t (id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY, n TEXT)")
+        self.assertEqual(conn.sql[5], "CREATE INDEX IF NOT EXISTS i ON t (n)")
+        self.assertTrue(conn.sql[6].startswith("INSERT INTO schema_migrations (version, name, applied) VALUES (%s, %s, %s)"))
+        self.assertEqual((len(conn.sql), conn.commits, conn.rollbacks), (7, 1, 0))
+
+    def test_an_up_to_date_database_is_sent_no_schema_statement(self):
+        # A normal start: four statements, none of them from a migration.
+        conn = FakeConn([[("UTF8",)], [], [], [(1,)]])
+        d = self.adapter(conn)
+        self.assertEqual(migrations.apply(d), [])
         self.assertEqual((len(conn.sql), conn.commits), (4, 1))
+        self.assertEqual(conn.sql[3], "SELECT version FROM schema_migrations")
+        self.assertFalse([s for s in conn.sql if s.startswith(("ALTER", "INSERT", "UPDATE", "DELETE", "DROP"))])
+
+    def test_a_newer_database_is_refused_before_any_migration_statement(self):
+        conn = FakeConn([[("UTF8",)], [], [], [(1,), (2,)]])
+        d = self.adapter(conn)
+        with self.assertRaises(migrations.SchemaError) as caught:
+            migrations.apply(d, [(1, "baseline", "CREATE TABLE IF NOT EXISTS t (n TEXT);")])
+        self.assertEqual((len(conn.sql), conn.commits, conn.rollbacks), (4, 0, 1))
+        self.assertNotIn("NOT-A-REAL-PASSWORD", str(caught.exception))
+        self.assertNotIn("db.invalid", str(caught.exception))
 
     def test_a_database_that_is_not_utf8_is_refused(self):
         d = self.adapter(FakeConn([[("SQL_ASCII",)]]))
         with self.assertRaisesRegex(RuntimeError, "UTF8"):
-            d.create_schema("CREATE TABLE IF NOT EXISTS t (n TEXT);")
+            d.schema_change(lambda tx: tx.execute("CREATE TABLE IF NOT EXISTS t (n TEXT)"))
+        with self.assertRaisesRegex(RuntimeError, "UTF8"):
+            migrations.apply(self.adapter(FakeConn([[("SQL_ASCII",)]])))
 
     def test_tls_is_required_when_asked_and_a_stricter_setting_is_kept(self):
         self.assertEqual(db.pg_conninfo(FAKE_URL, require_tls=True)["sslmode"], "require")
