@@ -129,7 +129,7 @@ class AccountFlowTest(Base):
         self.assertEqual(self.c.get("/api/auth/me").json()["user"], None)
         r = self.c.post("/api/auth/signup", json={"username": "Asha", "password": PW})
         self.assertEqual(r.status_code, 201)
-        self.assertEqual(r.json(), {"user": {"username": "asha", "has_password": True}})   # stored lowercased
+        self.assertEqual(r.json(), {"user": {"username": "asha", "has_password": True, "avatar": None}})   # stored lowercased
         self.assertEqual(self.c.get("/api/auth/me").json()["user"]["username"], "asha")     # signup signs in
         self.assertEqual(self.c.get("/api/me/report").status_code, 200)
 
@@ -154,7 +154,7 @@ class AccountFlowTest(Base):
         for r in (c.get("/api/auth/me"), self.login(c, "asha")):
             self.assertNotIn("scrypt", r.text)
             self.assertNotIn(PW, r.text)
-            self.assertEqual(set(r.json()["user"]), {"username", "has_password"})
+            self.assertEqual(set(r.json()["user"]), {"username", "has_password", "avatar"})
 
     def test_signup_validation(self):
         post = lambda u, p: self.c.post("/api/auth/signup", json={"username": u, "password": p})
@@ -359,6 +359,8 @@ class IsolationTest(Base):
         self.a.post("/api/me/skills", json={"text": SAMPLE, "difficulty": {"Easy": 5, "Medium": 4, "Hard": 3}})
         self.a.post("/api/me/progress", json={"slug": self.SLUG, "status": "solved"})
         self.a.post("/api/me/hint", json={"slug": "two-sum", "level": 1})
+        # A picture arrives only with a provider sign-in; here it is stored directly.
+        self.store.set_avatar(self.uid("asha"), "https://avatars.githubusercontent.com/u/1?v=4")
         with mock.patch.object(cf, "fetch_status", return_value=[]), mock.patch.object(cf, "suggest", return_value=[]):
             self.assertEqual(self.a.post("/api/me/codeforces", json={"handle": "asha_cf"}).status_code, 200)
 
@@ -399,6 +401,9 @@ class IsolationTest(Base):
         self.assertEqual((rep["profile"]["role"], rep["cf_handle"]), ("competitive", "ravi_cf"))
         # Every write above landed on B ...
         after_b = self.snapshot(b_id)
+        # ("avatars" has no route that writes it: only a provider sign-in does.
+        # So B, who wrote through routes alone, must have none.)
+        self.assertEqual(after_b.pop("avatars"), [])
         self.assertTrue(all(after_b.values()))
         self.assertEqual(self.store.get_cf_handle(b_id), "ravi_cf")
         # ... and A's rows are byte-for-byte what they were.

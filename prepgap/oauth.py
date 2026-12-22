@@ -296,8 +296,38 @@ def exchange_code(p: Provider, code: str, verifier: str | None) -> str:
     return token
 
 
-def fetch_identity(p: Provider, access_token: str) -> tuple[str, str]:
-    """(the provider's stable id for the person, a name to build a username from).
+# The only hosts a profile picture may be loaded from. The same tuple builds the
+# page's img-src rule (web.py), so a host is either allowed in both or in neither.
+AVATAR_HOSTS = ("avatars.githubusercontent.com", "lh3.googleusercontent.com", "lh4.googleusercontent.com",
+                "lh5.googleusercontent.com", "lh6.googleusercontent.com")
+AVATAR_MAX = 512
+
+
+def picture_url(value) -> str | None:
+    """The provider's picture address if it is safe to put in an <img>, else None.
+
+    The address comes from the provider's reply, which the person controls in
+    part, so it is checked like any input: https only, one of AVATAR_HOSTS, no
+    user:password@ part, no port, plain visible ASCII, a sane length. A value
+    that fails is dropped (the page shows the initial); sign-in still works.
+    """
+    if not isinstance(value, str) or not 0 < len(value) <= AVATAR_MAX:
+        return None
+    if any(not "!" <= ch <= "~" or ch in "\\\"'<>`" for ch in value):
+        return None
+    try:
+        url = urllib.parse.urlsplit(value)
+        port = url.port
+    except ValueError:
+        return None
+    if url.scheme != "https" or url.hostname not in AVATAR_HOSTS or port is not None or "@" in url.netloc:
+        return None
+    return value
+
+
+def fetch_identity(p: Provider, access_token: str) -> tuple[str, str, str | None]:
+    """(the provider's stable id for the person, a name to build a username
+    from, their picture address or None).
 
     Why ask the userinfo endpoint instead of reading Google's ID token: an ID
     token is only trustworthy after its signature, issuer, audience and expiry
@@ -313,13 +343,13 @@ def fetch_identity(p: Provider, access_token: str) -> tuple[str, str]:
     except OAuthError as e:
         raise OAuthError(f"profile request failed ({e})") from None
     if p.name == "github":
-        subject, hint = info.get("id"), info.get("login")
+        subject, hint, picture = info.get("id"), info.get("login"), info.get("avatar_url")
     else:
-        subject, hint = info.get("sub"), info.get("name") or info.get("given_name")
+        subject, hint, picture = info.get("sub"), info.get("name") or info.get("given_name"), info.get("picture")
     # bool is an int in Python: {"id": true} must not become the subject "True".
     if isinstance(subject, bool) or not isinstance(subject, (int, str)) or not str(subject).strip() or len(str(subject)) > 255:
         raise OAuthError("profile request failed (no user id in the reply)")
-    return str(subject), hint if isinstance(hint, str) else ""
+    return str(subject), hint if isinstance(hint, str) else "", picture_url(picture)
 
 
 # --- usernames for provider accounts ----------------------------------------------

@@ -972,11 +972,26 @@ function showSignedOut(notice, toForm = true) {
   showView("landing");
   if (toForm) openAuth("login"); else selectTab("signup");
 }
+// The account picture: the provider's photo when the server has one, else the
+// first letter of the name. The server only ever sends an https address on an
+// allowed host (oauth.picture_url) and the CSP refuses any other; the check
+// here is a third lock. If the image does not load, the letter comes back.
+function showAvatar(user) {
+  const box = $("avatar"), letter = user.username.slice(0, 1).toUpperCase();
+  box.textContent = letter;
+  if (typeof user.avatar !== "string" || !user.avatar.startsWith("https://")) return;
+  const img = new Image();
+  img.alt = "";                        // decorative: the name is next to it
+  img.referrerPolicy = "no-referrer";  // the picture host does not learn which page asked
+  img.decoding = "async";
+  img.addEventListener("load", () => box.replaceChildren(img));
+  img.src = user.avatar;
+}
 function showApp(user) {
   me = user; epoch++; hint(true);
   resetApp(); clearAuthForms(); $("authNotice").textContent = "";
   for (const id of ["accountName", "menuName", "deleteName", "acctName"]) $(id).textContent = user.username;
-  $("avatar").textContent = user.username.slice(0, 1).toUpperCase();
+  showAvatar(user);
   showView("app");
   scrollTo(0, 0);
   // A returning user gets their report, not a flash of the empty state.

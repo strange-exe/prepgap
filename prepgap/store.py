@@ -41,6 +41,10 @@ MAX_SNAPSHOTS = 200
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS profile ("user" TEXT PRIMARY KEY, data TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cf_handle ("user" TEXT PRIMARY KEY, handle TEXT NOT NULL);
+-- The picture address a provider reported at the last sign-in (oauth.picture_url
+-- has checked it). Its own table because `users` already exists in deployed
+-- databases and this schema can only add tables, never columns.
+CREATE TABLE IF NOT EXISTS avatars ("user" TEXT PRIMARY KEY, url TEXT NOT NULL);
 -- Append-only: every paste of the skills panel is a new row, so progress over
 -- time can be plotted later. get_skills reads the newest row.
 CREATE TABLE IF NOT EXISTS skills (
@@ -86,7 +90,7 @@ CREATE TABLE IF NOT EXISTS identities (
 
 # Every table keyed by `user`. delete_user empties all of them; a test checks
 # that no table with a `user` column is missing from this list.
-USER_TABLES = ("profile", "cf_handle", "skills", "progress", "hint_log")
+USER_TABLES = ("profile", "cf_handle", "avatars", "skills", "progress", "hint_log")
 
 
 def _now() -> str:
@@ -207,6 +211,20 @@ class Store:
 
     def get_cf_handle(self, user: str) -> str | None:
         rows = self._read('SELECT handle FROM cf_handle WHERE "user" = ?', (user,))
+        return rows[0][0] if rows else None
+
+    # --- profile picture ------------------------------------------------------
+    def set_avatar(self, user: str, url: str | None) -> None:
+        """Remember the picture address, or forget it when the provider no
+        longer reports one (None)."""
+        if url is None:
+            self._write('DELETE FROM avatars WHERE "user" = ?', (user,))
+        else:
+            self._write("INSERT INTO avatars VALUES (?, ?) "
+                        'ON CONFLICT("user") DO UPDATE SET url = excluded.url', (user, url))
+
+    def get_avatar(self, user: str) -> str | None:
+        rows = self._read('SELECT url FROM avatars WHERE "user" = ?', (user,))
         return rows[0][0] if rows else None
 
     # --- accounts -------------------------------------------------------------

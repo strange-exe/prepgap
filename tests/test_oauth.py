@@ -309,7 +309,7 @@ class SignInTest(OAuthBase):
                          [("google", "g-1001", int(self.uid("asha-rao")))])
         self.assertEqual(self.store.get_user_by_name("asha-rao")["password_hash"], None)
         self.assertEqual(self.count("sessions"), 1)
-        self.assertEqual(self.c.get("/api/auth/me").json(), {"user": {"username": "asha-rao", "has_password": False}})
+        self.assertEqual(self.c.get("/api/auth/me").json(), {"user": {"username": "asha-rao", "has_password": False, "avatar": None}})
         self.assertEqual(self.c.get("/api/me/report").status_code, 200)
         # The session cookie has the same flags as after a password login.
         session = [c for c in r.headers.get_list("set-cookie") if c.startswith("prepgap_session=")][0]
@@ -373,7 +373,7 @@ class SignInTest(OAuthBase):
         owner.post("/api/me/skills", json={"text": "Array x4"})
         self.sign_in("google", ASHA_G)                    # a stranger whose display name gives the same username
         me = self.c.get("/api/auth/me").json()["user"]
-        self.assertEqual(me, {"username": "asha-rao-2", "has_password": False})
+        self.assertEqual(me, {"username": "asha-rao-2", "has_password": False, "avatar": None})
         self.assertFalse(self.c.get("/api/me/report").json()["has_skills"])
         self.assertEqual(self.login(self.client(), "asha-rao").status_code, 200)   # the owner's password still works
 
@@ -406,6 +406,52 @@ class SignInTest(OAuthBase):
         # And nobody can "claim" the name by signing up with a password.
         r = self.client().post("/api/auth/signup", json={"username": "asha-rao", "password": test_auth.PW})
         self.assertEqual(r.status_code, 409)
+
+    def test_profile_picture_follows_the_provider(self):
+        google = "https://lh3.googleusercontent.com/a/ACg8ocK-made-up=s96-c"
+        github = "https://avatars.githubusercontent.com/u/2002?v=4"
+        self.sign_in("google", {**ASHA_G, "picture": google})
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"]["avatar"], google)
+        other = self.client()
+        self.sign_in("github", {**ASHA_GH, "avatar_url": github}, other)
+        self.assertEqual(other.get("/api/auth/me").json()["user"]["avatar"], github)
+        # Each account has its own; the next sign-in replaces it, and a reply
+        # with no picture (or one that fails the check) removes it.
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"]["avatar"], google)
+        self.sign_in("google", {**ASHA_G, "picture": google + "x"})
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"]["avatar"], google + "x")
+        self.sign_in("google", {**ASHA_G, "picture": "https://evil.example/a.png"})
+        self.assertEqual(self.c.get("/api/auth/me").json()["user"]["avatar"], None)
+        self.assertEqual(self.count("avatars"), 1)          # only the GitHub account's row is left
+        # The page may load pictures from exactly the hosts the check accepts.
+        csp = self.c.get("/").headers["content-security-policy"]
+        img = [part for part in csp.split("; ") if part.startswith("img-src ")][0].split()[1:]
+        self.assertEqual(img, ["'self'"] + [f"https://{h}" for h in oauth.AVATAR_HOSTS])
+        for part in csp.split("; "):
+            if not part.startswith("img-src "):
+                self.assertNotIn("https:", part)
+
+    def test_picture_address_is_checked(self):
+        good = ("https://avatars.githubusercontent.com/u/1?v=4", "https://lh3.googleusercontent.com/a/abc=s96-c",
+                "https://lh6.googleusercontent.com/-x/photo.jpg")
+        for url in good:
+            self.assertEqual(oauth.picture_url(url), url)
+        bad = (None, 7, True, "", ["https://lh3.googleusercontent.com/a"],
+               "http://lh3.googleusercontent.com/a",                    # not https
+               "//lh3.googleusercontent.com/a", "javascript:alert(1)", "data:image/png;base64,AAAA",
+               "https://evil.example/a.png",
+               "https://lh3.googleusercontent.com.evil.example/a",      # the allowed name as a prefix
+               "https://evil.example/lh3.googleusercontent.com/a",      # ... and in the path
+               "https://lh3.googleusercontent.com@evil.example/a",      # ... and as a user name
+               "https://user@lh3.googleusercontent.com/a",
+               "https://lh3.googleusercontent.com:8443/a", "https://lh3.googleusercontent.com:x/a",
+               "https://lh9.googleusercontent.com/a", "https://LH3.googleusercontent.com/a\n",
+               "https://lh3.googleusercontent.com/a b", 'https://lh3.googleusercontent.com/a"onerror="x',
+               "https://lh3.googleusercontent.com/a'b", "https://lh3.googleusercontent.com/<script>",
+               "https://lh3.googleusercontent.com/\\evil", "https://lh3.googleusercontent.com/é",
+               "https://lh3.googleusercontent.com/" + "a" * oauth.AVATAR_MAX)
+        for url in bad:
+            self.assertIsNone(oauth.picture_url(url), url)
 
     def test_delete_without_a_password_asks_for_the_username(self):
         self.sign_in("google", ASHA_G)

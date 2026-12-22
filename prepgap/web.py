@@ -93,7 +93,10 @@ SERVER_ERROR = "Something went wrong on the server. Try again."
 #   base-uri 'none'         an injected <base> cannot redirect our relative URLs
 #   form-action 'self'      a form here cannot post (say, a password) elsewhere
 #   object-src 'none'       no plugins
-CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; "
+# img-src: this site plus the hosts a provider profile picture may come from
+# (oauth.AVATAR_HOSTS). Images only; scripts, styles and requests stay 'self'.
+CSP = ("default-src 'self'; script-src 'self'; style-src 'self'; "
+       "img-src 'self' " + " ".join(f"https://{h}" for h in oauth.AVATAR_HOSTS) + "; font-src 'self'; "
        "connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'")
 SAFE_METHODS = ("GET", "HEAD", "OPTIONS")
 # Codeforces handles: letters, digits, underscore, hyphen, dot; 3-24 characters.
@@ -434,7 +437,8 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
 
     def public(account: dict) -> dict:
         # What the page may know about the account. Never the hash.
-        return {"username": account["username"], "has_password": account["password_hash"] is not None}
+        return {"username": account["username"], "has_password": account["password_hash"] is not None,
+                "avatar": store.get_avatar(str(account["id"]))}
 
     def set_cookie(response: Response, token: str) -> None:
         response.set_cookie(
@@ -526,7 +530,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         if user_id is None:
             raise taken                          # lost a race for the name: the UNIQUE constraint decided
         start_session(request, response, user_id)
-        return {"user": {"username": username, "has_password": True}}
+        return {"user": {"username": username, "has_password": True, "avatar": None}}
 
     @app.post("/api/auth/login")
     def login(body: CredentialsIn, request: Request, response: Response):
@@ -740,7 +744,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             return auth_redirect(provider, oauth.ERR_FAILED)
         try:
             token = oauth.exchange_code(p, code, request.cookies.get(pkce_cookie))
-            subject, hint = oauth.fetch_identity(p, token)
+            subject, hint, picture = oauth.fetch_identity(p, token)
         except oauth.OAuthError as e:
             # OAuthError messages name the step only (see oauth.py): no code,
             # token or secret can reach this log line.
@@ -765,6 +769,9 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
                     user_id = store.identity_user(provider, subject)
                 if user_id is not None:
                     break
+        # The picture is refreshed at every provider sign-in, so a changed or
+        # removed one follows within one sign-in.
+        store.set_avatar(str(user_id), picture)
         response = auth_redirect(provider)
         start_session(request, response, user_id)   # the same rotation as a password login
         return response
