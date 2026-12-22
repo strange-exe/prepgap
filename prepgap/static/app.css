@@ -479,7 +479,6 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
   .plan.is-setup { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 734px) {
-  .side-acct, .menu { display: none; }
   .empty { padding: 24px; }
   .toast, .offline { bottom: calc(84px + env(safe-area-inset-bottom)); }
   .toast { left: 12px; right: 12px; transform: none; width: auto; max-width: none; font-size: 13.5px; }
@@ -515,6 +514,32 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .app .fig .fig-n { order: -1; }
 .app .fig .fig-l { margin-top: 8px; }
 .fig-n.none { color: var(--ink-3); }
+
+/* Small screens and small targets. The account button stays in the tab bar on a phone (it was hidden, which left
+   sign-out three screens down in Your plan); the plan keeps its section list as a row of links; a topic takes one
+   compact block in All topics; and links that stood 17px tall get the 24px WCAG 2.5.8 asks for. */
+.tbl tbody th a, .so-foot a { display: inline-block; padding: 4px 0; }
+.table-card { overflow-x: auto; }   /* between phone and desktop widths the table is wider than its card: it scrolls in the card, not the page */
+.plan.is-setup .acct { display: none; }   /* first run asks one thing at a time; the account menu still holds sign-out, download and delete */
+@media (max-width: 1180px) {
+  .plan-steps { display: block; position: static; grid-column: 1; grid-row: auto; order: -2; }
+  .plan-steps ol { display: flex; flex-wrap: wrap; gap: 6px; }
+  .plan-steps a { min-height: 36px; padding: 6px 12px 6px 8px; box-shadow: inset 0 0 0 1px var(--hair); }
+}
+@media (max-width: 734px) {
+  .side-foot .side-acct { flex: none; margin: 0; padding: 8px; }
+  .side-foot .side-acct .avatar { display: grid; }
+  .side-foot .side-acct .side-user { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .menu { left: auto; right: 0; bottom: calc(100% + 14px); width: min(280px, calc(100vw - 16px)); }
+  .ov > .ov-rail { order: -1; }
+  .ov > .ov-note { order: -3; }
+  .ov > .ov-head { order: -2; }
+  .tbl tbody tr { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; padding: 12px 0; }
+  .tbl tbody th { flex: 1 1 auto; min-width: 0; overflow-wrap: anywhere; }
+  .tbl tbody td.t-st { flex: 0 1 auto; order: 1; margin-left: auto; }
+  .tbl tbody td.t-bar { flex: 0 0 100%; order: 2; padding: 2px 0; }
+  .tbl tbody td.num { flex: 1 1 0; order: 3; min-width: 0; }
+}
 
 /* Progress over time. The plot is drawn in app.js at the width it has on screen; everything here is colour and layout. */
 /* Ink = covered, the accent = what is still missing: the same meaning as in the coverage bars. */

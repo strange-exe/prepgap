@@ -30,6 +30,7 @@
   --ink-3: #8a94a4;
   --hair: rgba(255, 255, 255, 0.08);
   --hair-2: rgba(255, 255, 255, 0.16);
+  --ctl-line: #737d8d;   /* the edge of a text field: 3:1 or more against every surface a field sits on (WCAG 1.4.11) */
   --track: rgba(255, 255, 255, 0.09);
   --fill-met: #7f8999;
   --fill-easy: #f2f5fa;
@@ -143,6 +144,7 @@
   --ink-3: #626a78;
   --hair: rgba(0, 0, 0, 0.08);
   --hair-2: rgba(0, 0, 0, 0.17);
+  --ctl-line: #7f8794;
   --track: rgba(0, 0, 0, 0.08);
   --fill-met: #929aa8;
   --fill-easy: #1a1d23;

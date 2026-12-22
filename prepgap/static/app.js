@@ -329,7 +329,7 @@ function topicBar(r, axis) {
   if (r.kind === "met") { const k = el("i", {class: "tb-k"}); k.style.setProperty("left", (100 * Math.min(1, r.target / axis)).toFixed(2) + "%"); bar.append(k); }
   return bar;
 }
-const axisFor = rows => Math.max(50, 10 * Math.ceil(Math.max(0, ...rows.map(r => r.target)) / 10));
+const axisFor = rows => Math.max(10, 10 * Math.ceil(Math.max(0, ...rows.map(r => r.target)) / 10));
 
 const STATUS = [["todo", "To do"], ["attempting", "Attempting"], ["solved", "Solved"]];
 const HINT_NAMES = ["Nudge", "Approach", "Key step"];
@@ -1513,7 +1513,7 @@ for (const t of TABS) {
     if (to) { ev.preventDefault(); selectTab(to, true); }
   });
 }
-// Every "Create account" and "Open the app" on the landing page leads to the card.
+// Every "Create account", "Sign in" and "Open the app" on the landing page leads to the card.
 document.addEventListener("click", ev => {
   const a = ev.target.closest("a[data-auth]");
   if (!a || me) return;

@@ -137,5 +137,39 @@ class FeedbackTest(unittest.TestCase):
         self.assertNotIn("Each title opens the problem on LeetCode", self.page)
 
 
+class SmallScreenTest(unittest.TestCase):
+    def setUp(self):
+        self.css, self.page, self.land = read("app.css"), read("index.html"), read("landing.css")
+
+    def test_sign_in_is_in_the_landing_bar_at_every_width(self):
+        self.assertIn('<a class="lnav-open" href="#start" data-auth="login">Sign in</a>', self.page)
+        self.assertNotIn(".lnav-open { display: none; }", self.land)   # it was hidden below 430px and from 735 to 1068px
+
+    def test_the_account_button_is_not_hidden_on_a_phone(self):
+        self.assertNotIn(".side-acct, .menu { display: none; }", self.css)
+        self.assertIn(".side-foot .side-acct .avatar { display: grid; }", self.css)
+
+    def test_the_plan_lists_its_sections_below_desktop_width_and_names_the_account(self):
+        nav = block(self.page, '<nav class="plan-steps"', "</nav>")
+        self.assertIn('data-anchor="plan-account"', nav)
+        self.assertIn('<span class="anchor" id="plan-account"></span>', self.page)
+        self.assertNotIn(".plan-steps { display: none; }\n", self.css.replace(".plan.is-setup .plan-steps { display: none; }\n", ""))
+
+    def test_first_run_does_not_show_the_account_card(self):
+        self.assertIn(".plan.is-setup .acct { display: none; }", self.css)
+
+    def test_a_text_field_has_an_edge_that_can_be_seen_in_both_themes(self):
+        tokens = read("tokens.css")
+        self.assertEqual(tokens.count("--ctl-line:"), 2)   # dark and light
+        self.assertIn("border: 1px solid var(--ctl-line);", block(read("ui.css"), ".input, .select, .area {", "}"))
+
+    def test_small_links_are_tall_enough_to_tap(self):
+        self.assertIn(".tbl tbody th a, .so-foot a { display: inline-block; padding: 4px 0; }", self.css)
+
+    def test_the_bar_axis_follows_small_targets(self):
+        # With a floor of 50, a goal whose largest target is 12 drew every bar a quarter long.
+        self.assertIn("const axisFor = rows => Math.max(10, 10 *", read("app.js"))
+
+
 if __name__ == "__main__":
     unittest.main()
