@@ -359,6 +359,8 @@ class IsolationTest(Base):
         self.a.post("/api/me/skills", json={"text": SAMPLE, "difficulty": {"Easy": 5, "Medium": 4, "Hard": 3}})
         self.a.post("/api/me/progress", json={"slug": self.SLUG, "status": "solved"})
         self.a.post("/api/me/hint", json={"slug": "two-sum", "level": 1})
+        # A target A set by hand (the estimate for Graph is 9 here).
+        self.assertEqual(self.a.post("/api/me/targets", json={"topic": "Graph", "target": 20}).status_code, 200)
         # A picture arrives only with a provider sign-in; here it is stored directly.
         self.store.set_avatar(self.uid("asha"), "https://avatars.githubusercontent.com/u/1?v=4")
         with mock.patch.object(cf, "fetch_status", return_value=[]), mock.patch.object(cf, "suggest", return_value=[]):
@@ -370,7 +372,10 @@ class IsolationTest(Base):
     def test_b_reads_nothing_of_a(self):
         rep = self.b.get("/api/me/report").json()
         self.assertFalse(rep["has_skills"])
-        self.assertEqual(rep["profile"], {"role": "sde-general", "weeks": 12, "companies": {}})
+        self.assertEqual(rep["profile"], {"role": "sde-general", "weeks": 12, "companies": {}, "targets": {}})
+        # A's edited target is A's: B's Graph row is the plain estimate.
+        graph = next(g for g in rep["gaps"] if g["topic"] == "Graph")
+        self.assertEqual((graph["target"], graph["estimate"], graph["edited"], rep["edited_targets"]), (15, 15, False, 0))
         self.assertEqual((rep["solved_here"], rep["cf_handle"], rep["difficulty"]), ([], None, None))
         self.assertNotIn("asha", self.b.get("/api/me/report").text)
         self.assertNotIn("Acme", self.b.get("/api/me/report").text)
@@ -384,7 +389,7 @@ class IsolationTest(Base):
         # 1. The old URL scheme, with A's name and A's id.
         for who in ("asha", a_id):
             self.assertEqual(self.b.get(f"/api/{who}/report").status_code, 404)
-            for route in ("profile", "skills", "progress", "hint", "codeforces"):
+            for route in ("profile", "skills", "progress", "hint", "codeforces", "targets", "targets/reset"):
                 self.assertEqual(self.b.post(f"/api/{who}/{route}", json={}).status_code, 404)
         # 2. Smuggling a user into the query string or the body: ignored, the session decides.
         extra = {"user": a_id, "user_id": int(a_id), "username": "asha"}
@@ -394,6 +399,11 @@ class IsolationTest(Base):
         self.assertEqual(self.b.post("/api/me/skills" + q, json={"text": "Array x1", **extra}).status_code, 200)
         self.assertEqual(self.b.post("/api/me/progress" + q, json={"slug": self.SLUG, "status": "todo", **extra}).status_code, 200)
         self.assertEqual(self.b.post("/api/me/hint" + q, json={"slug": "two-sum", "level": 1, **extra}).status_code, 200)
+        r = self.b.post("/api/me/targets" + q, json={"topic": "Graph", "target": 31, **extra})
+        self.assertEqual((r.status_code, r.json()["targets"]), (200, {"Graph": 31}))
+        r = self.b.post("/api/me/targets/reset" + q, json=extra)
+        self.assertEqual((r.status_code, r.json()), (200, {"targets": {}, "reset": ["Graph"]}))
+        self.assertEqual(self.b.post("/api/me/targets" + q, json={"topic": "Trie", "target": 2, **extra}).status_code, 200)
         with mock.patch.object(cf, "fetch_status", return_value=[]), mock.patch.object(cf, "suggest", return_value=[]):
             self.assertEqual(self.b.post("/api/me/codeforces" + q, json={"handle": "ravi_cf", **extra}).status_code, 200)
         # 3. Headers that name A change nothing either: the report is still B's.
@@ -409,7 +419,8 @@ class IsolationTest(Base):
         # ... and A's rows are byte-for-byte what they were.
         self.assertEqual(self.snapshot(a_id), before)
         rep = self.a.get("/api/me/report").json()
-        self.assertEqual(rep["profile"], {"role": "backend", "weeks": 7, "companies": {"Acme": ["Trie"]}})
+        self.assertEqual(rep["profile"], {"role": "backend", "weeks": 7, "companies": {"Acme": ["Trie"]},
+                                          "targets": {"Graph": 20}})
         self.assertEqual(rep["cf_handle"], "asha_cf")
         self.assertEqual([p["slug"] for p in rep["solved_here"]], [self.SLUG])
         self.assertEqual(self.store.progress(a_id)["two-sum"]["max_hint"], 1)
@@ -461,7 +472,10 @@ class IsolationTest(Base):
         # The name is free again, and the new account starts empty with a NEW id.
         again = self.signup("asha", OTHER_PW)
         self.assertNotIn(self.uid("asha"), (a_id, b_id))
-        self.assertFalse(again.get("/api/me/report").json()["has_skills"])
+        rep = again.get("/api/me/report").json()
+        self.assertFalse(rep["has_skills"])
+        # The edited target went with the account (it lives in the profile row).
+        self.assertEqual((rep["profile"]["targets"], rep["edited_targets"]), ({}, 0))
 
     def test_every_table_with_a_user_column_is_deleted_from(self):
         # A guard for the future: add a per-user table, forget delete_user, and this fails.
@@ -522,6 +536,8 @@ class GuardTest(Base):
             for path, body in (("/api/me/skills", {"text": SAMPLE}), ("/api/me/profile", {"role": "backend"}),
                                ("/api/me/progress", {"slug": "two-sum", "status": "solved"}),
                                ("/api/me/hint", {"slug": "two-sum", "level": 1}),
+                               ("/api/me/targets", {"topic": "Graph", "target": 20}),
+                               ("/api/me/targets/reset", {}),
                                ("/api/me/codeforces", {"handle": "tourist"}),
                                ("/api/auth/logout", {}), ("/api/auth/delete", {"password": PW}),
                                ("/api/auth/login", {"username": "asha", "password": PW}),

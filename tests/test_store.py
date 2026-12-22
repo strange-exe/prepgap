@@ -17,6 +17,57 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.s.get_profile("u")["weeks"], 4)
         self.assertIsNone(self.s.get_profile("other"))
 
+    def test_update_profile_creates_then_changes_one_row(self):
+        seen = []
+
+        def first(stored):
+            seen.append(stored)
+            return {"role": "backend"}
+        self.assertEqual(self.s.update_profile("u", first), {"role": "backend"})
+        self.assertEqual(self.s.update_profile("u", lambda stored: {**stored, "weeks": 4}),
+                         {"role": "backend", "weeks": 4})
+        self.assertEqual(seen, [{}])                                 # no row yet: the change starts from {}
+        self.assertEqual(self.s.get_profile("u"), {"role": "backend", "weeks": 4})
+        self.assertIsNone(self.s.get_profile("other"))
+        self.assertEqual(self.s._read("SELECT COUNT(*) FROM profile", ()), [(1,)])
+
+    def test_update_profile_stores_nothing_when_the_change_refuses(self):
+        self.s.save_profile("u", {"role": "backend"})
+
+        def refuse(stored):
+            raise ValueError("no")
+        with self.assertRaises(ValueError):
+            self.s.update_profile("u", refuse)
+        with self.assertRaises(ValueError):
+            self.s.update_profile("new", refuse)
+        self.assertEqual(self.s.get_profile("u"), {"role": "backend"})
+        self.assertIsNone(self.s.get_profile("new"))
+
+    def test_update_profile_loses_no_write_when_two_arrive_together(self):
+        import threading
+        import time
+        self.s.save_profile("u", {"targets": {}})
+        n = 8
+        start = threading.Barrier(n)
+        errors = []
+
+        def add(i):
+            def change(stored):
+                time.sleep(0.01)             # widen the gap between the read and the write
+                return {"targets": {**stored["targets"], f"T{i}": i}}
+            try:
+                start.wait(timeout=10)
+                self.s.update_profile("u", change)
+            except Exception as e:           # surfaced below: a thread's exception is otherwise lost
+                errors.append(e)
+        threads = [threading.Thread(target=add, args=(i,)) for i in range(n)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(timeout=30)
+        self.assertEqual(errors, [])
+        self.assertEqual(self.s.get_profile("u")["targets"], {f"T{i}": i for i in range(n)})
+
     def test_skills_latest_wins_and_history_kept(self):
         self.assertEqual(self.s.get_skills("u"), ({}, None))
         self.s.save_skills("u", {"Array": 10}, {"Easy": 8, "Medium": 2, "Hard": 0})

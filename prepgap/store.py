@@ -93,6 +93,25 @@ class Store:
                     'ON CONFLICT("user") DO UPDATE SET data = excluded.data',
                     (user, json.dumps(profile_dict)))
 
+    def update_profile(self, user: str, change) -> dict:
+        """Read the stored profile ({} when none), pass it to `change`, store
+        and return what `change` returns: one transaction, one user at a time.
+
+        Two routes write parts of the same JSON (the plan form, and a single
+        edited target). With a plain read followed by save_profile, two tabs
+        saving at once could each write back the other's old half. `change`
+        may raise to refuse: nothing is stored then.
+        """
+        def work(tx):
+            self._lock_keys(tx, [f"profile:{user}"])
+            rows = tx.query('SELECT data FROM profile WHERE "user" = ?', (user,))
+            new = change(json.loads(rows[0][0]) if rows else {})
+            tx.execute('INSERT INTO profile ("user", data) VALUES (?, ?) '
+                       'ON CONFLICT("user") DO UPDATE SET data = excluded.data',
+                       (user, json.dumps(new)))
+            return new
+        return self._db.run(work)
+
     def get_profile(self, user: str) -> dict | None:
         rows = self._read('SELECT data FROM profile WHERE "user" = ?', (user,))
         return json.loads(rows[0][0]) if rows else None

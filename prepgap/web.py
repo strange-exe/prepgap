@@ -45,11 +45,12 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, StrictInt
 
 from . import auth, cf, config, db, oauth
 from .catalog import load_catalog, problem_url, problems_for
-from .goals import PRESETS, Profile, build_goal, is_known, known_topics, profile_from_dict, profile_to_dict
+from .goals import (MAX_TARGET_OVERRIDES, PRESETS, TARGET_MAX, TARGET_MIN, Profile, base_goal, build_goal,
+                    canonical, is_known, known_topics, profile_from_dict, profile_to_dict)
 from .importer import parse_skills
 from .insights import insights
 from .report import gaps, leetcode_topic_url, off_goal, practice_topics
@@ -108,6 +109,19 @@ class ProfileIn(BaseModel):
     role: str = "sde-general"
     weeks: int = Field(12, ge=1, le=104)
     companies: dict[str, list[str]] = Field(default_factory=dict)
+
+
+# One topic per request, not a {topic: target} map: the 422 handler repeats the
+# string parts of an error's location, and a map key is user text.
+class TargetIn(BaseModel):
+    topic: str = Field(min_length=1, max_length=60)
+    # StrictInt: a plain int field also accepts true (as 1), "20" and 20.0.
+    # null means "back to the estimate".
+    target: Annotated[StrictInt, Field(ge=TARGET_MIN, le=TARGET_MAX)] | None = None
+
+
+class TargetsResetIn(BaseModel):
+    pass
 
 
 class SkillsIn(BaseModel):
@@ -835,13 +849,68 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         if len(body.companies) > 20 or any(len(c) > 60 or len(ts) > 30 or any(len(t) > 60 for t in ts)
                                            for c, ts in body.companies.items()):
             raise HTTPException(422, "at most 20 companies, 30 topics each, 60 characters per name")
-        profile = Profile(role=body.role, weeks=body.weeks, companies=body.companies)
-        store.save_profile(user, profile_to_dict(profile))
+        dropped: list[str] = []
+
+        def change(stored: dict) -> dict:
+            # The form sends role, weeks and companies; targets the user
+            # edited are stored in the same row and must survive this save.
+            profile = Profile(role=body.role, weeks=body.weeks, companies=body.companies)
+            base = base_goal(profile)
+            kept = profile_from_dict(stored).targets
+            # An edited target whose topic left the goal (another role, a
+            # company topic removed) goes with it, and the reply says so.
+            # Keeping it would leave a number the user can neither see nor
+            # reset, waiting to come back with the topic.
+            profile.targets = {t: n for t, n in kept.items() if t in base}
+            dropped[:] = sorted(t for t in kept if t not in base)
+            return profile_to_dict(profile)
+        saved = store.update_profile(user, change)
         # Unknown topics are kept (LeetCode has more labels than our presets),
         # but reported: a typo would otherwise sit at a 100% gap forever.
         unknown = sorted({" ".join(t.split()) for ts in body.companies.values() for t in ts
                           if t.strip() and not is_known(t)})
-        return {"profile": profile_to_dict(profile), "unknown_topics": unknown}
+        return {"profile": saved, "unknown_topics": unknown, "dropped_targets": dropped}
+
+    @app.post("/api/me/targets")
+    def set_target(body: TargetIn, user: str = Depends(user_key)):
+        """Set the user's own target for ONE topic of their goal, or (target
+        null, or the estimate typed back) return it to the estimate."""
+        topic = canonical(body.topic)      # "dp" lands on "Dynamic Programming"
+        out: dict = {}
+
+        def change(stored: dict) -> dict:
+            profile = profile_from_dict(stored)
+            base = base_goal(profile)
+            # "A topic of this user's goal" is the whole rule for what may be
+            # stored: preset labels plus what they saved under a company.
+            if topic not in base:
+                raise HTTPException(422, "That topic is not in your goal. Add it under a company first, "
+                                         "or choose another role.")
+            estimate = base[topic][1]
+            if body.target is None or body.target == estimate:
+                profile.targets.pop(topic, None)
+            else:
+                if topic not in profile.targets and len(profile.targets) >= MAX_TARGET_OVERRIDES:
+                    raise HTTPException(422, f"At most {MAX_TARGET_OVERRIDES} edited targets. Reset one first.")
+                profile.targets[topic] = body.target
+            out.update(topic=topic, target=profile.targets.get(topic, estimate), estimate=estimate,
+                       edited=topic in profile.targets, targets=dict(profile.targets))
+            return profile_to_dict(profile)
+        store.update_profile(user, change)
+        return out
+
+    @app.post("/api/me/targets/reset")
+    def reset_targets(body: TargetsResetIn, user: str = Depends(user_key)):
+        """Every edited target back to its estimate."""
+        was: list[str] = []
+
+        def change(stored: dict) -> dict:
+            profile = profile_from_dict(stored)
+            was[:] = sorted(profile.targets)
+            profile.targets = {}
+            return profile_to_dict(profile)
+        store.update_profile(user, change)
+        return {"targets": {}, "reset": was}
 
     @app.post("/api/me/skills")
     def save_skills(body: SkillsIn, user: str = Depends(user_key)):
@@ -874,6 +943,13 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         solved, difficulty = store.get_skills(user)
         prog = store.progress(user)
         rows = gaps(solved, goal)
+        # Mark the targets the user set themselves, next to the estimate each
+        # replaced. Added here, not in report.gaps: the scoring only needs the
+        # goal, and the CLI has no edited targets.
+        estimates = base_goal(profile)
+        for r in rows:
+            r["estimate"] = estimates[r["topic"]][1]
+            r["edited"] = r["topic"] in profile.targets
         done = {s for s, r in prog.items() if r["status"] == "solved"}
         practice = []
         shown = set(done)  # also skip problems already listed under an earlier topic:
@@ -899,6 +975,8 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             "has_skills": bool(solved),
             "difficulty": difficulty,   # so the page can refill the three boxes after a reload
             "gaps": rows,
+            "edited_targets": sum(1 for r in rows if r["edited"]),
+            "target_limits": {"min": TARGET_MIN, "max": TARGET_MAX},   # PROVISIONAL bounds, see goals.py
             "missing_goal_topics": sorted(r["topic"] for r in rows if not r["in_paste"]) if solved else [],
             # Pasted topics the goal does not ask for, largest first, so the page
             # can draw where the effort went from real counts. These are

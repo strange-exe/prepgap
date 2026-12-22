@@ -109,7 +109,12 @@ def is_known(topic: str) -> bool:
 
 
 NEW_TOPIC = (3, 8)   # PROVISIONAL default for a user-listed topic the preset lacks
-MIN_TARGET = 3       # below this a "target" stops meaning anything
+MIN_TARGET = 3       # below this a scaled estimate stops meaning anything
+# A target the user typed in for one topic (Profile.targets). PROVISIONAL
+# bounds: 1 is the least report.gaps can divide by, 500 is a guess at "more
+# than anyone means"; the cap on how many are stored only bounds the row.
+TARGET_MIN, TARGET_MAX = 1, 500
+MAX_TARGET_OVERRIDES = 100
 
 
 @dataclass
@@ -120,6 +125,9 @@ class Profile:
     # company name -> topics THE USER typed in for it. We never fill this in
     # ourselves: we hold no trustworthy data on what any company asks.
     companies: dict[str, list[str]] = field(default_factory=dict)
+    # canonical topic label -> the target THE USER set for it, replacing our
+    # estimate. Only topics of this profile's goal are ever stored (web.py).
+    targets: dict[str, int] = field(default_factory=dict)
 
 
 def _timeline_factor(weeks: int) -> float:
@@ -133,9 +141,10 @@ def _timeline_factor(weeks: int) -> float:
     return 1.0
 
 
-def build_goal(profile: Profile) -> Goal:
-    """Turn a Profile into a Goal: role preset, nudged by the user's own
-    company notes, with targets scaled to the time available."""
+def base_goal(profile: Profile) -> Goal:
+    """The ESTIMATED goal: role preset, nudged by the user's own company
+    notes, with targets scaled to the time available. Targets the user edited
+    are not applied here (see build_goal), so this is what "reset" returns to."""
     if profile.role not in PRESETS:
         raise ValueError(f"unknown role {profile.role!r}; choose from {sorted(PRESETS)}")
     goal = dict(PRESETS[profile.role])  # copy: never mutate the shared preset
@@ -155,6 +164,27 @@ def build_goal(profile: Profile) -> Goal:
     return {t: (w, max(MIN_TARGET, int(target * f + 0.5))) for t, (w, target) in goal.items()}
 
 
+def build_goal(profile: Profile) -> Goal:
+    """The goal the report scores against: base_goal, with each target the
+    user edited put in place of our estimate.
+
+    An edited target replaces the target only: the weight stays. It is the
+    number the user typed, so it is neither scaled by the weeks left nor
+    raised to MIN_TARGET. An entry for a topic the goal does not have is
+    ignored, never added: editing a target cannot add a topic.
+    """
+    goal = base_goal(profile)
+    for topic, target in profile.targets.items():
+        if topic in goal:
+            goal[topic] = (goal[topic][0], target)
+    return goal
+
+
+def valid_target(value) -> bool:
+    """A whole number within the bounds. bool is refused: True is an int in Python."""
+    return isinstance(value, int) and not isinstance(value, bool) and TARGET_MIN <= value <= TARGET_MAX
+
+
 def profile_to_dict(profile: Profile) -> dict:
     return asdict(profile)
 
@@ -162,8 +192,15 @@ def profile_to_dict(profile: Profile) -> dict:
 def profile_from_dict(d: dict) -> Profile:
     # Tolerates missing keys (older saved rows) by falling back to defaults.
     base = Profile()
+    # Rows saved before targets could be edited have no "targets" key. An
+    # entry that is not a label with a whole number in bounds is dropped
+    # rather than trusted: report.gaps divides by the target.
+    stored = d.get("targets")
+    targets = {t: n for t, n in (stored.items() if isinstance(stored, dict) else ())
+               if isinstance(t, str) and valid_target(n)}
     return Profile(role=d.get("role", base.role), weeks=int(d.get("weeks", base.weeks)),
-                   companies={c: list(ts) for c, ts in (d.get("companies") or {}).items()})
+                   companies={c: list(ts) for c, ts in (d.get("companies") or {}).items()},
+                   targets=targets)
 
 
 def validate_goal(goal: dict) -> Goal:

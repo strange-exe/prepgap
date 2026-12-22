@@ -3,8 +3,8 @@ import os
 import tempfile
 import unittest
 
-from prepgap.goals import (PRESETS, Profile, build_goal, load_goal,
-                           profile_from_dict, profile_to_dict)
+from prepgap.goals import (MIN_TARGET, PRESETS, TARGET_MAX, TARGET_MIN, Profile, base_goal, build_goal,
+                           load_goal, profile_from_dict, profile_to_dict)
 
 
 class GoalsTest(unittest.TestCase):
@@ -68,6 +68,58 @@ class GoalsTest(unittest.TestCase):
         a, b = Profile(), Profile()
         a.companies["A"] = ["Graph"]
         self.assertEqual(b.companies, {})
+
+    def test_an_edited_target_replaces_the_target_and_keeps_the_weight(self):
+        p = Profile(companies={"A": ["Trie"]}, targets={"Graph": 20, "Trie": 9})
+        g = build_goal(p)
+        self.assertEqual(g["Graph"], (5, 20))
+        self.assertEqual(g["Trie"], (3, 9))                 # the company bump still applies: 2 + 1
+        self.assertEqual(g["Array"], PRESETS["sde-general"]["Array"])
+        self.assertEqual(base_goal(p)["Graph"], (5, 15))    # the estimate is still there to reset to
+
+    def test_an_edited_target_is_not_scaled_or_floored(self):
+        g = build_goal(Profile(weeks=4, targets={"Graph": 20, "Trie": 1}))
+        self.assertEqual(g["Graph"][1], 20)                 # the estimate at 4 weeks is 8
+        self.assertEqual(g["Array"][1], 20)                 # unedited: 40 halved
+        self.assertLess(g["Trie"][1], MIN_TARGET)           # the user's number, even below the floor
+
+    def test_an_edited_target_for_a_topic_outside_the_goal_is_ignored(self):
+        p = Profile(role="data-analyst", targets={"Segment Tree": 9, "Graph": 7})
+        g = build_goal(p)
+        self.assertNotIn("Segment Tree", g)
+        self.assertEqual(set(g), set(PRESETS["data-analyst"]))
+        self.assertEqual(g["Graph"], (1, 7))
+
+    def test_base_goal_is_the_goal_when_nothing_is_edited(self):
+        for role in PRESETS:
+            for weeks in (2, 6, 12):
+                p = Profile(role=role, weeks=weeks, companies={"A": ["Trie", "Monotonic Stack"]})
+                self.assertEqual(build_goal(p), base_goal(p))
+                edited = Profile(role=role, weeks=weeks, companies=p.companies, targets={"Array": 77})
+                self.assertEqual(base_goal(edited), base_goal(p))
+
+    def test_edited_targets_round_trip_and_do_not_touch_the_presets(self):
+        before = {name: dict(goal) for name, goal in PRESETS.items()}
+        p = Profile(role="backend", weeks=6, companies={"A": ["Graph"]}, targets={"Graph": 20, "Trie": 4})
+        self.assertEqual(profile_from_dict(json.loads(json.dumps(profile_to_dict(p)))), p)
+        build_goal(p)
+        self.assertEqual(PRESETS, before)
+        self.assertEqual(profile_to_dict(Profile())["targets"], {})
+        a, b = Profile(), Profile()
+        a.targets["Graph"] = 3
+        self.assertEqual(b.targets, {})
+
+    def test_stored_targets_that_are_not_whole_numbers_in_bounds_are_dropped(self):
+        stored = {"role": "backend", "targets": {"Graph": 20, "Tree": True, "Trie": "4", "Array": 0,
+                                                 "String": TARGET_MAX + 1, "Stack": 2.0, "Queue": None,
+                                                 "Design": TARGET_MIN, "Database": TARGET_MAX}}
+        self.assertEqual(profile_from_dict(stored).targets, {"Graph": 20, "Design": TARGET_MIN, "Database": TARGET_MAX})
+        # A row saved before targets could be edited, and junk in place of the map.
+        self.assertEqual(profile_from_dict({"role": "backend", "weeks": 8, "companies": {}}).targets, {})
+        for junk in (None, [], "Graph", 3, [["Graph", 20]]):
+            self.assertEqual(profile_from_dict({"targets": junk}).targets, {})
+        # json.loads never yields a non-string key, but a caller's dict can.
+        self.assertEqual(profile_from_dict({"targets": {5: 5, "Graph": 6}}).targets, {"Graph": 6})
 
     def test_load_goal_still_works(self):
         self.assertIs(load_goal(), PRESETS["sde-general"])

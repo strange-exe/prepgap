@@ -138,6 +138,176 @@ class WebTest(unittest.TestCase):
         self.assertEqual(self.c.post("/api/me/profile", json={"role": "nope"}).status_code, 422)
         self.assertEqual(self.c.post("/api/me/profile", json={"weeks": 0}).status_code, 422)
 
+    # --- targets the user edits ------------------------------------------------
+    def row(self, topic, client=None):
+        rep = (client or self.c).get("/api/me/report").json()
+        return next(g for g in rep["gaps"] if g["topic"] == topic)
+
+    def set_target(self, topic, target):
+        return self.c.post("/api/me/targets", json={"topic": topic, "target": target})
+
+    def stored_targets(self):
+        return (self.store.get_profile(self.uid) or {}).get("targets")
+
+    def test_an_edited_target_is_scored_and_marked_in_the_report(self):
+        others = [g["topic"] for g in self.c.get("/api/me/report").json()["gaps"] if g["topic"] != "Graph"]
+        self.c.post("/api/me/skills", json={"text": "Graph x5\n" + "\n".join(f"{t} x999" for t in others)})
+        before = self.row("Graph")
+        self.assertEqual((before["target"], before["estimate"], before["edited"]), (15, 15, False))
+        self.assertEqual((before["gap"], before["priority"]), (0.67, 3.33))
+        r = self.set_target("Graph", 20)
+        self.assertEqual((r.status_code, r.json()), (200, {"topic": "Graph", "target": 20, "estimate": 15,
+                                                           "edited": True, "targets": {"Graph": 20}}))
+        after = self.row("Graph")
+        self.assertEqual((after["target"], after["estimate"], after["edited"], after["weight"]), (20, 15, True, 5))
+        self.assertEqual((after["gap"], after["priority"]), (0.75, 3.75))      # recomputed against 20
+        rep = self.c.get("/api/me/report").json()
+        self.assertEqual(rep["profile"]["targets"], {"Graph": 20})
+        self.assertEqual(rep["edited_targets"], 1)
+        self.assertEqual(rep["target_limits"], {"min": 1, "max": 500})
+        self.assertTrue(rep["provisional"])
+        self.assertEqual([g["topic"] for g in rep["gaps"] if g["edited"]], ["Graph"])
+        self.assertTrue(all(g["estimate"] == g["target"] for g in rep["gaps"] if not g["edited"]))
+        # A target at or below the count is met: the topic leaves practice.
+        self.assertEqual([p["topic"] for p in rep["practice"]], ["Graph"])
+        self.assertEqual(self.set_target("Graph", 5).status_code, 200)
+        rep = self.c.get("/api/me/report").json()
+        self.assertEqual(self.row("Graph")["priority"], 0)
+        self.assertEqual(rep["practice"], [])
+
+    def test_a_target_can_be_set_before_the_plan_form_was_ever_saved(self):
+        self.assertIsNone(self.store.get_profile(self.uid))
+        self.assertEqual(self.set_target("Trie", 2).json()["target"], 2)        # below the floor for estimates: allowed
+        self.assertEqual(self.store.get_profile(self.uid),
+                         {"role": "sde-general", "weeks": 12, "companies": {}, "targets": {"Trie": 2}})
+
+    def test_a_short_name_lands_on_the_skills_panel_label(self):
+        r = self.set_target(" dp ", 12)
+        self.assertEqual((r.json()["topic"], r.json()["targets"]), ("Dynamic Programming", {"Dynamic Programming": 12}))
+        self.assertEqual(self.row("Dynamic Programming")["target"], 12)
+
+    def test_a_target_is_reset_by_null_and_by_typing_the_estimate_back(self):
+        self.set_target("Graph", 20)
+        self.set_target("Tree", 30)
+        r = self.set_target("Graph", None)
+        self.assertEqual(r.json(), {"topic": "Graph", "target": 15, "estimate": 15, "edited": False,
+                                    "targets": {"Tree": 30}})
+        r = self.set_target("Tree", 25)                     # 25 IS the estimate: nothing is left to mark
+        self.assertEqual((r.json()["edited"], r.json()["targets"]), (False, {}))
+        self.assertEqual(self.stored_targets(), {})
+        self.assertFalse(self.row("Tree")["edited"])
+        # Resetting what was never edited, or leaving the field out, is the same harmless answer.
+        self.assertEqual(self.set_target("Array", None).json()["target"], 40)
+        self.assertEqual(self.c.post("/api/me/targets", json={"topic": "Array"}).json()["edited"], False)
+
+    def test_reset_all_returns_every_target_to_its_estimate(self):
+        self.set_target("Graph", 20)
+        self.set_target("Trie", 4)
+        r = self.c.post("/api/me/targets/reset", json={})
+        self.assertEqual((r.status_code, r.json()), (200, {"targets": {}, "reset": ["Graph", "Trie"]}))
+        rep = self.c.get("/api/me/report").json()
+        self.assertEqual((rep["edited_targets"], rep["profile"]["targets"]), (0, {}))
+        self.assertEqual((self.row("Graph")["target"], self.row("Trie")["target"]), (15, 5))
+        self.assertEqual(self.c.post("/api/me/targets/reset", json={}).json(), {"targets": {}, "reset": []})
+
+    def test_bad_targets_are_refused_and_nothing_is_stored(self):
+        self.set_target("Graph", 20)
+        for topic, target in (("Graph", 0), ("Graph", 501), ("Graph", -3), ("Graph", True), ("Graph", "20"),
+                              ("Graph", 20.5), ("Graph", 20.0), ("Graph", 10 ** 40), ("Graph", [20]),
+                              ("", 20), ("x" * 61, 20), (None, 20), (7, 20)):
+            r = self.set_target(topic, target)
+            self.assertEqual(r.status_code, 422, (topic, target))
+            # The reply says where and what, and repeats nothing that was sent.
+            self.assertNotIn("x" * 61, r.text)
+            self.assertNotIn("input", r.json()["detail"][0])
+        for topic in ("Segment Tree", "Monotonic Stack", "Dynamic Programing", "__proto__", "x" * 60):
+            r = self.set_target(topic, 9)
+            self.assertEqual((r.status_code, r.json()["detail"]),
+                             (422, "That topic is not in your goal. Add it under a company first, or choose another role."),
+                             topic)
+            self.assertEqual(self.set_target(topic, None).status_code, 422)
+        self.assertEqual(self.c.post("/api/me/targets", json={"Graph": 30}).status_code, 422)
+        self.assertEqual(self.c.post("/api/me/targets", content="{not json",
+                                     headers={"Content-Type": "application/json"}).status_code, 422)
+        self.assertEqual(self.stored_targets(), {"Graph": 20})
+        self.assertEqual(self.set_target("Graph", 1).json()["target"], 1)       # the bounds themselves are fine
+        self.assertEqual(self.set_target("Graph", 500).json()["target"], 500)
+
+    def test_a_topic_the_user_listed_under_a_company_can_be_edited(self):
+        self.c.post("/api/me/profile", json={"companies": {"Acme": ["Monotonic Stack"]}})
+        r = self.set_target("monotonic   stack", 12)        # spacing is normalised, the label kept as typed
+        self.assertEqual(r.status_code, 422)                # ... but case is not: only known labels fold case
+        r = self.set_target("Monotonic   Stack", 12)
+        self.assertEqual((r.status_code, r.json()["topic"], r.json()["estimate"]), (200, "Monotonic Stack", 8))
+        self.assertEqual(self.row("Monotonic Stack")["target"], 12)
+
+    def test_the_number_of_edited_targets_is_capped(self):
+        with mock.patch.object(web, "MAX_TARGET_OVERRIDES", 2):
+            self.assertEqual(self.set_target("Graph", 20).status_code, 200)
+            self.assertEqual(self.set_target("Trie", 4).status_code, 200)
+            r = self.set_target("Tree", 30)
+            self.assertEqual((r.status_code, r.json()["detail"]), (422, "At most 2 edited targets. Reset one first."))
+            self.assertEqual(self.set_target("Graph", 21).status_code, 200)     # changing one that is stored still works
+            self.assertEqual(self.set_target("Trie", None).status_code, 200)
+            self.assertEqual(self.set_target("Tree", 30).status_code, 200)      # room again
+        self.assertEqual(self.stored_targets(), {"Graph": 21, "Tree": 30})
+
+    def test_saving_the_plan_form_keeps_edited_targets(self):
+        self.set_target("Graph", 20)
+        r = self.c.post("/api/me/profile", json={"role": "sde-general", "weeks": 12, "companies": {"Acme": ["Graph"]}})
+        self.assertEqual(r.json()["profile"], {"role": "sde-general", "weeks": 12, "companies": {"Acme": ["Graph"]},
+                                               "targets": {"Graph": 20}})
+        self.assertEqual(r.json()["dropped_targets"], [])
+        # A body that tries to set targets through the form is not a way in.
+        self.c.post("/api/me/profile", json={"role": "sde-general", "weeks": 12, "targets": {"Array": 1}})
+        self.assertEqual(self.stored_targets(), {"Graph": 20})
+
+    def test_changing_the_weeks_moves_estimates_but_not_edited_targets(self):
+        self.set_target("Graph", 20)
+        r = self.c.post("/api/me/profile", json={"role": "sde-general", "weeks": 4})
+        self.assertEqual(r.json()["dropped_targets"], [])
+        graph, array = self.row("Graph"), self.row("Array")
+        self.assertEqual((graph["target"], graph["estimate"], graph["edited"]), (20, 8, True))
+        self.assertEqual((array["target"], array["estimate"], array["edited"]), (20, 20, False))
+        # 8 is the estimate now, so typing 8 is a reset; 15 (the old estimate) would be an edit.
+        self.assertFalse(self.set_target("Graph", 8).json()["edited"])
+        self.assertTrue(self.set_target("Graph", 15).json()["edited"])
+
+    def test_an_edited_target_goes_with_its_topic_and_the_reply_says_so(self):
+        self.c.post("/api/me/profile", json={"role": "competitive", "companies": {"Acme": ["Monotonic Stack"]}})
+        for topic in ("Segment Tree", "Monotonic Stack", "Graph"):
+            self.assertEqual(self.set_target(topic, 33).status_code, 200)
+        r = self.c.post("/api/me/profile", json={"role": "sde-general", "weeks": 12})
+        self.assertEqual(r.json()["dropped_targets"], ["Monotonic Stack", "Segment Tree"])
+        self.assertEqual(r.json()["profile"]["targets"], {"Graph": 33})
+        self.assertEqual(self.stored_targets(), {"Graph": 33})
+        # Going back does not bring them back: nothing was kept out of sight.
+        self.c.post("/api/me/profile", json={"role": "competitive"})
+        self.assertEqual((self.row("Segment Tree")["target"], self.row("Segment Tree")["edited"]), (6, False))
+
+    def test_an_edited_target_does_not_change_which_topics_count_as_missing(self):
+        before = self.c.post("/api/me/skills", json={"text": "Array x30"}).json()["missing_goal_topics"]
+        self.set_target("Graph", 1)
+        self.set_target("Array", 2)
+        self.assertEqual(self.c.post("/api/me/skills", json={"text": "Array x30"}).json()["missing_goal_topics"], before)
+        self.assertEqual(self.c.get("/api/me/report").json()["missing_goal_topics"], before)
+
+    def test_edited_targets_belong_to_one_account(self):
+        other = self.signed_in("ravi")
+        self.set_target("Graph", 20)
+        self.assertEqual(other.post("/api/me/targets", json={"topic": "Graph", "target": 7}).json()["targets"], {"Graph": 7})
+        self.assertEqual(other.post("/api/me/targets/reset", json={}).json()["reset"], ["Graph"])
+        self.assertEqual(self.row("Graph")["target"], 20)
+        self.assertEqual(self.row("Graph", other)["target"], 15)
+
+    def test_a_stored_target_that_is_not_usable_is_ignored_not_fatal(self):
+        # Written past the routes, as an older or hand-edited row might be.
+        self.store.save_profile(self.uid, {"role": "backend", "targets": {"Graph": 0, "Tree": "9", "Nope": 5, "Trie": 6}})
+        rep = self.c.get("/api/me/report")
+        self.assertEqual(rep.status_code, 200)
+        self.assertEqual((self.row("Graph")["target"], self.row("Tree")["edited"], self.row("Trie")["target"]), (12, False, 6))
+        self.assertEqual(rep.json()["edited_targets"], 1)   # "Nope" is not a goal topic: not counted, not shown
+
     def test_hint_ladder_must_be_climbed_in_order(self):
         self.paste()
         slug = self.c.get("/api/me/report").json()["practice"][0]["problems"][0]["slug"]
