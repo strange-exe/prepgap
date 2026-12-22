@@ -109,7 +109,7 @@ async function api(path, body, opts) {
     // session expired or was ended elsewhere: go back to the sign-in form.
     if (e.status === 401 && path !== "/api/auth/login" && me) {
       e.shown = true;
-      showSignedOut("Your session has ended. Sign in again to continue.");
+      showSignedOut("Your session has ended. Sign in again to continue.", true, true);
     }
     throw e;
   }
@@ -337,10 +337,19 @@ async function setStatus(p, v, text) {
     await loadReport({fillForm: false});
     toast(`${p.title}: ${text.toLowerCase()}.`);
     // The control that was used may be gone (a solved problem moves to "Solved here"): follow it there.
-    if (!document.activeElement || document.activeElement === document.body) { const to = $("undo-" + p.slug) || $("h-today"); if (to && current === "practice") to.focus({preventScroll: true}); }
+    if (current === "practice" && (!document.activeElement || document.activeElement === document.body)) followProblem(p.slug, v);
   } catch (e) {
     if (!e.shown) { toast(`Could not update ${p.title}. ${e.message}`); redraw(); }   // the redraw puts the radio back on what the server holds
   }
+}
+
+// After a status change the control that was used is usually gone. Solved: the problem is now under
+// "Solved here", so go to its Undo. Undone: it is back in the list (if it still makes the cut), so go
+// to its status control, or to its closed row. Otherwise the top of the card. Never nowhere.
+function followProblem(slug, status) {
+  const row = $("row-" + slug), radio = $(`st-pr-${slug}-${status}`);
+  const to = $("undo-" + slug) || (radio && radio.offsetParent !== null ? radio : row) || $("h-today");
+  if (to) to.focus({preventScroll: to === $("h-today")});
 }
 
 // ---- Overview ---------------------------------------------------------------
@@ -946,12 +955,15 @@ function redraw(keep) {
   if (back && document.activeElement !== back) back.focus({preventScroll: true});
 }
 // Move to a view. opt.anchor: an element inside it to bring into view and focus; opt.tab: the Focus tab to open.
+// opt.push: the person chose this view (a link, a tab of the bar), so it becomes a step the browser's
+// Back button returns from. Without it (first load, a redirect after saving, Back itself) the
+// current history entry is rewritten instead.
 function go(id, opt = {}) {
   if (!VIEWS.includes(id)) id = "overview";
   const changed = id !== current;
   current = id;
   if (opt.tab) focusTab = opt.tab;
-  if (location.hash !== "#" + id) history.replaceState(null, "", "#" + id);
+  if (location.hash !== "#" + id) { if (opt.push && changed) history.pushState(null, "", "#" + id); else history.replaceState(null, "", "#" + id); }
   redraw();
   const target = opt.anchor && $(opt.anchor);
   if (target && target.offsetParent !== null) {
@@ -965,7 +977,7 @@ document.addEventListener("click", ev => {
   const a = ev.target.closest("a[data-go], a[data-anchor]");
   if (!a || !me) return;
   ev.preventDefault();
-  go(a.dataset.go || current, {anchor: a.dataset.anchor, tab: a.dataset.tab, focus: true});
+  go(a.dataset.go || current, {anchor: a.dataset.anchor, tab: a.dataset.tab, focus: true, push: true});
 });
 addEventListener("hashchange", () => { if (me && location.hash.slice(1) !== current) go(fromHash(), {focus: true}); });
 
@@ -982,6 +994,7 @@ function pauseSetup(on) {
 // Saving the goal or skills, or changing a problem's status, must NOT do it:
 // that would wipe goal edits the user had typed but not saved yet.
 let loaded = false;   // a report (or the true empty state) has been drawn for this session
+let resume = null;    // {user, view}: where to return after signing in again; set only when the session ended by itself
 async function loadReport({fillForm = true} = {}) {
   const asked = epoch;
   const keep = document.activeElement && document.activeElement.id;   // re-rendering must not drop keyboard focus
@@ -1028,7 +1041,14 @@ async function loadReport({fillForm = true} = {}) {
     $("cf").replaceChildren(); $("cfEmpty").hidden = false; setErr("cfErr", "", "handle"); setMsg("cfMsg", "");
   }
   // First run: no paste yet means the plan comes first, one step at a time.
-  if (first) { setupStep = 1; current = rep.has_skills ? fromHash() : "plan"; history.replaceState(null, "", "#" + current); }
+  if (first) {
+    setupStep = 1;
+    // A session that ended by itself (not a sign-out) returns the same person to the view they were on.
+    const back = resume && me && resume.user === me.username ? resume.view : "";
+    resume = null;
+    current = !rep.has_skills ? "plan" : back || fromHash();
+    history.replaceState(null, "", "#" + current);
+  }
   redraw(keep);
   // Not awaited: the report is on screen first and does not depend on the history.
   if (rep.has_skills) loadHistory(); else { histSeq++; hist = null; histRaw = ""; histState = "loading"; $("trendBody").replaceChildren(); }
@@ -1317,7 +1337,8 @@ function openAuth(which, focus = true) {
   $("auth").scrollIntoView({block: "start", behavior: "auto"});
   if (focus) $(which === "login" ? "loginUser" : "signupUser").focus({preventScroll: true});
 }
-function showSignedOut(notice, toForm = true) {
+function showSignedOut(notice, toForm = true, expired = false) {
+  resume = expired && me && loaded ? {user: me.username, view: current} : null;
   me = null; epoch++; hint(false);
   resetApp(); clearAuthForms();
   $("authNotice").textContent = notice || "";
@@ -1466,7 +1487,7 @@ $("account").addEventListener("keydown", ev => {
   if (ev.key === "Escape" && !$("accountMenu").hidden) { closeMenu(); $("accountBtn").focus(); }
 });
 document.addEventListener("pointerdown", ev => { if (!$("account").contains(ev.target)) closeMenu(); });
-$("account").addEventListener("focusout", ev => { if (ev.relatedTarget && !$("account").contains(ev.relatedTarget)) closeMenu(); });
+$("account").addEventListener("focusout", ev => { const to = ev.relatedTarget; if (to && !$("accountBtn").contains(to) && !$("accountMenu").contains(to)) closeMenu(); });
 
 // Sign out and Delete account sit in the sidebar's account menu and, for phones
 // (where the sidebar is a tab bar), in the Account card of Your plan.
@@ -1533,7 +1554,7 @@ document.addEventListener("visibilitychange", async () => {
   try {
     const r = await api("/api/auth/me");
     if (asked !== epoch) return;
-    if (!r.user) showSignedOut("Your session has ended. Sign in again to continue.");
+    if (!r.user) showSignedOut("Your session has ended. Sign in again to continue.", true, true);
     else if (r.user.username !== was) showApp(r.user);
   } catch (e) { /* a network error changes nothing */ }
 });

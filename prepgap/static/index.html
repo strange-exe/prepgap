@@ -507,7 +507,7 @@
 <section class="view" id="overview" aria-labelledby="h-overview" hidden>
   <header class="top">
     <h2 id="h-overview" class="top-t">Where do I stand?</h2>
-    <div class="top-a" id="ovActions"><span class="top-meta" id="pasteMeta"></span><a class="btn btn-quiet btn-sm" href="#plan" data-go="plan" data-anchor="plan-progress">Update your LeetCode progress</a></div>
+    <div class="top-a" id="ovActions" data-full><span class="top-meta" id="pasteMeta"></span><a class="btn btn-quiet btn-sm" href="#plan" data-go="plan" data-anchor="plan-progress">Update your LeetCode progress</a></div>
   </header>
   <div class="empty card" data-empty hidden>
     <span class="empty-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="5" width="12" height="15" rx="2.5"/><path d="M9.5 5V4h5v1M9.5 10.5h5M9.5 14h5"/></svg></span>
@@ -582,12 +582,12 @@
     <a class="btn btn-primary" href="#plan" data-go="plan">Set up your plan</a>
   </div>
   <div data-full>
-    <div id="panel-fix" role="tabpanel" aria-labelledby="tab-fix" tabindex="0">
+    <div id="panel-fix" role="tabpanel" aria-labelledby="tab-fix">
       <p class="lead" id="fixLead"></p>
       <ol class="focus-list" id="focusList"></ol>
       <p class="note pad"><span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>. A count shows what you have had accepted, not what you find hard.</p>
     </div>
-    <div id="panel-all" role="tabpanel" aria-labelledby="tab-all" tabindex="0" hidden>
+    <div id="panel-all" role="tabpanel" aria-labelledby="tab-all" hidden>
       <p class="callout" id="gapsNote" hidden></p>
       <div class="sortbar">
         <label for="sortBy">Sort by</label>
@@ -641,7 +641,7 @@
   <div class="pr" data-full>
     <div class="pr-main">
       <section class="card pr-lead" aria-labelledby="h-today">
-        <div class="card-h"><h3 class="card-t" id="h-today">Today's problems</h3><span class="card-a" id="todayMeta"></span></div>
+        <div class="card-h"><h3 class="card-t" id="h-today" tabindex="-1">Today's problems</h3><span class="card-a" id="todayMeta"></span></div>
         <div id="todayLead"></div>
       </section>
       <section class="card pr-next" aria-labelledby="h-next" id="thenCard">
