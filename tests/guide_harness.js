@@ -141,6 +141,12 @@ const cases = [
     assert.equal(g.pasteDoubts(FULL.replace(/\n/g, "\r\n").toLowerCase(), 6), null);
     // A group name with other words around it on its own line is still a group name.
     assert.equal(g.pasteDoubts(FULL.replace("Advanced\n", "Skills: Advanced\n"), 6), null);
+    // A fully opened panel as LeetCode shows it: "Show less" after each group, and the Languages block's
+    // own "Show more" caught above the Skills heading. Neither says a Skills group is cut short.
+    const opened = "Python\n192 problems solved\nShow more\nSkills\n" + FULL.replace(/\n(Intermediate|Fundamental)\n/g, "\nShow less\n$1\n") + "\nShow less";
+    assert.equal(g.pasteDoubts(opened, 6), null);
+    // The same paste with one Skills group still closed is caught.
+    assert.equal(g.pasteDoubts(opened.replace("Show less\nFundamental", "Show more\nFundamental"), 6).strong, true);
   }],
   ["the words Show more are the one strong sign, and point at step 3", () => {
     const d = g.pasteDoubts(FULL + "\nShow more", 6);

@@ -36,12 +36,12 @@
   --fill-met: #7f8999;
   /* difficulty: Easy, Medium, Hard. The plain token fills a dot or a bar segment (3:1 or more on every ground it
      sits on); -ink is the same hue tuned for small text (4.5:1 or more). Used on difficulty marks and nowhere else. */
-  --diff-easy: #00b8a3;
-  --diff-medium: #ffc01e;
-  --diff-hard: #ff4a6e;
-  --diff-easy-ink: #2dd4bf;
-  --diff-medium-ink: #ffc94d;
-  --diff-hard-ink: #ff8098;
+  --diff-easy: #1cbaba;
+  --diff-medium: #ffb700;
+  --diff-hard: #f95050;
+  --diff-easy-ink: #3fd0d0;
+  --diff-medium-ink: #ffc533;
+  --diff-hard-ink: #ff7b7b;
   /* the one accent: the gap, and the primary action */
   --acc: #2997ff;
   --acc-bar: #2997ff;
@@ -154,12 +154,12 @@
   --track: rgba(0, 0, 0, 0.08);
   --fill-met: #929aa8;
   /* difficulty, darkened for a light ground: a bright amber cannot reach 3:1 on white, still less 4.5:1 as text */
-  --diff-easy: #00917f;
+  --diff-easy: #0e8c8c;
   --diff-medium: #b87700;
-  --diff-hard: #d81b47;
-  --diff-easy-ink: #007568;
+  --diff-hard: #d42a2a;
+  --diff-easy-ink: #0a7070;
   --diff-medium-ink: #855c00;
-  --diff-hard-ink: #b80f35;
+  --diff-hard-ink: #b51f1f;
   --acc: #0066cc;
   --acc-bar: #0071e3;
   --acc-fill: #0071e3;

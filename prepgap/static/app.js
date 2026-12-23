@@ -137,7 +137,11 @@ const LC_GROUPS = ["Advanced", "Intermediate", "Fundamental"];
 // from the start of a line only, so "Intermediate Math x79" in the middle of a line is kept under that name.
 function pasteDoubts(text, parsed) {
   text = String(text);
-  const more = /show\s+more/i.test(text), few = parsed < FEW_TOPICS;
+  // "Show more" counts only from the first group name on: the Languages block above Skills on a LeetCode
+  // profile has a "Show more" of its own, and catching that one in the selection says nothing about Skills.
+  // ("Show less", which an opened group shows, never matches.)
+  const first = text.search(/\b(?:advanced|intermediate|fundamental)\b/i);
+  const more = /show\s+more/i.test(first < 0 ? text : text.slice(first)), few = parsed < FEW_TOPICS;
   const missing = LC_GROUPS.filter(g => !new RegExp("\\b" + g + "\\b", "i").test(text));
   const glued = text.split(/\r?\n/).some(l => /\w.*\b(?:advanced|intermediate|fundamental)\b.*[x\u00D7]\s*\d/i.test(l));
   if (!more && !few && !missing.length && !glued) return null;
