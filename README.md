@@ -81,15 +81,28 @@ or `tests/test_guide.py`:
   browser's.
 - Redirects are not followed, the answer is read up to 256 kB and every field
   is type- and range-checked before use.
+- The whole exchange has a time limit of 12 seconds (`BUDGET` in
+  `leetcode.py`), on top of the 8 seconds allowed for each single step. An
+  answer that trickles in a byte at a time is given up on and reported as
+  "LeetCode did not answer", so a slow upstream cannot hold the server's
+  worker threads.
 - Limits, taken before the request goes out, and a failed lookup counts too:
-  one import a minute and 20 a day per account, 10 per 15 minutes per client
-  address, and 30 a minute for the whole app. All four numbers are
-  provisional (`LC_*` in `web.py`).
+  one import a minute and 20 a day per account, 30 per 15 minutes per client
+  address, and 30 a minute for the whole app. One exception: when LeetCode
+  does not know the username, the one-a-minute wait is not started, so a
+  mistyped name can be corrected at once; that lookup still counts towards
+  the day, the address and the whole app. The address limit is 30 so that a
+  class or hostel behind one address is not turned away. All four numbers
+  are provisional, reasoned and not measured (`LC_*` in `web.py`).
 - The browser never contacts LeetCode: the Content-Security-Policy still
   says `connect-src 'self'`.
 - `PREPGAP_LEETCODE_IMPORT=off` switches the import off without a new build.
   The route then answers `not_available`, and the report's
-  `leetcode_import.enabled` is `false` so the page can hide it.
+  `leetcode_import.enabled` is `false` so the page can hide it. The import is
+  on only when the variable is unset, empty or one of `on`, `1`, `true`,
+  `yes`. Every other value switches it off, and a value that is not one of
+  `off`, `0`, `false`, `no` is also reported in the log at start-up: a typing
+  mistake must not leave the requests running.
 
 What is not known: this address is the one LeetCode's own profile page uses,
 not a documented public API, and LeetCode publishes no terms for it that this

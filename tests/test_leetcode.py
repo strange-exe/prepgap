@@ -1,22 +1,29 @@
 """The import of public LeetCode skill counts by username.
 
-NOTHING here uses the network: every test replaces `leetcode._open`, the one
-function that opens a connection, with a fake that hands back a canned answer
-(or raises what urllib would raise). The numbers in the fixtures are made up.
+NOTHING here contacts LeetCode or any other host: every test but those of one
+class replaces `leetcode._open`, the one function that opens a connection, with
+a fake that hands back a canned answer (or raises what urllib would raise).
+The one class, TimeLimitTest, points the module at a server it starts itself on
+127.0.0.1, because a time limit on a real connection cannot be shown with a
+fake. The numbers in the fixtures are made up.
 
 Two halves: the module (prepgap/leetcode.py: the request that is built, the
 username rule, the checks on the answer) and the route (/api/me/leetcode/import:
 limits, what is saved, the error codes, the switch).
 """
 import contextlib
+import http.client
 import io
 import json
 import os
 import pathlib
 import re
 import socket
+import threading
+import time
 import unittest
 import urllib.error
+import urllib.request
 from unittest import mock
 
 from fastapi.testclient import TestClient
@@ -64,12 +71,17 @@ class FakeResponse:
         self.body = body if isinstance(body, bytes) else json.dumps(body).encode()
         self.headers = {"Content-Type": content_type}
         self.read_sizes = []
+        self.at = 0
 
-    def read(self, n=-1):
+    def read1(self, n=-1):
+        """Like http.client's: the next piece, at most n bytes, b"" at the end."""
         self.read_sizes.append(n)
-        return self.body if n is None or n < 0 else self.body[:n]
+        piece = self.body[self.at:] if n is None or n < 0 else self.body[self.at:self.at + n]
+        self.at += len(piece)
+        return piece
 
     def __enter__(self):
+        self.at = 0            # one object stands for every answer of a test: each call reads it from the start
         return self
 
     def __exit__(self, *exc):
@@ -154,8 +166,18 @@ class RequestTest(unittest.TestCase):
         source = (ROOT / "prepgap" / "leetcode.py").read_text(encoding="utf-8")
         self.assertEqual(len(re.findall(r"\.open\(|urlopen\(", source)), 1)
         self.assertIn("return _opener.open(request, timeout=timeout)", source)
-        for other in ("socket", "HTTPSConnection", "subprocess", "requests", "httpx", "while ", "sleep"):
+        for other in ("subprocess", "requests", "httpx", "sleep", "create_connection", ".request(", ".send(",
+                      ".sendall(", "for attempt", "retry("):
             self.assertNotIn(other, source)
+        # The socket module is used to END a connection when the time is up, and for nothing else.
+        self.assertEqual(re.findall(r"socket\.[\w.]+", source), ["socket.socket.shutdown", "socket.SHUT_RDWR"])
+        # One connection class, which only adds "tell the timer"; its connect() is the library's own.
+        self.assertEqual(source.count("HTTPSConnection"), 1)
+        self.assertEqual(source.count(".connect("), 1)
+        self.assertIn("        super().connect()\n", source)
+        # One while loop, and it reads the body of the one answer: nothing asks LeetCode a second time.
+        self.assertEqual(re.findall(r"^ *while .*$", source, re.M), ["    while size <= MAX_BODY:"])
+        self.assertEqual(len(re.findall(r"(?<!\w)_open\(", source)), 2)     # its definition and the one call
 
 
 class UsernameTest(unittest.TestCase):
@@ -278,9 +300,47 @@ class AnswerTest(unittest.TestCase):
 
     def test_a_slow_body_is_unavailable_too(self):
         class Slow(FakeResponse):
-            def read(self, n=-1):
+            def read1(self, n=-1):
                 raise TimeoutError("The read operation timed out")
         self.assertRaisesClean(leetcode.Unavailable, Slow(answer()))
+
+    def test_a_body_that_trickles_in_is_given_up_on_when_the_budget_is_spent(self):
+        # Each read succeeds well inside TIMEOUT, so the socket timeout never fires:
+        # only a limit on the whole exchange stops this. The clock is a fake one.
+        clock = [1000.0]
+
+        class Drip(FakeResponse):
+            def read1(self, n=-1):
+                clock[0] += 2.0                       # two seconds pass, then one more byte arrives
+                return super().read1(1)
+        response = Drip(answer())
+        with mock.patch.object(leetcode, "_now", lambda: clock[0]):
+            error = self.assertRaisesClean(leetcode.Unavailable, response)
+        self.assertEqual(str(error), "no complete answer in time")
+        self.assertEqual(len(response.read_sizes), leetcode.BUDGET // 2)      # it stopped at the budget, not at the end
+        self.assertLess(response.at, len(response.body))
+        # The same answer in the same small pieces, quickly: read whole.
+        quick = FakeResponse(answer())
+        quick.read1 = lambda n=-1, piece=FakeResponse.read1: piece(quick, 7)
+        self.assertEqual(self.fetch(quick)["skills"], EXPECTED)
+
+    def test_an_answer_that_ends_as_the_budget_runs_out_is_not_used(self):
+        # A connection shut by the timer can look like the end of a body. Nothing read by then is trusted.
+        clock = [0.0]
+
+        class Late(FakeResponse):
+            def read1(self, n=-1):
+                piece = super().read1(n)
+                if not piece:
+                    clock[0] += leetcode.BUDGET
+                return piece
+        with mock.patch.object(leetcode, "_now", lambda: clock[0]):
+            self.assertRaisesClean(leetcode.Unavailable, Late(answer()))
+
+    def test_the_budget_is_a_few_seconds_and_covers_more_than_one_step(self):
+        self.assertGreater(leetcode.BUDGET, leetcode.TIMEOUT)
+        self.assertLessEqual(leetcode.BUDGET, 15)
+        self.assertLessEqual(leetcode.CHUNK, leetcode.MAX_BODY)
 
     def test_malformed_answers(self):
         whole = json.dumps(answer()).encode()
@@ -303,7 +363,9 @@ class AnswerTest(unittest.TestCase):
         padded["padding"] = "x" * (leetcode.MAX_BODY + 10)
         response = FakeResponse(padded)
         self.assertRaisesClean(leetcode.Unexpected, response)
-        self.assertEqual(response.read_sizes, [leetcode.MAX_BODY + 1])     # never asks for more than the cap plus one
+        self.assertEqual(response.at, leetcode.MAX_BODY + 1)               # never reads more than the cap plus one
+        self.assertLessEqual(max(response.read_sizes), leetcode.CHUNK)
+        self.assertGreater(min(response.read_sizes), 0)
         # Just under the cap is read whole.
         fits = answer()
         fits["padding"] = "x" * (leetcode.MAX_BODY - len(json.dumps(answer())) - 20)
@@ -352,13 +414,144 @@ class AnswerTest(unittest.TestCase):
         self.assertEqual(len(self.fetch(answer(full))["skills"]), leetcode.MAX_TAGS)
 
 
+class TimeLimitTest(unittest.TestCase):
+    """The whole exchange has a time limit, on a real connection.
+
+    A server on 127.0.0.1 (started here, nothing else is contacted) answers a
+    byte at a time. Every single read succeeds long before leetcode.TIMEOUT,
+    so only the limit on the whole exchange can end the call."""
+    BUDGET = 0.4
+    DRIP = 0.05
+
+    def serve(self, first: bytes, drip: bytes = b" "):
+        listener = socket.create_server(("127.0.0.1", 0))
+        self.addCleanup(listener.close)
+        seen = {"closed": threading.Event(), "request": b""}
+
+        def run():
+            try:
+                conn, _ = listener.accept()
+            except OSError:
+                return
+            with conn:
+                conn.settimeout(5)
+                try:
+                    while b"skillStats" not in seen["request"]:
+                        seen["request"] += conn.recv(65536)
+                    conn.sendall(first)
+                    for _ in range(int(5 / self.DRIP)):          # five seconds at most: the test fails long before
+                        time.sleep(self.DRIP)
+                        conn.sendall(drip)
+                except OSError:
+                    pass                                         # the client ended the connection: what is wanted
+                seen["closed"].set()
+        thread = threading.Thread(target=run, daemon=True)
+        thread.start()
+        self.addCleanup(thread.join, 6)
+
+        class Connection(leetcode._Watched, http.client.HTTPConnection):
+            pass
+
+        class Handler(urllib.request.HTTPHandler):
+            def http_open(self, req):
+                return self.do_open(Connection, req)
+        address = "http://127.0.0.1:%d/graphql" % listener.getsockname()[1]
+        for name, value in (("URL", address), ("BUDGET", self.BUDGET),
+                            ("_opener", urllib.request.build_opener(leetcode._NoRedirect, Handler))):
+            patch = mock.patch.object(leetcode, name, value)
+            patch.start()
+            self.addCleanup(patch.stop)
+        return seen
+
+    def assertGivenUpOn(self, seen):
+        started = time.monotonic()
+        with self.assertRaises(leetcode.Unavailable) as caught:
+            leetcode.fetch_skills("someone")
+        took = time.monotonic() - started
+        self.assertEqual(str(caught.exception), "no complete answer in time")
+        self.assertGreaterEqual(took, self.BUDGET * 0.9)
+        self.assertLess(took, self.BUDGET + 2)                   # not leetcode.TIMEOUT, and not "for as long as it drips"
+        self.assertLess(self.BUDGET + 2, leetcode.TIMEOUT)
+        self.assertTrue(seen["closed"].wait(5), "the connection was left open")
+        self.assertIn(b"POST /graphql HTTP/1.1", seen["request"])
+        self.assertEqual(threading.active_count(), self.threads)  # no timer thread is left behind
+
+    def setUp(self):
+        self.threads = threading.active_count()
+
+    def test_a_body_that_drips(self):
+        head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 200000\r\n\r\n"
+        self.assertGivenUpOn(self.serve(head))
+
+    def test_a_body_that_drips_with_no_length(self):
+        # Without a length the end of the connection is the end of the body: a shut connection must not pass for one.
+        whole = json.dumps(answer()).encode()
+        head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nConnection: close\r\n\r\n"
+        self.assertGivenUpOn(self.serve(head + whole, drip=b" "))
+
+    def test_headers_that_drip(self):
+        # The body loop is never reached: the read that waits is inside the HTTP library.
+        self.assertGivenUpOn(self.serve(b"HTTP/1.1 200 OK\r\nX-Slow: ", drip=b"a"))
+
+    def test_a_quick_answer_from_the_same_server_is_read(self):
+        whole = json.dumps(answer()).encode()
+        head = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %d\r\n\r\n" % len(whole)
+        seen = self.serve(head + whole)
+        self.assertEqual(leetcode.fetch_skills("someone")["skills"], EXPECTED)
+        self.assertTrue(seen["closed"].wait(5))
+        self.assertIsNone(getattr(leetcode._running, "exchange", None))
+
+    def test_a_connection_made_after_the_time_is_up_is_shut_too(self):
+        ours, theirs = socket.socketpair()
+        self.addCleanup(ours.close)
+        self.addCleanup(theirs.close)
+        exchange = leetcode._Exchange(60)
+        exchange._shut()                                         # what the timer calls
+        self.assertTrue(exchange.spent())
+        exchange.watch(ours)
+        theirs.settimeout(2)
+        self.assertEqual(theirs.recv(1), b"")                    # shut: the other side reads the end
+
+    def test_the_real_opener_uses_the_watched_connection_and_nothing_else_new(self):
+        kinds = [type(h) for h in leetcode._opener.handlers if isinstance(h, urllib.request.HTTPSHandler)]
+        self.assertEqual(kinds, [leetcode._Handler])
+        self.assertEqual(leetcode._Connection.__mro__[:3],
+                         (leetcode._Connection, leetcode._Watched, http.client.HTTPSConnection))
+        self.assertEqual(set(vars(leetcode._Watched)) - {"__module__", "__doc__", "__dict__", "__weakref__",
+                                                         "__firstlineno__", "__static_attributes__"}, {"connect"})
+
+
 class SwitchTest(unittest.TestCase):
-    def test_on_unless_it_says_off(self):
+    def test_on_only_when_unset_or_it_says_on(self):
         self.assertTrue(config.leetcode_import({}))
-        for on in ("", " ", "on", "1", "true", "yes", "anything"):
+        for on in ("", " ", "on", "ON", " On ", "1", "true", "True", "yes"):
             self.assertTrue(config.leetcode_import({"PREPGAP_LEETCODE_IMPORT": on}), on)
-        for off in ("off", "OFF", " Off ", "0", "false", "no"):
+        for off in ("off", "OFF", " Off ", "OFF ", " off", "0", "false", "False", "no"):
             self.assertFalse(config.leetcode_import({"PREPGAP_LEETCODE_IMPORT": off}), off)
+            self.assertTrue(config.leetcode_import_says_off({"PREPGAP_LEETCODE_IMPORT": off}), off)
+
+    def test_a_value_nobody_defined_stops_the_import(self):
+        # The switch is how the owner stops every request to LeetCode. What an operator might
+        # reasonably type to stop it, and a typing mistake, must not leave it running.
+        for unclear in ("disabled", "disable", "n", "none", "stop", "of", "offf", "o ff", "-", "2", "null", "anything"):
+            env = {"PREPGAP_LEETCODE_IMPORT": unclear}
+            self.assertFalse(config.leetcode_import(env), unclear)
+            self.assertFalse(config.leetcode_import_says_off(env), unclear)
+        self.assertFalse(set(config.LEETCODE_IMPORT_ON) & set(config.LEETCODE_IMPORT_OFF))
+
+    def test_an_unknown_value_is_logged_at_start_up_and_a_known_one_is_not(self):
+        def start(value):
+            with mock.patch.dict(os.environ, {"PREPGAP_LEETCODE_IMPORT": value}):
+                return support.new_app(self)
+        with self.assertLogs("prepgap", "WARNING") as logs:
+            start("disabled")
+        self.assertEqual(len(logs.output), 1)
+        self.assertIn("PREPGAP_LEETCODE_IMPORT", logs.output[0])
+        self.assertIn("OFF", logs.output[0])
+        self.assertNotIn("disabled", logs.output[0])               # the value itself is not written to the log
+        for known in ("off", "on", ""):
+            with self.assertNoLogs("prepgap", "WARNING"):
+                start(known)
 
     def test_it_is_documented_where_settings_are_listed(self):
         for name in (".env.example", "render.yaml", "README.md"):
@@ -581,7 +774,10 @@ class LimitsTest(RouteBase):
     def test_the_numbers(self):
         self.assertEqual((web.LC_COOLDOWN, web.LC_MAX_PER_DAY, web.LC_DAY), (60, 20, 86400))
         self.assertEqual((web.LC_MAX_GLOBAL, web.LC_GLOBAL_WINDOW), (30, 60))
-        self.assertLessEqual(web.LC_MAX_PER_IP, web.LC_MAX_PER_DAY)
+        # A class behind one address gets through; one address still cannot take a tenth of what
+        # the whole app allows itself in the same time.
+        self.assertEqual(web.LC_MAX_PER_IP, 30)
+        self.assertLess(web.LC_MAX_PER_IP * 10, web.LC_MAX_GLOBAL * auth.THROTTLE_WINDOW // web.LC_GLOBAL_WINDOW)
 
     def test_cooldown_one_import_a_minute_per_account(self):
         with opening(answer()) as opened:
@@ -599,7 +795,7 @@ class LimitsTest(RouteBase):
         self.assertEqual(self.events(), 8)
 
     def test_a_failed_lookup_counts_all_the_same(self):
-        for failure in ({"data": {"matchedUser": None}}, http_error(403), TimeoutError()):
+        for failure in (http_error(403), TimeoutError(), b"not json"):
             with self.subTest(failure=failure):
                 self.clock += web.LC_COOLDOWN + 1
                 before = self.events()
@@ -610,6 +806,45 @@ class LimitsTest(RouteBase):
                     self.limited(self.post(self.a), "cooldown")
                 self.assertEqual(opened.call_count, 0)
         self.assertNothingSaved()
+
+    def test_a_mistyped_username_can_be_corrected_at_once(self):
+        # "LeetCode does not know that username" gives back the cooldown slot, and only that one.
+        with opening({"data": {"matchedUser": None}}), self.assertLogs("prepgap", "WARNING"):
+            r = self.post(self.a, "asha_lx")
+        self.assertEqual((r.status_code, r.json()["code"]), (404, "unknown_user"))
+        self.assertEqual(self.events("lc-user:"), 0)
+        self.assertEqual((self.events("lc-day:"), self.events("lc-ip:"), self.events("lc-global")), (1, 1, 1))
+        with opening(answer()) as opened:
+            self.assertEqual(self.post(self.a, "asha_lc").status_code, 200)      # the same second
+            self.assertEqual(opened.call_count, 1)
+            # The import that worked starts the minute as before.
+            self.assertEqual(self.limited(self.post(self.a, "asha_lc"), "cooldown"), web.LC_COOLDOWN)
+        self.assertEqual(self.events("lc-user:"), 1)
+
+    def test_guessing_at_usernames_is_still_bounded(self):
+        # No cooldown between unknown names, so the other three limits are what stops a run of them.
+        with opening({"data": {"matchedUser": None}}) as opened, self.assertLogs("prepgap", "WARNING"):
+            for i in range(web.LC_MAX_PER_DAY):
+                self.assertEqual(self.post(self.a, f"guess{i}").status_code, 404)
+                self.clock += 3                                                  # slower than the global cap
+            self.limited(self.post(self.a, "guess-more"), "daily")
+            self.assertEqual(opened.call_count, web.LC_MAX_PER_DAY)
+        # Another account at the same address: the run above counted against the address as well.
+        b = self.signup("ravi")
+        with mock.patch.object(web, "LC_MAX_PER_IP", web.LC_MAX_PER_DAY), opening(answer()) as opened:
+            self.limited(self.post(b, "guess0"), "address")
+            self.assertEqual(opened.call_count, 0)
+        self.assertNothingSaved()
+
+    def test_giving_back_the_cooldown_leaves_other_accounts_alone(self):
+        b = self.signup("ravi")
+        with opening(answer()):
+            self.assertEqual(self.post(b).status_code, 200)
+        with opening({"data": {"matchedUser": None}}), self.assertLogs("prepgap", "WARNING"):
+            self.assertEqual(self.post(self.a, "nobody").status_code, 404)      # the same second as b's import
+        with opening(answer()) as opened:
+            self.limited(self.post(b), "cooldown")                              # b's minute still runs
+            self.assertEqual(opened.call_count, 0)
 
     def test_daily_cap_per_account(self):
         with mock.patch.object(web, "LC_MAX_PER_DAY", 3), mock.patch.object(web, "LC_MAX_PER_IP", 100), \
@@ -725,6 +960,15 @@ class SwitchedOffTest(RouteBase):
         self.assertEqual(self.a.get("/api/me/report").json()["leetcode_import"], {"enabled": False, "last": None})
         # The paste still works.
         self.assertEqual(self.a.post("/api/me/skills", json={"text": PASTE}).status_code, 200)
+
+    def test_a_value_nobody_defined_is_off_as_well(self):
+        with mock.patch.dict(os.environ, {"PREPGAP_LEETCODE_IMPORT": "disabled"}), self.assertLogs("prepgap", "WARNING"):
+            unclear = TestClient(support.new_app(self, self.database), base_url=self.BASE_URL)
+        unclear.post("/api/auth/login", json={"username": "asha", "password": PW})
+        self.assertFalse(unclear.get("/api/me/report").json()["leetcode_import"]["enabled"])
+        with opening(answer()) as opened:
+            self.assertEqual(self.post(unclear).json()["code"], "not_available")
+        self.assertEqual(opened.call_count, 0)
 
     def test_the_switch_is_read_at_start_up(self):
         with mock.patch.dict(os.environ, {"PREPGAP_LEETCODE_IMPORT": "on"}):

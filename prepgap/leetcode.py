@@ -20,13 +20,22 @@ text: size-capped, parsed as JSON, and every field is type- and range-checked
 before a single value is used. Error messages are fixed sentences; they never
 quote the response.
 
+The whole exchange has a time limit (BUDGET), not only each step of it: an
+answer that arrives a byte at a time would otherwise hold a worker thread of
+the server for hours. When the limit passes the connection is shut and the
+import is reported as "unavailable". Shutting a connection is all that the
+`socket` module is used for here; nothing in this file opens one by hand.
+
 Tests replace `_open`, the one function that opens a connection, so the test
-suite never touches the network. A test also checks that this module is the
+suite never contacts LeetCode. A test also checks that this module is the
 only one in the project that names the address.
 """
 import http.client
 import json
 import re
+import socket
+import threading
+import time
 import urllib.error
 import urllib.request
 
@@ -40,7 +49,9 @@ QUERY = ("query skillStats($username: String!) { matchedUser(username: $username
          "submitStatsGlobal { acSubmissionNum { difficulty count } } } }")
 # Honest on purpose: LeetCode can see who is asking and block it by name.
 USER_AGENT = "prepgap/1 (+https://prepgap.abhinesh.codes)"
-TIMEOUT = 8.0                # seconds for the whole exchange step (connect, then each read)
+TIMEOUT = 8.0                # seconds for ONE step: the connect, then each single read. Not a total.
+BUDGET = 12.0                # seconds for the WHOLE exchange, however the answer trickles in (see _Exchange)
+CHUNK = 16 * 1024            # the body is read in pieces so the clock is looked at between them
 MAX_BODY = 256 * 1024        # the expected answer is a few kB; never read megabytes into memory
 MAX_TAGS = 200               # LeetCode has well under 100 topic tags. PROVISIONAL bound.
 MAX_NAME = 60                # the longest tag name believed, like a topic in web.TargetIn
@@ -91,8 +102,87 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+_now = time.monotonic        # tests replace it to move the clock
+_running = threading.local()  # .exchange: the _Exchange of the call this thread is making, if any
+
+
+class _Exchange:
+    """The time limit of one call: BUDGET seconds from start to finish.
+
+    WHY this exists: TIMEOUT is a socket timeout, so it bounds the connect
+    and each single read, never the sum. A peer that sends one byte every few
+    seconds passes every such check for as long as it likes, and each import
+    holds a worker thread of the server meanwhile. Here a timer shuts the
+    connection when the budget is spent, which ends a read that is waiting
+    (headers or body) at once; fetch_skills then reports "unavailable".
+    """
+
+    def __init__(self, seconds: float):
+        self.deadline = _now() + seconds
+        self._spent = threading.Event()
+        self._socks: list = []
+        self._timer = threading.Timer(seconds, self._shut)
+        self._timer.daemon = True
+
+    def __enter__(self):
+        _running.exchange = self
+        self._timer.start()
+        return self
+
+    def __exit__(self, *exc):
+        self._timer.cancel()
+        _running.exchange = None
+        return False
+
+    def spent(self) -> bool:
+        return self._spent.is_set() or _now() >= self.deadline
+
+    def watch(self, sock) -> None:
+        """Called once the connection exists. The order (add, then look)
+        pairs with _shut (mark, then go through the list): whichever side
+        runs second sees the other, so a late connection is shut as well."""
+        self._socks.append(sock)
+        if self._spent.is_set():
+            _shut(sock)
+
+    def _shut(self) -> None:
+        self._spent.set()
+        for sock in list(self._socks):
+            _shut(sock)
+
+
+def _shut(sock) -> None:
+    # The plain shutdown of the base class, also for a TLS connection: it
+    # ends the connection underneath and leaves the TLS object to the thread
+    # that is reading, which then sees the end of the stream or an error.
+    try:
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
+    except (OSError, ValueError, TypeError):
+        pass                     # already closed: nothing left to end
+
+
+class _Watched:
+    """Mixed into the connection class: tells the running _Exchange which
+    connection to shut when the time is up. Adds nothing to what is sent."""
+
+    def connect(self):
+        super().connect()
+        exchange = getattr(_running, "exchange", None)
+        if exchange is not None:
+            exchange.watch(self.sock)
+
+
+class _Connection(_Watched, http.client.HTTPSConnection):
+    pass
+
+
+class _Handler(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(_Connection, req, context=self._context)
+
+
 # No HTTPCookieProcessor: nothing is stored between calls and no cookie is sent.
-_opener = urllib.request.build_opener(_NoRedirect)
+_opener = urllib.request.build_opener(_NoRedirect, _Handler)
 
 
 def _open(request: urllib.request.Request, timeout: float):
@@ -216,23 +306,60 @@ def fetch_skills(username: str) -> dict:
     as a pasted "Trie x0" would be: the answer lists every tag, so a 0 here
     was measured, unlike a topic that is merely missing from a paste.
 
+    The whole call takes at most about BUDGET seconds, however slowly the
+    answer arrives (see _Exchange).
+
     Raises BadUsername (before any request), UnknownUser, Refused,
     Unavailable or Unexpected. No message holds any part of the response.
     """
     request = build_request(username)
-    try:
-        with _open(request, TIMEOUT) as r:
-            content_type = r.headers.get("Content-Type", "") or ""
-            body = r.read(MAX_BODY + 1)
-    except urllib.error.HTTPError as e:
+    with _Exchange(BUDGET) as exchange:
+        try:
+            with _open(request, TIMEOUT) as r:
+                content_type = r.headers.get("Content-Type", "") or ""
+                body = _read(r, exchange)
+        except LeetCodeError:
+            raise
+        except (OSError, ValueError, http.client.HTTPException) as e:
+            # Out of time: whatever the shut connection made the read raise
+            # is one thing to the caller, "no answer".
+            raise (_late() if exchange.spent() else _named(e)) from None
+        if exchange.spent():
+            raise _late()        # a body cut short by the shut connection is not an answer
+    return parse_answer(body, content_type)
+
+
+def _late() -> Unavailable:
+    return Unavailable("no complete answer in time")
+
+
+def _read(r, exchange: _Exchange) -> bytes:
+    """The body, at most MAX_BODY + 1 bytes of it (parse_answer refuses the
+    extra byte), read a piece at a time with a look at the clock before each.
+    read1 returns what has arrived instead of waiting to fill the piece, so a
+    trickle cannot hide inside one long read. This loop reads ONE answer; it
+    never asks again."""
+    pieces, size = [], 0
+    while size <= MAX_BODY:
+        if exchange.spent():
+            raise _late()
+        piece = r.read1(min(CHUNK, MAX_BODY + 1 - size))
+        if not piece:
+            break
+        pieces.append(piece)
+        size += len(piece)
+    return b"".join(pieces)
+
+
+def _named(e: Exception) -> LeetCodeError:
+    """Which of the fixed reasons a failed exchange is. None of its text is kept."""
+    if isinstance(e, urllib.error.HTTPError):
         # Only the status is used; the error body is never read.
         if e.code in (401, 403, 429):
-            raise Refused(f"HTTP {e.code}") from None
+            return Refused(f"HTTP {e.code}")
         if e.code >= 500 or 300 <= e.code < 400:
-            raise Unavailable(f"HTTP {e.code}") from None
-        raise Unexpected(f"HTTP {e.code}") from None
-    except OSError as e:                      # URLError, timeouts, TLS and connection failures
-        raise Unavailable(type(e).__name__) from None
-    except (ValueError, http.client.HTTPException) as e:    # a reply that is not HTTP at all
-        raise Unavailable(type(e).__name__) from None
-    return parse_answer(body, content_type)
+            return Unavailable(f"HTTP {e.code}")
+        return Unexpected(f"HTTP {e.code}")
+    # OSError: URLError, timeouts, TLS and connection failures. ValueError and
+    # HTTPException: a reply that is not HTTP at all.
+    return Unavailable(type(e).__name__)

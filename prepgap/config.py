@@ -171,9 +171,29 @@ def header_address(values: list[str]) -> str | None:
         return None
 
 
+# PREPGAP_LEETCODE_IMPORT. Both lists are closed: a value in neither is OFF.
+LEETCODE_IMPORT_ON = ("", "on", "1", "true", "yes")
+LEETCODE_IMPORT_OFF = ("off", "0", "false", "no")
+
+
+def _leetcode_import_value(environ) -> str:
+    return environ.get("PREPGAP_LEETCODE_IMPORT", "").strip().lower()
+
+
 def leetcode_import(environ) -> bool:
     """Whether the import of public LeetCode skill counts by username is on
-    (PREPGAP_LEETCODE_IMPORT). On unless the value says off: the switch exists
-    so the owner can stop every request to LeetCode without a new build, and
-    the page then shows the paste only."""
-    return environ.get("PREPGAP_LEETCODE_IMPORT", "").strip().lower() not in ("off", "0", "false", "no")
+    (PREPGAP_LEETCODE_IMPORT). On when the variable is unset or says on.
+
+    Anything else is OFF, including a value nobody defined ("disabled",
+    "stop", a typing mistake). The switch exists so the owner can stop every
+    request to LeetCode without a new build, so it must fail towards "no
+    requests": a mistyped "on" costs a visible missing button, a mistyped
+    "off" that left the import running would cost what the switch is for.
+    The page then shows the paste only."""
+    return _leetcode_import_value(environ) in LEETCODE_IMPORT_ON
+
+
+def leetcode_import_says_off(environ) -> bool:
+    """True when the value is one of the documented words for off. False for
+    an unknown value: the import is off then as well, and web.py logs why."""
+    return _leetcode_import_value(environ) in LEETCODE_IMPORT_OFF

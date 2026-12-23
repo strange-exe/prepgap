@@ -80,12 +80,29 @@ CF_WAIT = 10.0        # seconds a request waits for the upstream slot before giv
 CF_WAITERS = 3        # requests allowed to wait at once; each one parks a worker thread
 # --- import of public LeetCode skill counts by username (leetcode.py) ---------
 # Every limit is taken BEFORE the request goes out, all in one transaction
-# (Store.reserve_events), and a failed lookup keeps its slot: it used LeetCode
-# all the same. All four numbers are PROVISIONAL.
+# (Store.reserve_events), and a failed lookup keeps its slots: it used LeetCode
+# all the same. All four numbers are PROVISIONAL: chosen by reasoning, not
+# measured, and LeetCode publishes no limit to compare them with.
+#
+# The one exception: after "LeetCode does not know that username" the
+# account's COOLDOWN slot is given back (the other three are kept). A mistyped
+# name is the commonest first-run mistake and the answer tells the person to
+# check the spelling; making them wait a minute before the corrected name is
+# accepted sent them to the paste for nothing. What still bounds guessing at
+# names: that lookup counted towards the day, the address and the global cap.
 LC_COOLDOWN = 60            # seconds one account waits between imports
 LC_DAY = 24 * 3600
 LC_MAX_PER_DAY = 20         # imports per account per LC_DAY
-LC_MAX_PER_IP = 10          # per client address per auth.THROTTLE_WINDOW, across accounts (accounts are free)
+# Per client address per auth.THROTTLE_WINDOW (15 minutes), across accounts.
+# WHY it exists: accounts are free, so without it one machine could take the
+# whole global budget below with a handful of accounts. WHY 30 and not the 10
+# it first was: a class, a lab or a hostel shares one address, and at 10 the
+# eleventh student in a quarter of an hour was turned away from the main way
+# in. 30 lets a class-sized group through, and is still under a fifteenth of
+# what the global cap passes in the same time (30 a minute = 450), so one
+# address cannot starve the rest. What LeetCode receives is bounded by the
+# global cap either way.
+LC_MAX_PER_IP = 30
 LC_GLOBAL_WINDOW = 60
 LC_MAX_GLOBAL = 30          # across ALL users per LC_GLOBAL_WINDOW: what the app as a whole sends LeetCode
 # code -> (HTTP status, the sentence). Fixed text: nothing from LeetCode's
@@ -386,6 +403,12 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     # Read once at start-up, like everything above. Off: the route answers
     # "not_available" and the report tells the page to hide the import.
     lc_import_on = config.leetcode_import(os.environ)
+    if not lc_import_on and not config.leetcode_import_says_off(os.environ):
+        # A value nobody defined. The switch exists to STOP the requests, so
+        # an unclear value stops them; say so, or the owner would not know why.
+        logging.getLogger("prepgap").warning(
+            "PREPGAP_LEETCODE_IMPORT has a value this app does not know, so the import from LeetCode is OFF. "
+            "Use \"on\" or \"off\".")
 
     def flow_cookies(provider: str) -> tuple[str, str]:
         """Names of the two short-lived cookies of a sign-in in progress:
@@ -1042,7 +1065,9 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         them as a new snapshot, exactly as a paste would be stored.
 
         A plain `def`: FastAPI runs it on a worker thread, so the outbound
-        call (up to leetcode.TIMEOUT seconds) never blocks the event loop.
+        call never blocks the event loop. It holds that thread for at most
+        about leetcode.BUDGET seconds, however slowly LeetCode answers
+        (leetcode.TIMEOUT alone bounds one step of the exchange, not the sum).
         The account comes from the session; the username in the body is a
         LEETCODE name and selects nothing in this app's database."""
         if not lc_import_on:
@@ -1076,6 +1101,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # The class name only: the message is short and fixed, but the log
             # needs no more than which of the five it was.
             logging.getLogger("prepgap").warning("LeetCode import failed: %s", type(e).__name__)
+            if isinstance(e, leetcode.UnknownUser):
+                # Only the cooldown, and only this answer (see LC_COOLDOWN):
+                # the corrected name can be tried at once.
+                store.release_events([f"lc-user:{user}"], t)
             return lc_error(e.code if e.code in LC_ERRORS else "unexpected")
         if not found["skills"]:
             # As for an empty paste: an empty snapshot would hide the difference
