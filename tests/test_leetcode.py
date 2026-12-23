@@ -490,7 +490,13 @@ class TimeLimitTest(unittest.TestCase):
         self.assertLess(self.BUDGET + 2, leetcode.TIMEOUT)
         self.assertTrue(seen["closed"].wait(5), "the connection was left open")
         self.assertIn(b"POST /graphql HTTP/1.1", seen["request"])
-        self.assertEqual(threading.active_count(), self.threads)  # no timer thread is left behind
+        # No timer thread is left behind. The timer that just fired is what ended the read,
+        # so it can still be on its way out when this line runs: give it a moment to finish
+        # before counting, or the check fails about one run in eight for no fault of the code.
+        waited = time.monotonic() + 3
+        while threading.active_count() > self.threads and time.monotonic() < waited:
+            time.sleep(0.01)
+        self.assertEqual(threading.active_count(), self.threads)
 
     def setUp(self):
         self.threads = threading.active_count()
