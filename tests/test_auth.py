@@ -350,6 +350,7 @@ class CookieProductionTest(Base):
 class IsolationTest(Base):
     """User B tries every route; user A's rows must not be readable or changed."""
     SLUG = "invert-binary-tree"
+    MARKED = "group-anagrams"      # the problem A's import marked solved
 
     def setUp(self):
         super().setUp()
@@ -357,9 +358,13 @@ class IsolationTest(Base):
         self.b = self.signup("ravi")
         self.a.post("/api/me/profile", json={"role": "backend", "weeks": 7, "companies": {"Acme": ["Trie"]}})
         # An import by LeetCode username (the fetch is a fake), BEFORE the paste below: A's newest
-        # snapshot stays the paste, and A has a row in lc_import.
-        with mock.patch.object(leetcode, "fetch_skills", return_value={"skills": {"Array": 2}, "difficulty": None}):
-            self.assertEqual(self.a.post("/api/me/leetcode/import", json={"username": "asha_lc"}).status_code, 200)
+        # snapshot stays the paste, and A has a row in lc_import. The answer also lists one recent accepted
+        # submission of a catalogue problem, so A has a mark an import made (a row in lc_marked).
+        found = {"skills": {"Array": 2}, "difficulty": None,
+                 "recent": [{"slug": self.MARKED, "title": "anything", "timestamp": 1_750_000_000}]}
+        with mock.patch.object(leetcode, "fetch_skills", return_value=found):
+            r = self.a.post("/api/me/leetcode/import", json={"username": "asha_lc"})
+            self.assertEqual((r.status_code, [m["slug"] for m in r.json()["recent"]["marked"]]), (200, [self.MARKED]))
         self.a.post("/api/me/skills", json={"text": SAMPLE, "difficulty": {"Easy": 5, "Medium": 4, "Hard": 3}})
         self.a.post("/api/me/progress", json={"slug": self.SLUG, "status": "solved"})
         self.a.post("/api/me/hint", json={"slug": "two-sum", "level": 1})
@@ -420,9 +425,12 @@ class IsolationTest(Base):
         with mock.patch.object(cf, "fetch_status", return_value=[]), mock.patch.object(cf, "suggest", return_value=[]):
             self.assertEqual(self.b.post("/api/me/codeforces" + q, json={"handle": "ravi_cf", **extra}).status_code, 200)
         # (Here "username" is a LeetCode name, not an account: it selects no row of this app.)
-        with mock.patch.object(leetcode, "fetch_skills", return_value={"skills": {"Array": 1}, "difficulty": None}):
+        found = {"skills": {"Array": 1}, "difficulty": None,
+                 "recent": [{"slug": self.MARKED, "title": "anything", "timestamp": 1_750_000_000}]}
+        with mock.patch.object(leetcode, "fetch_skills", return_value=found):
             r = self.b.post("/api/me/leetcode/import" + q, json={**extra, "username": "ravi_lc"})
             self.assertEqual((r.status_code, r.json()["username"]), (200, "ravi_lc"))
+            self.assertEqual([m["slug"] for m in r.json()["recent"]["marked"]], [self.MARKED])   # B's mark, in B's rows
         # 3. Headers that name A change nothing either: the report is still B's.
         rep = self.b.get("/api/me/report", headers={"X-User": a_id, "Authorization": "Bearer asha"}).json()
         self.assertEqual((rep["profile"]["role"], rep["cf_handle"]), ("competitive", "ravi_cf"))
@@ -439,7 +447,8 @@ class IsolationTest(Base):
         self.assertEqual(rep["profile"], {"role": "backend", "weeks": 7, "companies": {"Acme": ["Trie"]},
                                           "targets": {"Graph": 20}})
         self.assertEqual(rep["cf_handle"], "asha_cf")
-        self.assertEqual([p["slug"] for p in rep["solved_here"]], [self.SLUG])
+        self.assertEqual([(p["slug"], p["marked_by_import"]) for p in rep["solved_here"]],
+                         [(self.MARKED, True), (self.SLUG, False)])
         self.assertEqual(self.store.progress(a_id)["two-sum"]["max_hint"], 1)
 
     def test_export_holds_every_row_of_the_asker_and_nothing_of_anyone_else(self):
@@ -465,7 +474,10 @@ class IsolationTest(Base):
         self.assertEqual(a["skills"][1]["difficulty"], {"Easy": 5, "Medium": 4, "Hard": 3})
         self.assertEqual(a["skills"][1]["solved"], self.store.get_skills(a_id)[0])
         self.assertEqual(a["lc_import"]["username"], "asha_lc")
-        self.assertEqual({(p["slug"], p["status"]) for p in a["progress"]}, {(self.SLUG, "solved"), ("two-sum", "attempting")})
+        self.assertEqual({(p["slug"], p["status"]) for p in a["progress"]},
+                         {(self.SLUG, "solved"), ("two-sum", "attempting"), (self.MARKED, "solved")})
+        self.assertEqual([(m["slug"], m["accepted_on_leetcode"]) for m in a["lc_marked"]],
+                         [(self.MARKED, "2025-06-15T15:06:40+00:00")])
         self.assertEqual([(h["slug"], h["level"]) for h in a["hint_log"]], [("two-sum", 1)])
         self.assertEqual((a["cf_handle"], a["cf_sync"]["result"]["handle"]), ("asha_cf", "asha_cf"))
         self.assertEqual(a["avatars"], "https://avatars.githubusercontent.com/u/1?v=4")
@@ -507,7 +519,8 @@ class IsolationTest(Base):
         # An account with nothing stored exports empty values, not an error.
         empty = self.store.export_user(int(self.uid("ravi")))
         self.assertEqual(empty["tables"], {"profile": None, "skills": [], "progress": [], "hint_log": [],
-                                           "cf_handle": None, "cf_sync": None, "avatars": None, "lc_import": None})
+                                           "cf_handle": None, "cf_sync": None, "avatars": None, "lc_import": None,
+                                           "lc_marked": []})
         self.assertIsNone(self.store.export_user(987654)["account"])
 
     def test_data_is_keyed_by_account_id_not_by_name(self):
@@ -673,8 +686,11 @@ class GuardTest(Base):
                 # The provider callback is the one exception: it creates a session.
                 # It is guarded by the `state` cookie instead (tests/test_oauth.py
                 # checks that). /start used to be a second one; it is a POST now.
+                # The two LeetCode list routes change nothing of the user's either: at most they make
+                # the server renew its SHARED copy of a public list (tests/test_lists.py checks that no
+                # per-user table is written and that a fresh copy means no request at all).
                 self.assertIn(path, ("/api/roles", "/api/auth/me", "/api/me/report", "/api/me/history", "/api/me/export", "/api/auth/providers",
-                                     "/api/auth/{provider}/callback"))
+                                     "/api/auth/{provider}/callback", "/api/me/leetcode/daily", "/api/me/leetcode/problems"))
             else:
                 self.assertEqual(method, "POST")
 

@@ -80,7 +80,15 @@ def off_goal(solved: dict[str, int], goal) -> list[tuple[str, int]]:
     return sorted(((t, n) for t, n in solved.items() if t not in goal), key=lambda x: -x[1])
 
 
-def leetcode_topic_url(topic: str) -> str:
+def topic_slug(topic: str) -> str:
+    """The slug LeetCode's tag pages use for a Skills-panel label, DERIVED
+    from the label ("Heap (Priority Queue)" -> "heap-priority-queue"). A
+    guess that holds for the labels prepgap ships; tags.py prefers the slug
+    LeetCode itself listed when the server has one."""
+    return topic.lower().replace("(", "").replace(")", "").replace(" ", "-")
+
+
+def leetcode_topic_url(topic: str, slug: str | None = None) -> str:
     # A plain link to LeetCode's own topic page: we copy none of their content.
-    slug = topic.lower().replace("(", "").replace(")", "").replace(" ", "-")
-    return f"https://leetcode.com/tag/{quote(slug)}/"
+    # `slug` is a tag slug the caller looked up (tags.py); without one it is derived.
+    return f"https://leetcode.com/tag/{quote(slug or topic_slug(topic))}/"

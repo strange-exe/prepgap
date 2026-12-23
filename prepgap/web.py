@@ -22,12 +22,17 @@ SECURITY MODEL, stated up front:
 - No email, so no password reset. Not built: email verification, 2FA, a
   password-breach check, an admin view. TLS is the deployment's job: run it
   behind an HTTPS proxy with PREPGAP_ENV=production (config.py).
-- LeetCode gets exactly one kind of request, from the server only: the public
-  skill counts of a username the signed-in user typed, when they press the
-  button (leetcode.py; /api/me/leetcode/import; PREPGAP_LEETCODE_IMPORT=off
-  stops it). No LeetCode login, cookie or token exists anywhere in the app.
-  Everything else is text the user pastes and links the user opens. Codeforces
-  is called through its official public API.
+- LeetCode gets four kinds of request, from the server only, all in
+  leetcode.py and all for public data: (1) the solved counts and the recent
+  accepted submissions of a username the signed-in user typed, when they
+  press the button (/api/me/leetcode/import); and three lists that are the
+  same for everybody and are kept in a shared copy (lccache.py), renewed
+  about once a day when a signed-in user's request needs one and the copy is
+  old: (2) today's daily problem, (3) the problems of one topic tag, (4) the
+  topic tags. PREPGAP_LEETCODE_IMPORT=off stops all four. No LeetCode login,
+  cookie or token exists anywhere in the app. Everything else is text the
+  user pastes and links the user opens. Codeforces is called through its
+  official public API.
 - Weights, targets and thresholds are PROVISIONAL (see goals.py, insights.py);
   every report carries "provisional": true so a client cannot forget to say so.
 """
@@ -53,14 +58,16 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictInt
 
 from . import auth, cf, config, db, leetcode, oauth
-from .catalog import load_catalog, problem_url, problems_for
+from .catalog import DIFFICULTIES, load_catalog, problem_url, problems_for
 from .goals import (MAX_TARGET_OVERRIDES, PRESETS, TARGET_MAX, TARGET_MIN, Profile, base_goal, build_goal,
                     canonical, is_known, known_topics, profile_from_dict, profile_to_dict, suggest)
 from .history import timeline
 from .importer import parse_skills
 from .insights import insights
+from .lccache import SharedCache
 from .report import gaps, leetcode_topic_url, off_goal, practice_topics
 from .store import MAX_SNAPSHOTS, STATUSES, Store
+from .tags import TagList, load_seed
 
 STATIC = pathlib.Path(__file__).parent / "static"
 EXAMPLE_SKILLS = pathlib.Path(__file__).parent.parent / "data" / "skills_sample.txt"
@@ -128,6 +135,43 @@ LC_LIMITED = {
     "global": "prepgap is asking LeetCode as often as it allows itself right now. Try again in a minute, "
               "or paste your Skills panel instead.",
 }
+# What an import says about the recent accepted submissions that came with
+# the counts ("recent.status" in its answer). Fixed sentences, like the rest.
+# "empty" is worded with care: LeetCode sends an empty list for a profile that
+# hides its recent submissions, so it never means that nothing was solved.
+LC_RECENT = {
+    "marked": "Problems from your recent accepted submissions on LeetCode were marked solved here. "
+              "You can undo each one.",
+    "nothing_new": "LeetCode listed recent accepted submissions for that username. None of them is a problem "
+                   "prepgap could newly mark solved.",
+    "empty": "LeetCode listed no recent accepted submissions for that username. That is also what it sends "
+             "when a profile hides them, so nothing was marked solved and nothing was unmarked.",
+    "dropped": "The list of recent accepted submissions came in a form this app does not understand, so it "
+               "was left out. Your solved counts were saved as usual.",
+}
+# --- the shared lists: daily problem, problems of a topic, topic tags ----------
+# (lccache.py holds the rules for when LeetCode is asked; these are only how
+# old a copy may be.) PROVISIONAL numbers, as everywhere.
+LC_TOPIC_AGE = 24 * 3600        # a topic's problem list is asked for at most once a day
+LC_TAGS_AGE = 7 * 24 * 3600     # the tag list at most once a week
+# The daily problem is fresh while its date is today's (UTC), whatever its age.
+# If LeetCode answers but still names another day (just after midnight, or
+# this server's clock is off), it is asked again after this long, not sooner.
+LC_DAILY_RECHECK = 3600
+LC_TOPIC_SHOWN = 20             # problems of a topic sent to the page
+# code -> (HTTP status, the sentence), for the two list routes.
+LC_LIST_ERRORS = {
+    "not_available": (404, "Problem lists from LeetCode are switched off on this server."),
+    "unknown_topic": (404, "That is not a LeetCode topic prepgap knows."),
+    "bad_difficulty": (422, "Difficulty must be Easy, Medium or Hard."),
+}
+# Answered with 200 and "available": false, never with an error status: the
+# page asks on an ordinary view and should just leave the section out. (And
+# a 503 would make net.js send the request again by itself.)
+LC_LIST_UNAVAILABLE = "This list from LeetCode is not available right now."
+# A problem that is not in the catalogue can be tracked only if a cached
+# answer from LeetCode has named it.
+UNKNOWN_PROBLEM = "That problem is no longer in the list. Reload the page."
 
 # The largest request body read into memory, in bytes. The biggest honest body
 # is the 20,000-character skills paste (about 20 kB; 60 kB if every character
@@ -445,6 +489,70 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     except OSError:
         example_solved = {}
     by_slug = {p["slug"]: p for p in catalog}
+    # --- the shared copy of public LeetCode lists (lccache.py has the rules) ----
+    # auth.now and the cap are read at each use, not bound here, so the limits
+    # the import uses are the limits a renewal takes its slot from.
+    cache = SharedCache(store, now=lambda: auth.now(),
+                        cap=lambda: ("lc-global", LC_MAX_GLOBAL, LC_GLOBAL_WINDOW),
+                        errors=leetcode.LeetCodeError, refused=leetcode.Refused, enabled=lc_import_on)
+    seed_tags = TagList(load_seed())    # shipped with the code; used until LeetCode's own list has been fetched
+
+    def utc_day(seconds: int) -> str:
+        return datetime.fromtimestamp(seconds, timezone.utc).date().isoformat()
+
+    def utc_time(seconds: int | None) -> str | None:
+        return None if seconds is None else datetime.fromtimestamp(seconds, timezone.utc).isoformat(timespec="seconds")
+
+    def younger_than(age: int):
+        return lambda payload, fetched, now: fetched is not None and 0 <= now - fetched < age
+
+    def listed(p: dict) -> dict:
+        """What is kept of one problem LeetCode named: metadata only, tags by name."""
+        return {"title": p["title"], "difficulty": p["difficulty"], "paid_only": p["paid_only"],
+                "number": p["number"], "tags": [t["name"] for t in p["tags"]]}
+
+    def tags_item() -> dict:
+        return {"tags": leetcode.fetch_tags()}
+
+    def daily_item() -> dict:
+        found = leetcode.fetch_daily()
+        return {"date": found["date"], "slug": found["problem"]["slug"], "problem": listed(found["problem"])}
+
+    def topic_item(tag_slug: str) -> dict:
+        # ONE request of leetcode.PROBLEMS_LIMIT problems, no second page.
+        # Paid-only problems are left out before anything is stored: a
+        # person without a subscription cannot open them.
+        found = leetcode.fetch_problems(tag_slug)
+        return {"total": found["total"],
+                "problems": [{"slug": p["slug"], **listed(p)} for p in found["problems"] if not p["paid_only"]]}
+
+    def tag_list(renew: bool = False) -> TagList:
+        """The topic tags: LeetCode's own list once the server has it, the
+        shipped seed until then. Only `renew=True` may ask LeetCode (when the
+        copy is older than LC_TAGS_AGE); everything else reads what is there."""
+        item = cache.get("tags", tags_item, younger_than(LC_TAGS_AGE)) if renew else cache.peek("tags")
+        found = TagList(item.payload.get("tags") if isinstance(item.payload, dict) else [], from_leetcode=True)
+        return found if found.tags else seed_tags
+
+    def topic_known(topic: str, tags: TagList) -> bool:
+        # A preset label or short name, or a name LeetCode has as a tag.
+        return is_known(topic) or tags.name(topic) is not None
+
+    def topic_link(topic: str, tags: TagList) -> str:
+        # The slug LeetCode listed for the name if there is one; derived from the name otherwise, as before.
+        tag = tags.resolve(topic)
+        return leetcode_topic_url(topic, tag["slug"] if tag else None)
+
+    def meta(data) -> dict | None:
+        """A stored problem's metadata, looked at again before it is sent:
+        it was checked when it arrived, and the table is not the code."""
+        if not (isinstance(data, dict) and isinstance(data.get("title"), str) and data.get("difficulty") in DIFFICULTIES):
+            return None
+        tags = data.get("tags")
+        number = data.get("number")
+        return {"title": data["title"], "difficulty": data["difficulty"], "paid_only": data.get("paid_only") is True,
+                "number": number if isinstance(number, str) else None,
+                "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []}
     # One Codeforces sync at a time for the whole process. Accounts are free to
     # create, so a per-account cooldown alone would not stop someone from tying
     # up every worker thread; this does. A few callers may wait for the slot
@@ -888,11 +996,34 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         return response
 
     def known(slug: str) -> dict:
-        # Only catalog problems can be tracked: otherwise progress rows could
-        # be filled with arbitrary strings that no report ever shows.
+        # A catalogue problem: the only kind that has hints.
         if slug not in by_slug:
-            raise HTTPException(404, "That problem is no longer in the list. Reload the page.")
+            raise HTTPException(404, UNKNOWN_PROBLEM)
         return by_slug[slug]
+
+    def trackable(slug: str) -> None:
+        """Refuse a status for anything that is not a real, known problem:
+        otherwise progress rows could be filled with arbitrary strings that
+        no report ever shows. Known means: in the catalogue, or named by an
+        answer from LeetCode that the server has cached (a topic's list, the
+        daily problem). The slug is checked against the slug form BEFORE it
+        is looked up, and a link is only ever built from a slug that passed
+        both. The lookup is shared data: it says nothing about any user."""
+        if slug in by_slug:
+            return
+        if not leetcode.valid_slug(slug) or meta(store.known_problems([slug]).get(slug)) is None:
+            raise HTTPException(404, UNKNOWN_PROBLEM)
+
+    def listed_view(slug: str, m: dict, prog: dict) -> dict:
+        """A problem LeetCode named, in the shape of problem_view so the page
+        can draw both alike. It has no hints: prepgap's hints exist for the
+        catalogue only, and LeetCode's own are never asked for."""
+        row = prog.get(slug, {})
+        return {"slug": slug, "title": m["title"], "difficulty": m["difficulty"], "url": problem_url(slug),
+                "status": row.get("status", "todo"), "max_hint": row.get("max_hint", 0) if slug in by_slug else 0,
+                "hints": [], "number": m["number"], "tags": m["tags"], "paid_only": m["paid_only"],
+                # True: prepgap has its own hints for it, under Practice.
+                "in_catalogue": slug in by_slug}
 
     def problem_view(p: dict, prog: dict) -> dict:
         row = prog.get(p["slug"], {})
@@ -952,8 +1083,15 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         # and counted as missing. So the page asks first: it sends the
         # spellings already confirmed, and anything else unknown comes back
         # with the nearest known label, with nothing saved.
-        unknown = sorted({" ".join(t.split()) for ts in body.companies.values() for t in ts
-                          if t.strip() and not is_known(t)})
+        # A name LeetCode has as a topic tag is known too ("Monotonic Stack"
+        # once the server holds LeetCode's list), and is saved in LeetCode's
+        # spelling so that the Skills panel's label matches it. Read from the
+        # stored copy only: saving a goal sends LeetCode nothing. No weight
+        # and no target of a preset topic changes through this.
+        tags = tag_list()
+        companies = {c: [t if is_known(t) else (tags.name(t) or t) for t in ts] for c, ts in body.companies.items()}
+        unknown = sorted({" ".join(t.split()) for ts in companies.values() for t in ts
+                          if t.strip() and not topic_known(t, tags)})
         if body.keep_unknown is not None:
             kept = {" ".join(k.split()).lower() for k in body.keep_unknown}
             ask = [t for t in unknown if t.lower() not in kept]
@@ -965,7 +1103,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         def change(stored: dict) -> dict:
             # The form sends role, weeks and companies; targets the user
             # edited are stored in the same row and must survive this save.
-            profile = Profile(role=body.role, weeks=body.weeks, companies=body.companies)
+            profile = Profile(role=body.role, weeks=body.weeks, companies=companies)
             base = base_goal(profile)
             kept = profile_from_dict(stored).targets
             # An edited target whose topic left the goal (another role, a
@@ -1111,7 +1249,132 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # between "nothing solved" and "nothing known".
             return lc_error("no_topics")
         saved = store_snapshot(user, found["skills"], found["difficulty"], lc_username=name)
-        return {**saved, "source": "leetcode-import", "username": name, "topics": len(found["skills"])}
+        return {**saved, "source": "leetcode-import", "username": name, "topics": len(found["skills"]),
+                "recent": mark_recent(user, found["recent"])}
+
+    def mark_recent(user: str, recent: list[dict] | None) -> dict:
+        """Mark as solved the known problems among the recent accepted
+        submissions that came with an import, and say what was done.
+
+        {"status", "detail", "listed", "known", "marked": [{"slug", "title",
+        "url"}]}. `status` is "dropped" (that part of the answer was
+        malformed and left out), "empty" (LeetCode listed none, which is also
+        what a hidden list looks like), "marked" or "nothing_new". Only
+        `marked` problems changed; the page offers Undo for each through
+        POST /api/me/progress with status "todo". Store.mark_solved_from_import
+        holds the rule for what is marked and what is left alone."""
+        def said(status: str, **more) -> dict:
+            return {"status": status, "detail": LC_RECENT[status], "listed": 0, "known": 0, "marked": [], **more}
+        if recent is None:
+            return said("dropped")
+        if not recent:
+            return said("empty")
+        accepted: dict[str, int] = {}
+        for row in recent:                   # a problem accepted twice: the later time counts
+            accepted[row["slug"]] = max(row["timestamp"], accepted.get(row["slug"], 0))
+        # Titles come from what prepgap holds for the slug, not from this answer.
+        titles = {s: by_slug[s]["title"] for s in accepted if s in by_slug}
+        for slug, data in store.known_problems(s for s in accepted if s not in by_slug).items():
+            m = meta(data)
+            if m is not None:
+                titles[slug] = m["title"]
+        marked = store.mark_solved_from_import(user, {s: accepted[s] for s in titles}) if titles else []
+        return said("marked" if marked else "nothing_new", listed=len(recent), known=len(titles),
+                    marked=[{"slug": s, "title": titles[s], "url": problem_url(s)} for s in marked])
+
+    def list_error(code: str) -> JSONResponse:
+        status, sentence = LC_LIST_ERRORS[code]
+        return JSONResponse({"detail": sentence, "code": code}, status_code=status)
+
+    def list_unavailable() -> dict:
+        return {"available": False, "code": "unavailable", "detail": LC_LIST_UNAVAILABLE}
+
+    # The two routes below are GETs that can make the SERVER ask LeetCode, but
+    # only for a shared item whose copy is old, at most once for everybody
+    # (lccache.py). They change nothing that belongs to a user, so the rule
+    # "a GET never changes anything of yours" (csrf_problem) still holds: a
+    # foreign page that sent a visitor here could at most cause the renewal
+    # that the next ordinary view would have caused anyway.
+    # Plain `def`: a renewal blocks for up to leetcode.BUDGET seconds and
+    # FastAPI runs these on a worker thread.
+    @app.get("/api/me/leetcode/daily")
+    def leetcode_daily(user: str = Depends(user_key)):
+        """Today's daily problem as LeetCode names it, from the shared copy,
+        with what it means for THIS user: their status for it, and which of
+        its topics are in their goal and still under target.
+
+        LeetCode's day is the UTC day. A copy that names another day is
+        stale whatever its age; it is still sent, marked "stale": true with
+        its own date, so the page can hide it or say which day it was."""
+        if not lc_import_on:
+            return list_error("not_available")
+        item = cache.get("daily", daily_item,
+                         lambda payload, fetched, now: isinstance(payload, dict) and payload.get("date") == utc_day(now),
+                         # An attempt made before this UTC day began does not hold today's back.
+                         recheck=max(1, min(LC_DAILY_RECHECK, auth.now() % 86400)),
+                         problems=lambda payload: {payload["slug"]: payload["problem"]})
+        payload = item.payload if isinstance(item.payload, dict) else {}
+        slug, m, day = payload.get("slug"), meta(payload.get("problem")), payload.get("date")
+        if m is None or not leetcode.valid_slug(slug) or not isinstance(day, str):
+            return list_unavailable()
+        profile, goal = goal_for(user)
+        solved, _ = store.get_skills(user)
+        rows = {r["topic"]: r for r in gaps(solved, goal)}
+        in_goal = [t for t in m["tags"] if t in rows]
+        return {"available": True, "date": day, "stale": item.stale, "fetched": utc_time(item.fetched),
+                "problem": listed_view(slug, m, store.progress(user)),
+                "goal": {
+                    # Without saved counts every gap is 100%, which is not a
+                    # finding: the page then names the goal topics only.
+                    "has_skills": bool(solved),
+                    "in_goal": in_goal,
+                    "under_target": [{"topic": t, "solved": rows[t]["solved"], "target": rows[t]["target"],
+                                      "in_paste": rows[t]["in_paste"]}
+                                     for t in in_goal if rows[t]["priority"] > 0] if solved else []},
+                "provisional": True}
+
+    @app.get("/api/me/leetcode/problems")
+    def leetcode_problems(request: Request, user: str = Depends(user_key)):
+        """Up to LC_TOPIC_SHOWN problems of one topic, from the shared copy
+        of that topic's list, with this user's status for each.
+
+        ?topic= is a tag's name, a short name ("dp") or its slug, and must
+        resolve to a tag of the known list: nothing else is ever sent on, and
+        what is sent is the slug from that list, never the typed text.
+        ?difficulty=Easy|Medium|Hard narrows what is SHOWN from the stored
+        list; it is not sent to LeetCode. The parameters are read by hand so
+        that every wrong value gets a fixed answer that repeats no input."""
+        if not lc_import_on:
+            return list_error("not_available")
+        query = request.query_params
+        level = query.get("difficulty")
+        if level is not None and level not in DIFFICULTIES:
+            return list_error("bad_difficulty")
+        tag = tag_list(renew=True).resolve(query.get("topic"))
+        if tag is None:
+            return list_error("unknown_topic")
+        item = cache.get("problems:" + tag["slug"], lambda: topic_item(tag["slug"]), younger_than(LC_TOPIC_AGE),
+                         problems=lambda payload: {p["slug"]: {k: v for k, v in p.items() if k != "slug"}
+                                                   for p in payload["problems"]})
+        payload = item.payload if isinstance(item.payload, dict) else None
+        if payload is None or not isinstance(payload.get("problems"), list):
+            return list_unavailable()
+        prog = store.progress(user)
+        held = [(p.get("slug"), meta(p)) for p in payload["problems"] if isinstance(p, dict)]
+        held = [(slug, m) for slug, m in held if m is not None and leetcode.valid_slug(slug) and not m["paid_only"]]
+        fits = [(slug, m) for slug, m in held if level is None or m["difficulty"] == level]
+        total = payload.get("total")
+        return {"available": True,
+                "topic": {"name": tag["name"], "slug": tag["slug"], "url": leetcode_topic_url(tag["name"], tag["slug"])},
+                "difficulty": level, "stale": item.stale, "fetched": utc_time(item.fetched),
+                # How many problems LeetCode counts under the tag (paid ones
+                # included), how many free ones of the first
+                # leetcode.PROBLEMS_LIMIT the server holds, and how many of
+                # those fit the difficulty asked for. The page can say "20 of
+                # 37 held, 61 on LeetCode" and link out for the rest.
+                "total": total if isinstance(total, int) and not isinstance(total, bool) else None,
+                "held": len(held), "matching": len(fits), "limit": LC_TOPIC_SHOWN,
+                "problems": [listed_view(slug, m, prog) for slug, m in fits[:LC_TOPIC_SHOWN]]}
 
     @app.get("/api/me/report")
     def report(user: str = Depends(user_key)):
@@ -1123,14 +1386,30 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         # replaced. Added here, not in report.gaps: the scoring only needs the
         # goal, and the CLI has no edited targets.
         estimates = base_goal(profile)
+        tags = tag_list()       # the stored copy or the seed: building a report sends LeetCode nothing
         for r in rows:
             r["estimate"] = estimates[r["topic"]][1]
             r["edited"] = r["topic"] in profile.targets
-            # A label no preset knows: the user typed it under a company. The
-            # page marks it and builds no LeetCode link for it (the tag page
-            # of a made-up name does not exist).
-            r["custom"] = not is_known(r["topic"])
+            # A label that neither a preset nor LeetCode's tag list knows: the
+            # user typed it under a company. The page marks it and builds no
+            # LeetCode link for it (the tag page of a made-up name does not exist).
+            r["custom"] = not topic_known(r["topic"], tags)
         done = {s for s, r in prog.items() if r["status"] == "solved"}
+        # Solved problems that are not in the catalogue: ones LeetCode named
+        # in a cached list (the problems of a topic, the daily problem). Their
+        # titles come from the shared table; a slug it does not hold is not shown.
+        beyond = {slug: m for slug, m in ((slug, meta(data)) for slug, data in store.known_problems(
+            s for s in done if s not in by_slug and leetcode.valid_slug(s)).items()) if m is not None}
+        marks = store.import_marks(user)
+
+        def solved_view(slug: str) -> dict:
+            view = ({**problem_view(by_slug[slug], prog), "in_catalogue": True} if slug in by_slug
+                    else listed_view(slug, beyond[slug], prog))
+            # True while this "solved" is the doing of an import (the recent
+            # accepted submissions LeetCode listed) and the user has not
+            # changed it since.
+            view["marked_by_import"] = slug in marks
+            return view
         practice = []
         shown = set(done)  # also skip problems already listed under an earlier topic:
         # one problem often carries several of the top-gap tags.
@@ -1141,13 +1420,14 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             picks = problems_for(r["topic"], shown, PER_TOPIC, solved.get(r["topic"], 0), catalog=catalog)
             shown |= {p["slug"] for p in picks}
             practice.append({"topic": r["topic"], "custom": r["custom"],
-                             "topic_url": None if r["custom"] else leetcode_topic_url(r["topic"]),
+                             "topic_url": None if r["custom"] else topic_link(r["topic"], tags),
                              "also_counts_toward": entry["also"],
                              # Problems of this topic the user marked solved HERE. They
                              # leave `problems` (see solved_here), so without this count
                              # the page's progress ring could never show a solved arc.
                              "solved_here_count": sum(1 for s in done if s in by_slug and (
-                                 by_slug[s]["primary"] == r["topic"] or r["topic"] in by_slug[s]["topics"])),
+                                 by_slug[s]["primary"] == r["topic"] or r["topic"] in by_slug[s]["topics"]))
+                             + sum(1 for m in beyond.values() if r["topic"] in m["tags"]),
                              "problems": [problem_view(p, prog) for p in picks]})
         # Whether the counts on screen came from an import and not from a paste:
         # the insight about absent topics is worded for the one or the other.
@@ -1176,7 +1456,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             "practice": practice,
             # Solved problems drop out of `practice`; list them separately so a
             # mis-click can be undone and the user sees what they tracked.
-            "solved_here": [problem_view(by_slug[s], prog) for s in sorted(done) if s in by_slug],
+            "solved_here": [solved_view(s) for s in sorted(done) if s in by_slug or s in beyond],
             "cf_handle": store.get_cf_handle(user),
             # The last finished Codeforces sync and when it ran, or null. It is
             # a stored copy: nothing is asked of Codeforces to build a report.
@@ -1218,7 +1498,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
 
     @app.post("/api/me/progress")
     def set_progress(body: ProgressIn, user: str = Depends(user_key)):
-        known(body.slug)
+        """The user's own status for one problem. Also the Undo of a mark an
+        import made: any status set here replaces it and removes the note
+        that the import set it (Store.set_progress)."""
+        trackable(body.slug)
         if body.status not in STATUSES:
             raise HTTPException(422, "That status is not valid. Choose To do, Attempting or Solved.")
         store.set_progress(user, body.slug, body.status)

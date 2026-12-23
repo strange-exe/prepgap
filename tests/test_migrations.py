@@ -98,7 +98,7 @@ def adapter(test, kw: dict):
 
 
 # Tables added by migrations after the baseline.
-LATER_TABLES = {"cf_sync", "lc_import"}
+LATER_TABLES = {"cf_sync", "lc_import", "lc_cache", "lc_problem", "lc_marked"}
 # The versions this code knows, and the number the next migration will get.
 KNOWN = [m[0] for m in migrations.MIGRATIONS]
 NEXT = len(KNOWN) + 1
@@ -445,6 +445,77 @@ class LcImportMigrationTest(unittest.TestCase):
         self.assertIsNone(store.get_lc_import("2"))
         # It goes with the account: the export has it, and deleting the account removes it.
         self.assertIn("lc_import", USER_TABLES)
+
+
+class LcCacheMigrationTest(unittest.TestCase):
+    """Versions 4 and 5: the shared copy of public LeetCode lists (nobody's
+    data), and the per-user note of which "solved" marks an import made."""
+
+    def upgraded(self):
+        kw = support.new_database(self)
+        d = adapter(self, kw)
+        self.assertEqual(migrations.apply(d, upto=3), [1, 2, 3])
+        for sql, args in LEGACY_ROWS:
+            d.run(lambda tx, sql=sql, args=args: tx.execute(sql, args))
+        d.run(lambda tx: tx.execute('INSERT INTO lc_import ("user", username, imported, skills_id) VALUES (?, ?, ?, ?)',
+                                    ("1", "some_name", "2026-01-01T00:00:00+00:00", 1)))
+        return kw, d, dump(d, skip=("schema_migrations",))
+
+    def test_the_two_shared_tables_are_added_and_no_row_changes(self):
+        kw, d, before = self.upgraded()
+        self.assertEqual(migrations.apply(d, upto=4), [4])
+        after = dump(d, skip=("schema_migrations",))
+        self.assertEqual({t: after[t] for t in before}, before)          # the progress table included
+        self.assertEqual(after["lc_cache"], (["key", "payload", "fetched", "attempted"], []))
+        self.assertEqual(after["lc_problem"], (["slug", "data", "seen"], []))
+        self.assertEqual(migrations.MIGRATIONS[3][:2], (4, "lc-cache"))
+        # Not anybody's data: no user column, so neither the export nor the account deletion knows them.
+        for table in ("lc_cache", "lc_problem"):
+            self.assertNotIn("user", d.columns(table))
+            self.assertNotIn(table, USER_TABLES)
+        self.assertEqual(migrations.apply(d), [5])
+        store = Store(**kw)
+        self.addCleanup(store.close)
+        self.assertIsNone(store.cache_get("daily"))
+        self.assertIsNone(store.cache_claim("daily", 1000, 600, 600, ("lc-global", 30, 60)))
+        self.assertTrue(store.cache_store("daily", {"date": "2026-01-01"}, 1000, {"made-up-problem": {"title": "Made Up"}}))
+        self.assertEqual(store.cache_get("daily"), {"payload": {"date": "2026-01-01"}, "fetched": 1000, "attempted": 1000})
+        self.assertEqual(store.known_problems(["made-up-problem", "another"]), {"made-up-problem": {"title": "Made Up"}})
+        # Deleting an account leaves the shared rows where they are.
+        store.delete_user(1)
+        self.assertIsNotNone(store.cache_get("daily"))
+        self.assertEqual(len(store.known_problems(["made-up-problem"])), 1)
+
+    def test_the_table_of_import_marks_is_added_and_no_row_changes(self):
+        kw, d, before = self.upgraded()
+        self.assertEqual(migrations.apply(d, upto=4), [4])
+        before = dump(d, skip=("schema_migrations",))
+        self.assertEqual(migrations.apply(d, upto=5), [5])
+        after = dump(d, skip=("schema_migrations",))
+        self.assertEqual({t: after[t] for t in before}, before)
+        self.assertEqual(after["lc_marked"], (["user", "slug", "submitted", "marked"], []))
+        self.assertEqual(migrations.MIGRATIONS[4][:2], (5, "lc-marked"))
+        self.assertIn("lc_marked", USER_TABLES)
+        store = Store(**kw)
+        self.addCleanup(store.close)
+        # Statuses from before the migration were set by the user: no note, and they are read as before.
+        old = store.progress("1")
+        self.assertTrue(old)
+        self.assertEqual(store.import_marks("1"), {})
+        fresh = next(s for s in ("made-up-one", "made-up-two") if s not in old)
+        self.assertEqual(store.mark_solved_from_import("1", {fresh: 1_750_000_000}), [fresh])
+        self.assertEqual(store.progress("1")[fresh]["status"], "solved")
+        self.assertEqual(store.import_marks("1")[fresh]["submitted"], 1_750_000_000)
+        self.assertEqual({s: r for s, r in store.progress("1").items() if s != fresh}, old)
+        # The user's own change takes the note away again; another user never had one.
+        store.set_progress("1", fresh, "todo")
+        self.assertEqual(store.import_marks("1"), {})
+        self.assertEqual(store.import_marks("2"), {})
+        # It goes with the account.
+        store.mark_solved_from_import("1", {fresh: 1_750_000_000 + 10 ** 9})
+        self.assertEqual(len(store.import_marks("1")), 1)
+        store.delete_user(1)
+        self.assertEqual(d.run(lambda tx: tx.query("SELECT COUNT(*) FROM lc_marked")), [(0,)])
 
 
 class TwoStartsAtOnceTest(unittest.TestCase):

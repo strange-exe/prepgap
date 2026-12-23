@@ -108,11 +108,27 @@ class RequestTest(unittest.TestCase):
     def test_the_address_and_the_query_are_the_agreed_constants(self):
         self.assertEqual(leetcode.URL, "https://leetcode.com/graphql")
         self.assertEqual(leetcode.REFERER, "https://leetcode.com/")
-        self.assertEqual(leetcode.QUERY,
-                         "query skillStats($username: String!) { matchedUser(username: $username) { "
+        # The import: the counts as before, and the recent accepted submissions as a second field of
+        # the SAME query, so an import is still one request.
+        self.assertEqual(leetcode.QUERY_IMPORT,
+                         "query skillStats($username: String!, $limit: Int!) { matchedUser(username: $username) { "
                          "tagProblemCounts { advanced { tagName problemsSolved } "
                          "intermediate { tagName problemsSolved } fundamental { tagName problemsSolved } } "
-                         "submitStatsGlobal { acSubmissionNum { difficulty count } } } }")
+                         "submitStatsGlobal { acSubmissionNum { difficulty count } } } "
+                         "recentAcSubmissionList(username: $username, limit: $limit) { title titleSlug timestamp } }")
+        self.assertEqual(leetcode.QUERY_DAILY,
+                         "query daily { activeDailyCodingChallengeQuestion { date link question { questionFrontendId "
+                         "title titleSlug difficulty isPaidOnly topicTags { name slug } } } }")
+        self.assertEqual(leetcode.QUERY_PROBLEMS,
+                         "query getProblems($categorySlug: String, $limit: Int, $skip: Int, $filters: QuestionListFilterInput) { "
+                         "problemsetQuestionList: questionList(categorySlug: $categorySlug, limit: $limit, skip: $skip, "
+                         "filters: $filters) { total: totalNum questions: data { difficulty questionFrontendId isPaidOnly "
+                         "title titleSlug topicTags { name slug } } } }")
+        self.assertEqual(leetcode.QUERY_TAGS, "query questionTopicTags { questionTopicTags { edges { node { name slug } } } }")
+        self.assertEqual(leetcode.QUERIES, (leetcode.QUERY_IMPORT, leetcode.QUERY_DAILY, leetcode.QUERY_PROBLEMS,
+                                            leetcode.QUERY_TAGS))
+        self.assertEqual((leetcode.RECENT_LIMIT, leetcode.PROBLEMS_LIMIT), (20, 50))
+        self.assertEqual(leetcode.SLUG_PATTERN, "^[a-z0-9-]{1,120}$")
         self.assertEqual(leetcode.USERNAME_PATTERN, "^[A-Za-z0-9_-]{1,40}$")
 
     def test_exactly_one_post_with_fixed_headers_and_the_name_only_in_the_body(self):
@@ -129,7 +145,7 @@ class RequestTest(unittest.TestCase):
                          {"content-type": "application/json", "referer": "https://leetcode.com/",
                           "user-agent": leetcode.USER_AGENT, "accept": "application/json"})
         self.assertEqual(json.loads(request.data),
-                         {"query": leetcode.QUERY, "variables": {"username": "Some_user-1"}})
+                         {"query": leetcode.QUERY_IMPORT, "variables": {"username": "Some_user-1", "limit": 20}})
         self.assertNotIn(b"Some_user-1", request.full_url.encode())
 
     def test_no_cookie_no_token_and_an_honest_user_agent(self):
@@ -227,7 +243,7 @@ class AnswerTest(unittest.TestCase):
 
     def test_a_good_answer(self):
         got = self.fetch(answer())
-        self.assertEqual(got, {"skills": EXPECTED, "difficulty": EXPECTED_SPLIT})
+        self.assertEqual(got, {"skills": EXPECTED, "difficulty": EXPECTED_SPLIT, "recent": []})
         self.assertEqual(list(got["skills"])[:3], ["Dynamic Programming", "Trie", "Union Find"])   # the panel's order
 
     def test_it_is_what_a_paste_of_the_same_profile_gives(self):
@@ -269,7 +285,7 @@ class AnswerTest(unittest.TestCase):
     def test_a_user_with_no_tags_is_an_empty_result_not_an_error(self):
         self.assertEqual(self.fetch(answer({"advanced": [], "intermediate": [], "fundamental": []}))["skills"], {})
         self.assertEqual(self.fetch({"data": {"matchedUser": {"tagProblemCounts": {"advanced": None}}}}),
-                         {"skills": {}, "difficulty": None})
+                         {"skills": {}, "difficulty": None, "recent": []})
 
     def test_unknown_user(self):
         # ASSUMED shapes (nobody has checked the live service): matchedUser null, with or without errors.
@@ -591,7 +607,10 @@ class ImportRouteTest(RouteBase):
         self.assertEqual(got["difficulty_carried_forward"], False)
         # ... plus what the page needs to say where it came from.
         self.assertEqual({k: got[k] for k in got if k not in same},
-                         {"source": "leetcode-import", "username": "asha_lc", "topics": len(EXPECTED)})
+                         {"source": "leetcode-import", "username": "asha_lc", "topics": len(EXPECTED),
+                          # The fixture lists no recent accepted submissions: said, and nothing marked.
+                          "recent": {"status": "empty", "detail": web.LC_RECENT["empty"], "listed": 0, "known": 0,
+                                     "marked": []}})
         a_id, b_id = self.uid("asha"), self.uid("ravi")
         self.assertEqual(self.store.get_skills(a_id), self.store.get_skills(b_id))
         self.assertEqual(self.store.get_skills(a_id), (EXPECTED, EXPECTED_SPLIT))

@@ -10,8 +10,10 @@
 
 Never post passwords, tokens, session cookies or other people's data in an
 issue. prepgap never asks for your LeetCode or Codeforces password. It reads
-the public solved counts of the LeetCode username you type, when you press
-Import, and nothing else from LeetCode. If the import stops working, pasting
+the public solved counts and recent accepted submissions of the LeetCode
+username you type, when you press Import, and a few public lists that are the
+same for everyone (the daily problem, the problems of a topic, the topic
+tags). If the import stops working, pasting
 your Skills panel by hand still works; say which message you saw when you
 report it.
 

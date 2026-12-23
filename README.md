@@ -18,7 +18,8 @@ It runs at https://prepgap.abhinesh.codes.
    kept name is marked "custom" and has no LeetCode topic link.
 2. **Skills.** Type your LeetCode username and press "Import from LeetCode":
    prepgap asks LeetCode once for the public solved counts of that username,
-   by topic and by difficulty (see "The one request to LeetCode"). If the
+   by topic and by difficulty, and for its recent accepted submissions (see
+   "What prepgap asks LeetCode"). If the
    import fails, is switched off, or you would rather not use it, paste the
    Skills panel from your own profile by hand (`Dynamic Programming x17 ...`),
    optionally with your Easy/Medium/Hard counts (see "The skills card").
@@ -46,8 +47,11 @@ estimate, `STALE_DAYS` in `app.js`).
 
 ## How prepgap uses LeetCode
 
-In short: prepgap asks LeetCode for the public solved counts of the username
-you type, when you press Import or Refresh. It never asks for your LeetCode
+In short: prepgap asks LeetCode for the public solved counts and the recent
+accepted submissions of the username you type, when you press Import or
+Refresh. Its server also keeps one shared copy of three public lists (today's
+daily problem, the problems of a topic, the topic tags) and renews each about
+once a day. It never asks for your LeetCode
 password, never signs in as you, reads nothing private and does nothing in
 the background. LeetCode does not document or guarantee this, so it can stop
 working; you can paste your Skills panel by hand instead, and a paste does
@@ -55,38 +59,70 @@ not depend on the import. Problems are links you open yourself; no
 problem text is copied. prepgap is not affiliated
 with LeetCode.
 
-Until this import existed the app was paste-and-link only and never requested
-leetcode.com at all. One request is now made; nothing else changed.
+Until the import existed the app was paste-and-link only and never requested
+leetcode.com at all. The four requests below are everything it asks now.
 
-### The one request to LeetCode
+### What prepgap asks LeetCode
 
-When a signed-in person presses the import button for a LeetCode username
-they typed, the **server** sends one HTTPS POST to
-`https://leetcode.com/graphql` asking for that username's public per-topic
-solved counts and the Easy / Medium / Hard totals (`prepgap/leetcode.py`; the
-route is `POST /api/me/leetcode/import`). The result is stored as an ordinary
-skills snapshot, exactly as a paste of the same panel would be.
+Every request is an HTTPS POST from the **server** to
+`https://leetcode.com/graphql`, built in `prepgap/leetcode.py` and nowhere
+else, with one of four fixed query texts (`QUERY_IMPORT`, `QUERY_DAILY`,
+`QUERY_PROBLEMS`, `QUERY_TAGS`).
 
-What it is limited to, each point held by a test in `tests/test_leetcode.py`
-or `tests/test_guide.py`:
+| What | When LeetCode is asked | Kept |
+| --- | --- | --- |
+| The solved counts of one username by topic and by difficulty, and the titles of its most recent accepted submissions (20 at most) | Once each time a signed-in person presses Import or Refresh for a username they typed (`POST /api/me/leetcode/import`) | The counts as a skills snapshot of that account; a "solved" mark for each listed problem prepgap knows |
+| Today's daily problem: date, title, slug, difficulty, paid-only flag, tag names | At most once per UTC day for the whole server, when a signed-in user's page asks for it and the stored copy names another day (`GET /api/me/leetcode/daily`) | One shared copy |
+| The first 50 problems of one topic tag: title, slug, number, difficulty, paid-only flag, tag names | At most once a day per topic for the whole server, when a signed-in user asks for that topic and the copy is older (`GET /api/me/leetcode/problems`) | One shared copy per topic, paid-only problems left out |
+| The names and slugs of the topic tags | At most once a week for the whole server, on the same route | One shared copy; until it exists the seed `data/leetcode_tags.json` is used |
 
-- One fixed address and one fixed query. The username is checked first
-  (letters, digits, `_` and `-`, 1 to 40 characters) and travels only in the
-  JSON body. No page, no problem data, no other query.
-- Only on a button press. No schedule, no background sync, no retry.
+What all four are limited to, each point held by a test in
+`tests/test_leetcode.py`, `tests/test_leetcode_lists.py`,
+`tests/test_lccache.py`, `tests/test_lists.py` or `tests/test_guide.py`:
+
+- Metadata only: titles, slugs, difficulty, the paid-only flag, tag names,
+  dates. No query asks for a problem statement, LeetCode's hints, a solution,
+  a code snippet, a company tag, like counts or anything about another user,
+  and nothing of that kind is stored.
+- Nothing typed reaches the address or a query text. A username is checked
+  first (letters, digits, `_` and `-`, 1 to 40 characters) and a topic is
+  resolved to a slug of the known tag list; each then travels only as a JSON
+  variable.
 - No LeetCode login of any kind: no password, cookie, session or CSRF token
   is asked for, sent or stored.
 - A refusal is a refusal. On 403, 429 or a bot-check page the app says that
-  LeetCode refused and offers the paste; nothing tries to get round it. The
-  `User-Agent` is `prepgap/1 (+https://prepgap.abhinesh.codes)`, not a
-  browser's.
-- Redirects are not followed, the answer is read up to 256 kB and every field
-  is type- and range-checked before use.
+  LeetCode refused (or serves the copy it has); nothing tries to get round
+  it. The `User-Agent` is `prepgap/1 (+https://prepgap.abhinesh.codes)`, not
+  a browser's.
+- Redirects are not followed, an answer is read up to 256 kB and every field
+  is type- and range-checked before use: a slug must match
+  `^[a-z0-9-]{1,120}$`, a title is at most 200 characters on one line, a
+  difficulty is Easy, Medium or Hard, a list is no longer than what was
+  asked for. Titles and tag names are data: the server sends them as JSON
+  text and every link is built by code from a checked slug onto
+  `https://leetcode.com/problems/<slug>/`.
 - The whole exchange has a time limit of 12 seconds (`BUDGET` in
   `leetcode.py`), on top of the 8 seconds allowed for each single step. An
   answer that trickles in a byte at a time is given up on and reported as
   "LeetCode did not answer", so a slow upstream cannot hold the server's
   worker threads.
+- One budget for everything: 30 requests a minute for the whole app, imports
+  and list renewals together (`LC_MAX_GLOBAL` in `web.py`).
+- The browser never contacts LeetCode: the Content-Security-Policy still
+  says `connect-src 'self'`.
+- `PREPGAP_LEETCODE_IMPORT=off` switches all four off without a new build.
+  The three routes then answer `not_available`, nothing is fetched, and the
+  report's `leetcode_import.enabled` is `false` so the page can hide them.
+  It is on only when the variable is unset, empty or one of `on`, `1`,
+  `true`, `yes`. Every other value switches it off, and a value that is not
+  one of `off`, `0`, `false`, `no` is also reported in the log at start-up: a
+  typing mistake must not leave the requests running.
+
+#### The import
+
+- Only on a button press. No schedule, no background sync, no retry.
+- One request per press. The recent accepted submissions ride in the same
+  query as the counts.
 - Limits, taken before the request goes out, and a failed lookup counts too:
   one import a minute and 20 a day per account, 30 per 15 minutes per client
   address, and 30 a minute for the whole app. One exception: when LeetCode
@@ -95,28 +131,90 @@ or `tests/test_guide.py`:
   the day, the address and the whole app. The address limit is 30 so that a
   class or hostel behind one address is not turned away. All four numbers
   are provisional, reasoned and not measured (`LC_*` in `web.py`).
-- The browser never contacts LeetCode: the Content-Security-Policy still
-  says `connect-src 'self'`.
-- `PREPGAP_LEETCODE_IMPORT=off` switches the import off without a new build.
-  The route then answers `not_available`, and the report's
-  `leetcode_import.enabled` is `false` so the page can hide it. The import is
-  on only when the variable is unset, empty or one of `on`, `1`, `true`,
-  `yes`. Every other value switches it off, and a value that is not one of
-  `off`, `0`, `false`, `no` is also reported in the log at start-up: a typing
-  mistake must not leave the requests running.
+- **Recent accepted submissions mark problems solved.** For each listed
+  submission whose problem prepgap knows (its catalogue, or a problem a cached
+  list has named), the problem is marked solved for that account if it is not
+  already. Nothing is ever unmarked or downgraded. A problem you set back
+  yourself is not marked again by the same submission: a mark is made only
+  when the submission is newer than your own last change to that problem
+  (`Store.mark_solved_from_import`). The answer of the import names what was
+  newly marked, so the page can offer Undo; Undo is the ordinary status
+  change (`POST /api/me/progress`). Which marks an import made is noted in
+  the table `lc_marked` until you change the status yourself, and is part of
+  the data export and of account deletion.
+- **The list is often empty.** LeetCode lets a profile hide its recent
+  submissions and then sends an empty list (seen for the owner's own profile
+  when the query was tried by hand). It also holds only about the last 20.
+  So an empty list never means "nothing solved": the import says so
+  (`recent.status` is `empty`) and changes no mark. If that part of the
+  answer is malformed it is dropped (`dropped`) and the counts are saved all
+  the same.
 
-What is not known: this address is the one LeetCode's own profile page uses,
+#### The shared copies
+
+The daily problem, a topic's problems and the tag list are the same for every
+user, so the server stores one copy of each (tables `lc_cache` and
+`lc_problem`, migration 4; no user column) and serves everyone from it
+(`prepgap/lccache.py`). This is the server side: the page does not call the
+two list routes yet.
+
+- **No background work.** There is no timer, job or scheduled fetch. A copy
+  is renewed inside the request of a signed-in user that needs it, and only
+  when it is old: the daily problem when its date is not today's UTC date, a
+  topic's list after 24 hours, the tags after 7 days. Opening the app,
+  loading the report or saving a goal sends LeetCode nothing; only the two
+  list routes can cause a renewal.
+- **One request for everybody.** In a process one lock covers every renewal;
+  in the database the attempt is recorded before the request goes out
+  (`Store.cache_claim`), so a second worker that finds the same copy old does
+  not ask as well. Checked with two threads and with two caches on one
+  database.
+- **After a failure LeetCode is left alone.** The same item is not asked for
+  again for 10 minutes, no item at all for 2 minutes, and after a refusal
+  (403, 429, a bot-check page) no item for 15 minutes. If LeetCode answers
+  but still names yesterday's daily problem, it is asked again after an hour
+  (an attempt made before the UTC day began does not hold today's back).
+- **A stale copy is served while a renewal fails**, marked `"stale": true`.
+  With no copy at all the route answers `"available": false` with a fixed
+  sentence and the page leaves the section out.
+- **Bounds.** One item is at most 128 kB of JSON, the cache at most 400 items
+  (the keys are a closed set: the daily problem, the tags, one per tag), and
+  at most 10,000 problems are known by slug.
+- **A topic's list** is one request of 50 problems; there is no paging.
+  Paid-only problems are dropped before storing. The route sends at most 20,
+  marks the ones prepgap's catalogue has (those have prepgap's own hints) and
+  adds your status for each. `?difficulty=` narrows what is shown from the
+  stored 50; it is not sent to LeetCode, so a topic costs one request a day
+  whatever is asked. A problem from such a list (or the daily problem) can be
+  given a status like a catalogue problem: the slug must match the slug form
+  and be one a cached answer has named. It then counts in "Solved here", and
+  is in the export and deleted with the account like any other status.
+- **The tag list** also extends the names the goal form recognises: a topic
+  that LeetCode has as a tag is not asked about and is saved in LeetCode's
+  spelling. No weight or target of a preset topic changes. Its slugs are
+  used for the "All on LeetCode" links; without one the slug is derived from
+  the name as before.
+- **The seed** `data/leetcode_tags.json` is not a copy of LeetCode's list:
+  it holds the topic names prepgap already used, each with the slug derived
+  from the name, and a test rebuilds it from those sources.
+
+What is not known: this address is the one LeetCode's own pages use,
 not a documented public API, and LeetCode publishes no terms for it that this
-project has read as permitting the call. It may change shape, refuse
+project has read as permitting the calls. It may change shape, refuse
 requests from a hosting provider, or stop answering; the paste is the
-fallback for all three. Nobody has checked whether LeetCode answers the
-production host. An unknown username is assumed to come back as
-`"matchedUser": null`; that shape was not checked either.
+fallback for the counts, and the lists are simply left out. Nobody has
+checked whether LeetCode answers the production host. The owner tried the
+queries by hand once; the import query exactly as `leetcode.py` writes it
+(the counts and the submissions in one text, with `$limit: Int!`) was
+assembled for this code and has not been sent to LeetCode by it. An unknown username is assumed to come back as
+`"matchedUser": null`; that shape was not checked either. The slugs in the
+seed are derived, not read from LeetCode.
 
 Everything else is text you paste and links you open yourself. The
-phrase "the no-request rule" further down means that: no LeetCode page or
-problem data is ever requested, so nothing written here about LeetCode's
-pages, problems or colours was checked against the site by this project.
+phrase "the no-request rule" further down means that: no LeetCode page,
+problem statement, hint or solution is ever requested, so nothing written
+here about LeetCode's pages or colours was checked against the site by this
+project.
 
 ### The skills card
 
@@ -454,7 +552,9 @@ arrives, because the page comes from the same service.
 | `prepgap/insights.py` | rule-based insights |
 | `prepgap/catalog.py`, `data/catalog/` | curated problems and original hints |
 | `prepgap/cf.py` | Codeforces official API and per-tag statistics |
-| `prepgap/leetcode.py` | the one request to LeetCode: public skill counts of a typed username (see "The one request to LeetCode") |
+| `prepgap/leetcode.py` | everything asked of LeetCode: the four fixed requests and the checks on their answers (see "What prepgap asks LeetCode") |
+| `prepgap/lccache.py` | the shared copy of the daily problem, topic lists and tags: when a copy is old, who may renew it, what happens after a failure |
+| `prepgap/tags.py`, `data/leetcode_tags.json` | topic tag names and slugs: the shipped seed and the lookup from a typed name to a tag |
 | `prepgap/store.py` | every query, written once (data, users, sessions, login-attempt log) |
 | `prepgap/db.py` | the two engines behind the store: SQLite and Postgres (placeholders, ids, connections, errors) |
 | `prepgap/migrations.py` | the numbered schema migrations and the runner that applies them at start-up |
@@ -732,6 +832,15 @@ What this does **not** do:
   has been run against the deployed database. Adding a column to a table that
   holds rows is covered by tests (always on SQLite; on Postgres when the suite
   is pointed at a server, see "Run").
+- Migration 4 (`lc-cache`) adds two tables that hold nobody's data: `lc_cache`
+  (the shared copy of the daily problem, each topic's list and the tags) and
+  `lc_problem` (every problem those lists named, by slug). Neither has a user
+  column, so neither is part of the export or of account deletion. Migration
+  5 (`lc-marked`) adds the per-user table of "solved" marks an import made.
+  Both create tables and alter none, and the same two cautions apply: an
+  older build with the version check refuses to start after them, and a build
+  from before migrations existed would leave `lc_marked` rows behind when it
+  deletes an account.
 
 **Connections to a hosted Postgres drop.** Neon suspends an idle database
 after 5 minutes, and every open connection dies with it. So `db.Postgres` keeps

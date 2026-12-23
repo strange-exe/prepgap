@@ -25,16 +25,26 @@ public issue.
 3. Keep the tests green: `python3 -m unittest discover -s tests`. Add a test
    for any behaviour you change. Tests must not use the network.
 4. Follow the project rules:
-   - Exactly one request to leetcode.com exists, in `prepgap/leetcode.py`
-     (the README's "The one request to LeetCode" lists its limits). It is
-     sent by the server, only when a signed-in user presses the Import or
-     Refresh button, for the username they typed. Do not add another, do
-     not widen that one, do not send it on a timer, on page load or in the
-     background, do not let the browser contact leetcode.com, and never
+   - Every request to leetcode.com is in `prepgap/leetcode.py`, and there are
+     four (the README's "What prepgap asks LeetCode" lists them and their
+     limits): the import, sent only when a signed-in user presses the Import
+     or Refresh button, for the username they typed; and three public lists
+     (the daily problem, one topic's problems, the topic tags) that the
+     server keeps as one shared copy and renews about once a day, only
+     inside a signed-in user's request that needs the list. Do not add
+     another, do
+     not widen one: metadata only, never a problem statement, a hint, a
+     solution, a code snippet or a company tag. Do not send any of them on a
+     timer or in the background, do not ask once per user or per page view
+     for what is the same for everybody, do not let the browser contact
+     leetcode.com, and never
      ask for, send or store a LeetCode login, cookie or token. A refusal
-     from LeetCode is shown as a refusal; nothing may try to get round it.
+     from LeetCode is shown as a refusal (or the stored copy is served);
+     nothing may try to get round it.
      Everything else is pasted by the user or linked out. Never copy
-     problem statements or official hints.
+     problem statements or official hints. A title or tag name from
+     LeetCode is data: put it into the page as text, and build every link
+     from a checked slug.
    - Never commit secrets. Settings come from the environment
      (`.env.example` lists them).
    - No inline scripts or styles, no CDN files, no external fonts (the

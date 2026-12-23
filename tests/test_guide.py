@@ -575,19 +575,24 @@ class WordingIsTrueAgainTest(unittest.TestCase):
 
     def test_the_documents_state_the_narrow_rule(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for words in ("## How prepgap uses LeetCode", "### The one request to LeetCode", "### The skills card",
+        for words in ("## How prepgap uses LeetCode", "### What prepgap asks LeetCode", "#### The import", "#### The shared copies",
+                      "### The skills card", "Metadata only: titles, slugs, difficulty, the paid-only flag, tag names,\n  dates.",
+                      "**No background work.** There is no timer, job or scheduled fetch.", "an empty list never means \"nothing solved\"",
+                      "`PREPGAP_LEETCODE_IMPORT=off` switches all four off",
                       "It never asks for your LeetCode\npassword, never signs in as you, reads nothing private and does nothing in\nthe background.",
                       "LeetCode does not document or guarantee this, so it can stop\nworking; you can paste your Skills panel by hand instead, and a paste does\nnot depend on the import.",
                       "prepgap is not affiliated\nwith LeetCode.", "**The steps appear when an import fails.**", "Only on a button press. No schedule, no background sync, no retry."):
             self.assertIn(words, readme)
         self.assertNotIn("Finding the Skills panel", readme)
         rule = (ROOT / "CONTRIBUTING.md").read_text(encoding="utf-8")
-        for words in ("Exactly one request to leetcode.com exists, in `prepgap/leetcode.py`", "only when a signed-in user presses the Import or\n     Refresh button",
-                      "do\n     not widen that one", "do not let the browser contact leetcode.com", "never\n     ask for, send or store a LeetCode login, cookie or token",
+        for words in ("Every request to leetcode.com is in `prepgap/leetcode.py`, and there are\n     four", "sent only when a signed-in user presses the Import\n     or Refresh button",
+                      "do\n     not widen one: metadata only, never a problem statement, a hint, a\n     solution, a code snippet or a company tag",
+                      "do not ask once per user or per page view\n     for what is the same for everybody",
+                      "do not let the browser contact\n     leetcode.com", "never\n     ask for, send or store a LeetCode login, cookie or token",
                       "nothing may try to get round it", "Never copy\n     problem statements or official hints."):
             self.assertIn(words, rule)
-        self.assertIn("no request to leetcode.com other than the one in `prepgap/leetcode.py`", (ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8"))
-        self.assertIn("anything beyond the public solved counts it already imports", (ROOT / ".github" / "ISSUE_TEMPLATE" / "feature_request.yml").read_text(encoding="utf-8"))
+        self.assertIn("no request to leetcode.com other than the four in `prepgap/leetcode.py`", (ROOT / ".github" / "PULL_REQUEST_TEMPLATE.md").read_text(encoding="utf-8"))
+        self.assertIn("anything beyond the public data it already reads", (ROOT / ".github" / "ISSUE_TEMPLATE" / "feature_request.yml").read_text(encoding="utf-8"))
         self.assertIn("pasting\nyour Skills panel by hand still works", (ROOT / "SUPPORT.md").read_text(encoding="utf-8"))
 
     def test_deleting_the_account_names_what_the_import_left(self):
@@ -597,13 +602,15 @@ class WordingIsTrueAgainTest(unittest.TestCase):
 
 
 class NoRequestToLeetCodeTest(unittest.TestCase):
-    """prepgap links to leetcode.com and asks it ONE thing, from one module.
+    """prepgap links to leetcode.com and asks it four fixed things, from one module.
 
     Until the import by username existed this class held "never requests it".
     The rule is now narrower, not gone: prepgap/leetcode.py is the only code
     that names an address to fetch, it names exactly one, and nothing else in
     the project (Python or page script) requests leetcode.com at all.
-    tests/test_leetcode.py holds what that one request may contain."""
+    tests/test_leetcode.py and tests/test_leetcode_lists.py hold what the
+    requests may contain; tests/test_lccache.py holds how seldom the shared
+    lists are asked for."""
     FETCH_WORDS = r"urlopen|requests\.|httpx|urllib|\.get\(|\.post\(|fetch|\.open\(|Request\("
     THE_MODULE = "leetcode.py"
 
@@ -640,16 +647,34 @@ class NoRequestToLeetCodeTest(unittest.TestCase):
         for name in ("requirements.txt", "render.yaml", ".env.example"):
             self.assertNotIn("graphql", (ROOT / name).read_text(encoding="utf-8").lower(), name)
 
-    def test_only_web_py_uses_the_module_and_only_from_the_import_route(self):
+    def test_only_web_py_uses_the_module_and_each_request_has_one_place(self):
         users = [p.name for p in sorted((ROOT / "prepgap").glob("*.py"))
                  if p.name != self.THE_MODULE and re.search(r"\bleetcode\b", re.sub(r"leetcode_\w+|\w+_leetcode", "", "\n".join(
                      line for line in p.read_text(encoding="utf-8").splitlines() if re.match(r"\s*(from|import)\s", line))))]
         self.assertEqual(users, ["web.py"])
         web = (ROOT / "prepgap" / "web.py").read_text(encoding="utf-8")
-        self.assertEqual(len(re.findall(r"leetcode\.fetch_skills\(", web)), 1)
-        self.assertNotRegex(web, r"leetcode\._open|leetcode\.build_request|leetcode\.URL")
-        route = block(web, '@app.post("/api/me/leetcode/import")', "@app.get(")
+        # Each of the four requests is made from exactly one line of web.py.
+        for fetch in ("fetch_skills", "fetch_daily", "fetch_problems", "fetch_tags"):
+            self.assertEqual(len(re.findall(r"leetcode\." + fetch + r"\(", web)), 1, fetch)
+        self.assertEqual(sorted(set(re.findall(r"leetcode\.(fetch_\w+)", web))),
+                         ["fetch_daily", "fetch_problems", "fetch_skills", "fetch_tags"])
+        self.assertNotRegex(web, r"leetcode\._|leetcode\.build_request|leetcode\.URL|leetcode\.QUERY|leetcode\.parse_")
+        route = block(web, '@app.post("/api/me/leetcode/import")', "def mark_recent(")
         self.assertIn("leetcode.fetch_skills(", route)
+        # The three shared lists are fetched only by the functions handed to the cache, and the cache
+        # (which decides WHEN) knows neither the module nor an address.
+        for name, fetch in (("tags_item", "fetch_tags"), ("daily_item", "fetch_daily"), ("topic_item", "fetch_problems")):
+            self.assertIn("leetcode." + fetch + "(", block(web, f"    def {name}(", "\n\n"), name)
+        cache = (ROOT / "prepgap" / "lccache.py").read_text(encoding="utf-8")
+        self.assertNotRegex(cache, r"(?m)^\s*(from|import)\s.*(leetcode|urllib|http|socket|requests)")
+        self.assertNotIn("leetcode.com", cache)
+        # Only the two list routes and the import can reach a fetch: the cache's get() is called from
+        # the list routes (and tag_list, which only they call with renew=True).
+        self.assertEqual(len(re.findall(r"cache\.get\(", web)), 3)
+        self.assertEqual(re.findall(r"tag_list\(renew=True\)", web), ["tag_list(renew=True)"])
+        self.assertIn("tag_list(renew=True)", block(web, '@app.get("/api/me/leetcode/problems")', "\n    @app."))
+        report = block(web, '@app.get("/api/me/report")', "\n    @app.")
+        self.assertNotRegex(report, r"cache\.get\(|renew=True|leetcode\.fetch")
 
     def test_page_scripts_never_request_leetcode(self):
         # The browser talks to this site only (the CSP says connect-src 'self'): the import goes through the server.

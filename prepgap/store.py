@@ -11,7 +11,11 @@ time) and per-problem rows that are updated independently.
 What is stored is what the user typed or clicked in this app, plus two
 things fetched at the user's request: the result of a Codeforces sync, and
 the public LeetCode skill counts of a username the user typed (leetcode.py;
-stored as an ordinary skills snapshot).
+stored as an ordinary skills snapshot), together with the "solved" marks that
+import set from the recent accepted submissions LeetCode listed.
+
+Two tables hold nobody's data: `lc_cache` and `lc_problem` are the server's
+shared copy of public LeetCode lists (lccache.py), the same for every user.
 
 Accounts: `users` holds a username and a password HASH (never the password,
 see auth.py); `sessions` holds a SHA-256 of each session token (never the
@@ -40,12 +44,32 @@ MAX_SNAPSHOTS = 200
 
 # Every table keyed by `user`. delete_user empties all of them; a test checks
 # that no table with a `user` column is missing from this list.
-USER_TABLES = ("profile", "cf_handle", "cf_sync", "avatars", "skills", "lc_import", "progress", "hint_log")
+USER_TABLES = ("profile", "cf_handle", "cf_sync", "avatars", "skills", "lc_import", "progress", "hint_log",
+               "lc_marked")
+# --- the shared copy of public LeetCode lists (lc_cache, lc_problem) -----------
+# Bounds on what is kept. All PROVISIONAL: sized from what the items are, not measured.
+CACHE_MAX_PAYLOAD = 128 * 1024    # characters of JSON in one item. A topic's 50 problems are about 15 kB.
+CACHE_MAX_ROWS = 400              # items. The keys are a closed set: the daily problem, the tags, one per tag.
+CACHE_MAX_PROBLEMS = 10_000       # problems known by slug. 200 tags x 50 problems is the most that can be named.
+CACHE_PAUSE_KEY = "!pause"        # not an item: its `attempted` is the time until which nothing is refreshed
 
 
 def _now() -> str:
     # UTC ISO-8601 sorts correctly as plain text, so no date parsing is needed.
     return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def _epoch(iso: str) -> float:
+    """Seconds since 1970 of a time _now() wrote. A value that cannot be
+    read counts as "never": +inf would block a mark for ever, 0 does not."""
+    try:
+        return datetime.fromisoformat(iso).timestamp()
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _iso(seconds: int) -> str:
+    return datetime.fromtimestamp(seconds, timezone.utc).isoformat(timespec="seconds")
 
 
 class Store:
@@ -186,9 +210,64 @@ class Store:
     def set_progress(self, user: str, slug: str, status: str) -> None:
         if status not in STATUSES:
             raise ValueError(f"status must be one of {STATUSES}, got {status!r}")
-        self._write('INSERT INTO progress ("user", slug, status, updated) VALUES (?, ?, ?, ?) '
-                    'ON CONFLICT("user", slug) DO UPDATE SET status = excluded.status, updated = excluded.updated',
-                    (user, slug, status, _now()))
+        ts = _now()
+
+        def save(tx):
+            tx.execute('INSERT INTO progress ("user", slug, status, updated) VALUES (?, ?, ?, ?) '
+                       'ON CONFLICT("user", slug) DO UPDATE SET status = excluded.status, updated = excluded.updated',
+                       (user, slug, status, ts))
+            # The status is the user's own from here on, whatever it was
+            # before: the note that an import set it goes in the same step.
+            tx.execute('DELETE FROM lc_marked WHERE "user" = ? AND slug = ?', (user, slug))
+        self._db.run(save)
+
+    def mark_solved_from_import(self, user: str, accepted: dict[str, int]) -> list[str]:
+        """Set "solved" for problems LeetCode lists as accepted, and return
+        the slugs that were newly marked (sorted). `accepted` is {slug: when
+        LeetCode says it was accepted, seconds since 1970}; the caller has
+        checked that every slug is a problem this app knows.
+
+        The rule, one problem at a time:
+          - already solved here: left alone (nothing is ever downgraded, and
+            a mark is never made twice);
+          - no status here yet: marked;
+          - "todo" or "attempting" here: marked only if the submission is
+            NEWER than the user's last own change to that problem. So a mark
+            the user took back (Undo sets "todo", which is a change made
+            after that submission) is not made again by the same submission
+            at the next import, while a later accepted submission marks it.
+        The time of the last own change is `progress.updated`, or the last
+        hint opened when there is no status row. One transaction."""
+        ts = _now()
+
+        def mark(tx):
+            self._lock_keys(tx, [f"progress:{user}"])
+            have = {slug: (status, updated) for slug, status, updated in tx.query(
+                'SELECT slug, status, updated FROM progress WHERE "user" = ?', (user,)) if slug in accepted}
+            hinted = {slug: last for slug, last in tx.query(
+                'SELECT slug, MAX(ts) FROM hint_log WHERE "user" = ? GROUP BY slug', (user,)) if slug in accepted}
+            marked = []
+            for slug in sorted(accepted):
+                status, changed = have.get(slug, (None, hinted.get(slug)))
+                if status == "solved":
+                    continue
+                if changed is not None and accepted[slug] <= _epoch(changed):
+                    continue
+                tx.execute('INSERT INTO progress ("user", slug, status, updated) VALUES (?, ?, ?, ?) '
+                           'ON CONFLICT("user", slug) DO UPDATE SET status = excluded.status, updated = excluded.updated',
+                           (user, slug, "solved", ts))
+                tx.execute('INSERT INTO lc_marked ("user", slug, submitted, marked) VALUES (?, ?, ?, ?) '
+                           'ON CONFLICT("user", slug) DO UPDATE SET submitted = excluded.submitted, marked = excluded.marked',
+                           (user, slug, accepted[slug], ts))
+                marked.append(slug)
+            return marked
+        return self._db.run(mark)
+
+    def import_marks(self, user: str) -> dict[str, dict]:
+        """slug -> {"submitted", "marked"} for every status an import set and
+        the user has not changed since."""
+        return {slug: {"submitted": submitted, "marked": marked} for slug, submitted, marked in self._read(
+            'SELECT slug, submitted, marked FROM lc_marked WHERE "user" = ?', (user,))}
 
     def log_hint(self, user: str, slug: str, level: int) -> None:
         if level not in (1, 2, 3):
@@ -266,6 +345,7 @@ class Store:
             profile = one(rows('SELECT data FROM profile WHERE "user" = ?'))
             sync = rows('SELECT synced, result FROM cf_sync WHERE "user" = ?')
             lc = rows('SELECT username, imported FROM lc_import WHERE "user" = ?')
+            marks = rows('SELECT slug, submitted, marked FROM lc_marked WHERE "user" = ? ORDER BY slug')
             return {
                 "account": {"username": account[0][0], "created": account[0][1], "has_password": bool(account[0][2]),
                             "sign_in_with": [p for (p,) in tx.query(
@@ -280,6 +360,8 @@ class Store:
                     "hint_log": [{"slug": slug, "level": level, "time": ts} for slug, level, ts in
                                  rows('SELECT slug, level, ts FROM hint_log WHERE "user" = ? ORDER BY id')],
                     "lc_import": {"username": lc[0][0], "imported": lc[0][1]} if lc else None,
+                    "lc_marked": [{"slug": slug, "accepted_on_leetcode": _iso(submitted), "marked": marked}
+                                  for slug, submitted, marked in marks],
                     "cf_handle": one(rows('SELECT handle FROM cf_handle WHERE "user" = ?')),
                     "cf_sync": {"synced": sync[0][0], "result": json.loads(sync[0][1])} if sync else None,
                     "avatars": one(rows('SELECT url FROM avatars WHERE "user" = ?')),
@@ -482,3 +564,136 @@ class Store:
                     for _ in range(n - 1):
                         tx.execute("INSERT INTO auth_events (key, ts) VALUES (?, ?)", (key, ts))
         self._db.run(release)
+
+    # --- the shared copy of public LeetCode lists (lccache.py decides when) -----
+    # Nothing below takes a user: these rows are the same for everybody.
+    def cache_get(self, key: str) -> dict | None:
+        """{"payload": the stored item or None, "fetched": when it arrived or
+        None, "attempted": when LeetCode was last asked}, or None for a key
+        never asked for. A payload that cannot be read counts as absent."""
+        rows = self._read("SELECT payload, fetched, attempted FROM lc_cache WHERE key = ?", (key,))
+        if not rows:
+            return None
+        payload, fetched, attempted = rows[0]
+        try:
+            item = json.loads(payload) if payload is not None else None
+        except ValueError:
+            item = None
+        return {"payload": item, "fetched": fetched if item is not None else None, "attempted": attempted}
+
+    def cache_claim(self, key: str, now: int, wait_failed: int, wait_ok: int,
+                    cap: tuple[str, int, int]) -> str | None:
+        """Take the right to ask LeetCode for `key` now, or say why not.
+
+        None means: claimed. The claim is recorded (`attempted` = now) before
+        the request goes out, in the same transaction as the three checks, so
+        of two workers that find the item old only one asks:
+          "paused"  every refresh is on hold after a failure (cache_pause);
+          "recent"  this item was asked for less than `wait_failed` seconds
+                    ago (an attempt that failed, or one still running in
+                    another worker), or less than `wait_ok` seconds ago and
+                    answered;
+          "capped"  the app-wide limit on requests to LeetCode is full. `cap`
+                    is (key, limit, window) in auth_events, the same counter
+                    the import by username takes a slot from.
+        On Postgres the check and the record are made indivisible by a named
+        lock. On SQLite the transaction starts with a write (see below), so
+        it holds the file's write lock while it reads, also against another
+        process on the same file.
+        """
+        cap_key, cap_limit, cap_window = cap
+
+        def claim(tx):
+            self._lock_keys(tx, ["lc-cache", cap_key])
+            if self.dialect == "sqlite":
+                # Python's sqlite3 opens a transaction only before a write, so
+                # the reads below would otherwise see the table as it was
+                # BEFORE another connection's claim was committed, and two
+                # connections could both claim. This statement removes no row
+                # (a key is never NULL); it is here to take the write lock first.
+                tx.execute("DELETE FROM lc_cache WHERE key IS NULL")
+            pause = tx.query("SELECT attempted FROM lc_cache WHERE key = ?", (CACHE_PAUSE_KEY,))
+            if pause and now < pause[0][0]:
+                return "paused"
+            row = tx.query("SELECT fetched, attempted FROM lc_cache WHERE key = ?", (key,))
+            if row:
+                fetched, attempted = row[0]
+                answered = fetched is not None and fetched >= attempted
+                if now - attempted < (wait_ok if answered else wait_failed):
+                    return "recent"
+            count = tx.query("SELECT COUNT(*) FROM auth_events WHERE key = ? AND ts > ?",
+                             (cap_key, now - cap_window))[0][0]
+            if count >= cap_limit:
+                return "capped"
+            tx.execute("INSERT INTO auth_events (key, ts) VALUES (?, ?)", (cap_key, now))
+            tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted) VALUES (?, NULL, NULL, ?) "
+                       "ON CONFLICT(key) DO UPDATE SET attempted = excluded.attempted", (key, now))
+            return None
+        return self._db.run(claim)
+
+    def cache_store(self, key: str, payload, at: int, problems: dict[str, dict] | None = None) -> bool:
+        """Keep an answer: the item itself, and every problem it names
+        ({slug: {"title", "difficulty", "paid_only", "tags", "number"}}).
+
+        False, with nothing stored, when the item is larger than
+        CACHE_MAX_PAYLOAD. `at` is the time of the claim, so `fetched` equals
+        `attempted` and cache_claim reads the attempt as answered. One
+        transaction: the list and the problems it names arrive together."""
+        text = json.dumps(payload)
+        if len(text) > CACHE_MAX_PAYLOAD:
+            return False
+
+        def save(tx):
+            self._lock_keys(tx, ["lc-cache"])
+            if not tx.query("SELECT 1 FROM lc_cache WHERE key = ?", (key,)):
+                # Cannot happen through lccache (cache_claim made the row);
+                # the bound holds for any other caller too.
+                if tx.query("SELECT COUNT(*) FROM lc_cache", ())[0][0] >= CACHE_MAX_ROWS:
+                    return False
+            tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted) VALUES (?, ?, ?, ?) "
+                       "ON CONFLICT(key) DO UPDATE SET payload = excluded.payload, fetched = excluded.fetched, "
+                       "attempted = excluded.attempted", (key, text, at, at))
+            if problems:
+                room = CACHE_MAX_PROBLEMS - tx.query("SELECT COUNT(*) FROM lc_problem", ())[0][0]
+                for slug in sorted(problems):
+                    data = json.dumps(problems[slug])
+                    if tx.query("SELECT 1 FROM lc_problem WHERE slug = ?", (slug,)):
+                        tx.execute("UPDATE lc_problem SET data = ?, seen = ? WHERE slug = ?", (data, at, slug))
+                    elif room > 0:
+                        # Full: a problem not yet known stays unknown (it can
+                        # be listed but not tracked). Known ones are never
+                        # removed, because a user's status may name them.
+                        tx.execute("INSERT INTO lc_problem (slug, data, seen) VALUES (?, ?, ?)", (slug, data, at))
+                        room -= 1
+            return True
+        return self._db.run(save)
+
+    def cache_pause(self, until: int) -> None:
+        """Hold every refresh until `until` (a later time already set is kept)."""
+        def pause(tx):
+            self._lock_keys(tx, ["lc-cache"])
+            row = tx.query("SELECT attempted FROM lc_cache WHERE key = ?", (CACHE_PAUSE_KEY,))
+            if not row or row[0][0] < until:
+                tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted) VALUES (?, NULL, NULL, ?) "
+                           "ON CONFLICT(key) DO UPDATE SET attempted = excluded.attempted", (CACHE_PAUSE_KEY, until))
+        self._db.run(pause)
+
+    def known_problems(self, slugs) -> dict[str, dict]:
+        """slug -> its stored metadata, for those of `slugs` that a cached
+        answer has named. Asked for in pieces so that no statement grows
+        with the input."""
+        wanted = sorted(set(slugs))
+        out: dict[str, dict] = {}
+
+        def read(tx):
+            for i in range(0, len(wanted), 200):
+                piece = wanted[i:i + 200]
+                marks = ", ".join("?" for _ in piece)      # only "?" marks are put into the text
+                for slug, data in tx.query(f"SELECT slug, data FROM lc_problem WHERE slug IN ({marks})", tuple(piece)):
+                    try:
+                        out[slug] = json.loads(data)
+                    except ValueError:
+                        pass
+        if wanted:
+            self._db.run(read)
+        return out

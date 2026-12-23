@@ -137,6 +137,30 @@ MIGRATIONS = [
     # pointing at it was pasted.
     (3, "lc-import", 'CREATE TABLE lc_import ("user" TEXT PRIMARY KEY, username TEXT NOT NULL, '
                      'imported TEXT NOT NULL, skills_id BIGINT NOT NULL);'),
+    # What LeetCode told the SERVER and is the same for every user: today's
+    # daily problem, the problems of a topic, the list of topic tags
+    # (lccache.py). No "user" column on purpose: none of this is anybody's
+    # data, so it is in neither the export nor the account deletion.
+    #   lc_cache    one row per item. `payload` is the checked answer as JSON
+    #               (NULL until a first answer arrives), `fetched` when it
+    #               arrived, `attempted` when LeetCode was last asked for it:
+    #               the guard that keeps two workers from asking together and
+    #               spaces the tries after a failure. Seconds since 1970.
+    #   lc_problem  every problem one of those answers named, by slug: title,
+    #               difficulty, paid-only flag and tag names as JSON. It is how
+    #               a slug that is not in the catalogue is known to be a real
+    #               problem before a status is stored for it.
+    # New tables: nothing existing is touched.
+    (4, "lc-cache", 'CREATE TABLE lc_cache (key TEXT PRIMARY KEY, payload TEXT, fetched BIGINT, '
+                    'attempted BIGINT NOT NULL);'
+                    'CREATE TABLE lc_problem (slug TEXT PRIMARY KEY, data TEXT NOT NULL, seen BIGINT NOT NULL);'),
+    # Which "solved" marks an import set, from the recent accepted submissions
+    # LeetCode listed: the problem, when LeetCode says it was accepted, and
+    # when the mark was made. A row is removed as soon as the user sets that
+    # problem's status themselves, so a row here means "this status still is
+    # the import's doing". A new table: `progress` itself is not touched.
+    (5, "lc-marked", 'CREATE TABLE lc_marked ("user" TEXT NOT NULL, slug TEXT NOT NULL, submitted BIGINT NOT NULL, '
+                     'marked TEXT NOT NULL, PRIMARY KEY ("user", slug));'),
 ]
 
 

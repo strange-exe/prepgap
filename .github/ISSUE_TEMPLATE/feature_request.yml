@@ -24,5 +24,5 @@ body:
     attributes:
       label: Project rules
       options:
-        - label: This does not need prepgap to log in to LeetCode, scrape its pages, or ask it for anything beyond the public solved counts it already imports when you press Import.
+        - label: This does not need prepgap to log in to LeetCode, scrape its pages, or ask it for anything beyond the public data it already reads (README, "What prepgap asks LeetCode").
           required: true

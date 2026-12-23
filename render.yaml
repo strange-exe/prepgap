@@ -29,9 +29,11 @@ services:
       # login limits count by it.
       - key: PREPGAP_CLIENT_IP_HEADER
         value: CF-Connecting-IP
-      # The import of public LeetCode skill counts by username. Change to "off"
-      # to stop every request to LeetCode (the paste keeps working). Whether
-      # LeetCode answers requests from this host has not been checked.
+      # Everything the server asks of LeetCode: the import by username, and the
+      # shared lists (daily problem, problems of a topic, topic tags), each
+      # renewed about once a day. Change to "off" to stop every request to
+      # LeetCode (the paste keeps working). Whether LeetCode answers requests
+      # from this host has not been checked.
       - key: PREPGAP_LEETCODE_IMPORT
         value: "on"
       # The Python version the test suite was run with.
