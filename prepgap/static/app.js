@@ -416,6 +416,23 @@ function levelMark(difficulty, asTag) {
   return el("span", {class: ((asTag ? "tag " : "") + "lvl " + known).trim()}, word);
 }
 // level:end
+// bar:begin -- how the Easy, Medium, Hard bar is divided. Pure numbers, no page: tests/level_harness.js runs this block under node.
+// The bar is BAR_W units wide whatever its size on screen (the svg stretches to fit). A gap sits between two segments
+// only, never after the last one, and a count that is not 0 always gets at least BAR_MIN units, taken from the widest
+// segment, so a few Hard among hundreds solved are still drawn. On the narrowest bar (about 250 px on a 320 px
+// screen) the gap is near 2 px and the smallest segment near 4 px. The numbers are a choice made by eye.
+const BAR_W = 400, BAR_GAP = 3, BAR_MIN = 6;
+// barSegments([easy, medium, hard]) -> [{i, x, width}] for the counts above 0, left to right; i is the place in the list.
+function barSegments(counts) {
+  const live = counts.map((n, i) => ({i, n: Math.max(0, Number(n) || 0)})).filter(p => p.n > 0);
+  const all = live.reduce((t, p) => t + p.n, 0), room = BAR_W - BAR_GAP * (live.length - 1);
+  for (const p of live) p.w = p.n / all * room;
+  const widest = live.reduce((a, p) => p.w > a.w ? p : a, live[0]);
+  for (const p of live) if (p !== widest && p.w < BAR_MIN) { widest.w -= BAR_MIN - p.w; p.w = BAR_MIN; }
+  let x = 0;
+  return live.map((p, k) => { const seg = {i: p.i, x, width: k === live.length - 1 ? BAR_W - x : p.w}; x += p.w + BAR_GAP; return seg; });
+}
+// bar:end
 function problemHead(p, topic, tagH) {
   return [el("div", {class: "hint-meta"}, levelMark(p.difficulty, true), topic ? el("span", {class: "tag"}, topic) : null),
     el(tagH, {class: "hint-t"}, titleLink(p.url, p.title))];
@@ -595,10 +612,9 @@ function renderOverview() {
   // Easy, Medium, Hard: one bar in the three difficulty colours with a gap between the segments, and the counts in words.
   $("emhTotal").textContent = all ? `${all} solved` : "";
   if (all) {
-    const gap = all / 100, parts = [["e", d.Easy, "Easy"], ["m", d.Medium, "Medium"], ["h", d.Hard, "Hard"]];
-    const bar = s("svg", {class: "emh-bar", viewBox: `0 0 ${all} 14`, preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false"}, s("rect", {class: "bg", width: all, height: 14}));
-    let x = 0;
-    for (const [cls, n] of parts) { if (n > 0) bar.append(s("rect", {class: cls, x: x.toFixed(2), width: Math.max(0.1, n - gap).toFixed(2), height: 14})); x += n; }
+    const parts = [["e", d.Easy, "Easy"], ["m", d.Medium, "Medium"], ["h", d.Hard, "Hard"]];
+    const bar = s("svg", {class: "emh-bar", viewBox: `0 0 ${BAR_W} 14`, preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false"}, s("rect", {class: "bg", width: BAR_W, height: 14}));
+    for (const g of barSegments(parts.map(p => p[1]))) bar.append(s("rect", {class: parts[g.i][0], x: g.x.toFixed(2), width: g.width.toFixed(2), height: 14}));
     $("emhBody").replaceChildren(el("figure", null,
       el("figcaption", {class: "vh"}, `Easy ${d.Easy}, Medium ${d.Medium}, Hard ${d.Hard}. Medium and Hard together are ${pct(d.Medium + d.Hard, all)} percent.`), bar,
       el("div", {class: "emh-keys"}, ...parts.map(([cls, n, name]) => el("div", {class: "emh-k " + cls}, el("b", null, String(n)), el("span", null, el("i"), name))))),

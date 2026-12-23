@@ -620,9 +620,12 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
   .plan.is-setup .find-steps, .plan.is-setup .lc-user { grid-column: 1; }
   .plan.is-setup .find-fig { grid-column: 2; grid-row: 1 / span 2; }
 }
-.find-steps { display: grid; gap: 6px; padding-left: 22px; list-style: decimal; max-width: 66ch; }
-.find-steps li { padding: 3px 6px; border-radius: 6px; overflow-wrap: break-word; }
-.find-steps li::marker { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The step number is drawn inside the step's own box (a counter, not the list marker, which sits outside it), so the
+   tint and the focus ring go round the number and the words together. The <ol> says role="list" in the page because
+   some screen readers stop calling a list a list once its markers are turned off. */
+.find-steps { display: grid; gap: 6px; padding: 0; list-style: none; counter-reset: find-step; max-width: 66ch; }
+.find-steps li { position: relative; padding: 3px 8px 3px 30px; border-radius: 6px; overflow-wrap: break-word; counter-increment: find-step; }
+.find-steps li::before { content: counter(find-step) "."; position: absolute; left: 10px; top: 3px; color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
 /* A step the note under the box pointed at: tinted while it has focus, with the usual ring for the keyboard. */
 .find-steps li:focus { outline: none; background: var(--acc-soft); box-shadow: inset 2px 0 0 var(--acc); }
 .find-steps li:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
@@ -641,7 +644,8 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .find-fig .g-hi { fill: var(--acc-soft); stroke: var(--acc); stroke-width: 2; }
 .find-fig .g-more { fill: var(--acc); }
 .find-fig .g-lead { fill: none; stroke: var(--acc); stroke-width: 1.25; stroke-dasharray: 3 2; }
-.find-fig .g-mark { fill: var(--acc-fill); }
+/* The ring in the page colour keeps a marker's edge at 3:1 or more where it lies on the tinted Skills block. */
+.find-fig .g-mark { fill: var(--acc-fill); stroke: var(--card); stroke-width: 1.5; }
 .find-fig .g-num { fill: var(--on-acc); font-size: 10.5px; font-weight: 700; text-anchor: middle; }
 .find-fig .g-word { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
 .paste-check { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair-2); color: var(--ink-2); font-size: 13px; line-height: 1.5; }

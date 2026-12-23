@@ -124,9 +124,11 @@ a.card-a .ico { width: 12px; height: 12px; }
 .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 6px; background: var(--well); color: var(--ink-2); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
 /* Difficulty: the word Easy, Medium or Hard with a round dot in front of it. The dot and the word take the difficulty
    colours; nothing else does. The word is always there, so the colour only repeats what it says. A word that is not
-   one of the three gets no dot and stays the neutral colour of its surroundings. */
-.lvl-easy, .lvl-medium, .lvl-hard { display: inline-flex; align-items: center; gap: 0.45em; white-space: nowrap; }
-.lvl-easy::before, .lvl-medium::before, .lvl-hard::before { content: ""; flex: none; width: 0.55em; height: 0.55em; min-width: 6px; min-height: 6px; border-radius: 50%; }
+   one of the three gets no dot and stays the neutral colour of its surroundings.
+   In a line of text the mark stays inline, so its word sits on the same baseline as the words after it; the dot is an
+   inline block lifted to the middle of the small letters. Inside a tag (a flex box) the dot is centred by the tag. */
+.lvl-easy, .lvl-medium, .lvl-hard { white-space: nowrap; }
+.lvl-easy::before, .lvl-medium::before, .lvl-hard::before { content: ""; flex: none; display: inline-block; width: 0.55em; height: 0.55em; min-width: 6px; min-height: 6px; margin-right: 0.45em; border-radius: 50%; vertical-align: 0.08em; }
 .lvl-easy { color: var(--diff-easy-ink); }
 .lvl-medium { color: var(--diff-medium-ink); }
 .lvl-hard { color: var(--diff-hard-ink); }

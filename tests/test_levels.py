@@ -131,8 +131,14 @@ class LevelTokensTest(unittest.TestCase):
             self.assertLess(min(contrast(fills[0], fills[1]), contrast(fills[1], fills[2])), 3.0, theme)
         js = read("app.js")
         bar = block(js, "// Easy, Medium, Hard: one bar", "} else $(\"emhBody\")")
-        self.assertIn("const gap = all / 100,", bar)
-        self.assertIn("width: Math.max(0.1, n - gap).toFixed(2)", bar)
+        # The bar is laid out by barSegments (run under node in tests/level_harness.js): a gap between
+        # segments only, and a minimum width for any count above 0. The page draws what it returns and
+        # no longer takes a share of the total off every segment, which made a small one vanish.
+        self.assertIn("for (const g of barSegments(parts.map(p => p[1]))) bar.append(s(\"rect\", {class: parts[g.i][0], x: g.x.toFixed(2), width: g.width.toFixed(2), height: 14}));", bar)
+        self.assertIn("viewBox: `0 0 ${BAR_W} 14`", bar)
+        self.assertIn('s("rect", {class: "bg", width: BAR_W, height: 14})', bar)
+        self.assertNotRegex(bar, r"Math\.max\(0\.1|all / \d+|\bgap\b = ")
+        self.assertIn("const BAR_W = 400, BAR_GAP = 3, BAR_MIN = 6;", block(js, "// bar:begin", "// bar:end"))
         # The landing page's fixed example: 222, 98 and 8 of 328, each segment ending 3 units before the next.
         svg = block(read("index.html"), '<svg class="emh-bar"', "</svg>")
         self.assertIn('<rect class="e" width="219" height="14"/><rect class="m" x="222" width="95" height="14"/><rect class="h" x="320" width="8" height="14"/>', svg)
@@ -180,6 +186,14 @@ class LevelColourUseTest(unittest.TestCase):
         mark = block(self.ui, "/* Difficulty:", ".hint-meta {")
         self.assertIn('.lvl-easy::before, .lvl-medium::before, .lvl-hard::before { content: ""; flex: none;', mark)
         self.assertIn("border-radius: 50%;", mark)
+        # In a line of text the mark is inline, so its word shares the baseline of the words after it (as an
+        # inline flex box the word sat 1 px low). The dot is an inline block with its own margin; a tag centres it.
+        self.assertIn(".lvl-easy, .lvl-medium, .lvl-hard { white-space: nowrap; }", mark)
+        self.assertNotRegex(mark, r"\.lvl-[a-z]+(, \.lvl-[a-z]+)* \{[^}]*display:")
+        dot = re.search(r"\.lvl-easy::before, \.lvl-medium::before, \.lvl-hard::before \{([^}]*)\}", mark).group(1)
+        for rule in ("display: inline-block;", "margin-right: 0.45em;", "vertical-align: 0.08em;"):
+            self.assertIn(rule, dot)
+        self.assertRegex(self.ui, r"\.tag \{ display: inline-flex; align-items: center;")
         self.assertNotRegex(mark, r"background: var\(--diff-[a-z]+-ink\)")
         self.assertNotRegex(mark, r"\.lvl-[a-z]+ \{[^}]*background")
         for sheet in (self.ui, self.app, self.landing):
@@ -187,12 +201,21 @@ class LevelColourUseTest(unittest.TestCase):
 
     def test_every_coloured_mark_in_the_page_has_its_word(self):
         marks = re.findall(r'<span class="([^"]*\blvl-(easy|medium|hard)\b[^"]*)">([^<]*)</span>', self.page)
-        self.assertEqual(len(marks), 9)
+        self.assertEqual(len(marks), 14)
         for classes, level, word in marks:
             with self.subTest(classes=classes):
                 self.assertEqual(word, WORDS[level])
-                self.assertEqual(classes, f"tag lvl lvl-{level}")
+                self.assertIn(classes, (f"tag lvl lvl-{level}", f"lvl lvl-{level}"))
+        self.assertEqual(sum(c.startswith("tag ") for c, _, _ in marks), 9)       # today's problem and the hint cards
         self.assertEqual(self.page.count("lvl-"), len(marks))                     # no coloured mark without text inside it
+        # The landing page's example queue rows are built as the app builds a Practice row (queueRow in
+        # app.js): the mark inside the <small>, then the topic. None is left as a plain grey word.
+        rows = re.findall(r'<li class="prow"><span class="prow-t"><b>[^<]+</b><small>(.*?)</small>', self.page)
+        self.assertEqual(len(rows), 5)
+        for row in rows:
+            with self.subTest(row=row):
+                self.assertRegex(row, r'^<span class="lvl lvl-(easy|medium|hard)">(Easy|Medium|Hard)</span> \u00B7 [A-Z][A-Za-z -]+$')
+        self.assertNotRegex(self.page, r"<small>\s*(Easy|Medium|Hard)\b")
         # No difficulty tag is left in the old plain form.
         self.assertNotRegex(self.page, r'<span class="tag">(Easy|Medium|Hard)</span>')
         # The landing page's larger tag keeps the difficulty colour instead of forcing the ink colour over it.
