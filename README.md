@@ -17,9 +17,11 @@ It runs at https://prepgap.abhinesh.codes.
    (a spelling match, cut-off 0.75, an estimate) or want it kept as typed. A
    kept name is marked "custom" and has no LeetCode topic link.
 2. **Skills.** Type your LeetCode username and press "Import from LeetCode":
-   prepgap asks LeetCode once for the public solved counts of that username,
-   by topic and by difficulty, and for its recent accepted submissions (see
-   "What prepgap asks LeetCode"). If the
+   prepgap asks LeetCode once for two public things about that username: its
+   solved counts, by topic and by difficulty, and its most recent accepted
+   submissions, 20 at most (see "What prepgap asks LeetCode"). Problems found
+   among those submissions are marked Solved here; the card names them and
+   offers one Undo (see "The skills card"). If the
    import fails, is switched off, or you would rather not use it, paste the
    Skills panel from your own profile by hand (`Dynamic Programming x17 ...`),
    optionally with your Easy/Medium/Hard counts (see "The skills card").
@@ -30,7 +32,11 @@ It runs at https://prepgap.abhinesh.codes.
    minimum sample (for example 20 problems before a difficulty share is
    reported), and a "thin data" caveat is shown first when few counts are
    saved. Import or paste again on a later day and the Overview also shows whether the gap is
-   closing (see "Progress over time").
+   closing (see "Progress over time"). Practice also has two things that are
+   not prepgap's picks and have no hints: a card "LeetCode's daily problem",
+   and under each topic "More problems on this topic", a list of links that is
+   loaded only when you press it (see "Practice: the daily problem and more
+   problems").
 4. **Codeforces (optional).** Give a public handle; the official API is used to
    show the median rating of the problems you solved (not your Codeforces
    rating), list tags with a low solve rate, and suggest unsolved problems.
@@ -155,8 +161,8 @@ What all four are limited to, each point held by a test in
 The daily problem, a topic's problems and the tag list are the same for every
 user, so the server stores one copy of each (tables `lc_cache` and
 `lc_problem`, migration 4; no user column) and serves everyone from it
-(`prepgap/lccache.py`). This is the server side: the page does not call the
-two list routes yet.
+(`prepgap/lccache.py`). The page asks its own server for them, never
+LeetCode (see "Practice: the daily problem and more problems").
 
 - **No background work.** There is no timer, job or scheduled fetch. A copy
   is renewed inside the request of a signed-in user that needs it, and only
@@ -216,6 +222,51 @@ problem statement, hint or solution is ever requested, so nothing written
 here about LeetCode's pages or colours was checked against the site by this
 project.
 
+### Practice: the daily problem and more problems
+
+Both come from the shared copies above, through prepgap's own server. The
+browser never contacts leetcode.com; a title or a tag name from LeetCode is
+put on the page as text, and every problem link is built by the page from a
+slug that matches `^[a-z0-9-]{1,120}$` onto `https://leetcode.com/problems/<slug>/`
+(a problem whose slug does not match is left out).
+
+- **"Today's problem" and "LeetCode's daily problem" are different things**
+  and the page says so under each: the first is picked by prepgap from its
+  own list for the topic where your goal is missing the most, and stays the
+  first card; the second is the one problem LeetCode picks a day for
+  everyone. Its card shows the date (UTC), the difficulty mark, the title as
+  a link, the tags, a status control, and one sentence that relates it to
+  your goal from numbers the report already has ("One of your gaps: Graph is
+  in your goal and under target (0 of 15 solved)." or "Not one of your gaps,
+  but good practice: ..."). It is asked for once per UTC day per open page
+  (`GET /api/me/leetcode/daily`) and the card is absent, with no message,
+  when the server has no copy, the request fails or the switch is off. A
+  copy that still names an earlier day says so.
+- **"More problems on this topic"** is a button under each topic group whose
+  name is a known one (not a custom topic). Nothing is requested until it is pressed
+  (`GET /api/me/leetcode/problems?topic=...`); then up to 20 rows appear,
+  each with difficulty mark, title link, tags and the usual To do /
+  Attempting / Solved control, under the line "Links only: prepgap has no
+  hints for these. Problems that need a paid LeetCode subscription are left
+  out." A problem that is already in your queue is not repeated: its row has
+  "Go to its hints", which moves to that row. A Difficulty select (All, Easy,
+  Medium, Hard) asks the server again; LeetCode is not asked again for it.
+  The result is announced in the page's status region and focus moves to the
+  list's heading. When there is no list: "LeetCode's list is not available
+  right now. The link above still opens the topic on LeetCode." with "Try
+  again".
+- **Switched off** (`PREPGAP_LEETCODE_IMPORT=off`), neither the card nor the
+  buttons are drawn and neither route is called; a page that was open when
+  the switch went off removes them on the first answer that says so.
+- **Where it is tested.** The rules (the link, what an import says, what
+  its Undo sets back, the sentence of the daily card) are pure functions in
+  `app.js` and run under node in `tests/lists_harness.js`; the markup guards
+  are in `tests/test_practice_lists.py`. The page itself is not executed by
+  a test.
+- **Gap rows carry `topic_url`** in the report: the "All on LeetCode" link
+  with the slug LeetCode's tag list has for the topic (derived from the name
+  when the list has none, `null` for a custom topic).
+
 ### The skills card
 
 The card "Bring in your LeetCode skills" in Your plan has two ways in, in this
@@ -262,6 +313,26 @@ order:
   paste by hand on their own can open the steps too; that is their choice.
   The screenshot shows the owner's own LeetCode profile; prepgap is not
   affiliated with LeetCode.
+- **What an import marked, and one Undo.** After an import the card says
+  which problems it marked: "3 problems marked Solved from your recent
+  LeetCode submissions: A, B, C." (five titles at most, then "and N more"),
+  with one Undo button and a note that prepgap sees only the recent accepted
+  submissions the profile shows, 20 at most, and only problems it has in its
+  own lists. On Overview the same sentence is in the toast, with the same
+  Undo. Undo sets back exactly the problems that import marked and that are
+  still marked by it (to Attempting if that is what they were, or if a hint
+  was opened; otherwise To do); a problem you changed yourself in between is
+  left alone. It is the ordinary status change, one `POST /api/me/progress`
+  per problem; if some fail the card says how many were set back. Practice
+  and "Solved here" are redrawn at once, and a row there says "marked by an
+  import". An import that marks nothing new says nothing more. When the
+  profile shows no recent submissions the card says so in one quiet line,
+  once per account in a browser: "No recent submissions were visible on your
+  LeetCode profile, so nothing was marked. LeetCode lets you hide them; you
+  can still mark problems here." That it was said is kept in `localStorage`
+  (`prepgap-lc-empty-said`, the prepgap account name only) and removed on
+  sign-out and on account deletion; with storage blocked the line is shown
+  once per page load instead.
 - **A link out.** "Open LeetCode" goes to `https://leetcode.com/`; with a
   username in the box it becomes "Open my LeetCode profile",
   `https://leetcode.com/u/<username>/`. It is an ordinary link you open in a
@@ -916,8 +987,11 @@ through PgBouncer.
 - **Insights are rules with hand-picked thresholds**, not statistics. Minimum
   sample sizes stop the worst cases (a share computed from one solve), but
   they are provisional too.
-- **"Solved" and hint use are self-reported clicks.** Nothing checks that a
-  problem marked solved here was accepted on LeetCode, or that a hint was read.
+- **"Solved" is a click or an import's mark, and hint use is a click.**
+  Nothing checks that a problem you marked solved here was accepted on
+  LeetCode, or that a hint was read. An import marks only what it finds among
+  the recent accepted submissions a profile shows (20 at most, none when they
+  are hidden), so "Solved here" is never the full list of what you solved.
 - **Hints are not shown to help learning.** Nothing here demonstrates that the
   hint ladder improves outcomes. Each new reveal is logged (`hint_log` table)
   and the deepest level per problem is kept, so this can be measured later.

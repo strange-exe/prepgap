@@ -415,7 +415,7 @@ html.motion .demo-panel .rung.is-shut .rung-c { opacity: 0; transform: translate
 .eyebrow-ico { display: inline-flex; align-items: center; gap: 10px; }
 .eyebrow-ico .ico { width: 22px; height: 22px; stroke-width: 1.75; color: var(--ink-3); }
 .priv-t { width: min(980px, 87.5vw); margin: 22px auto 0; font-size: clamp(30px, 3.9vw, 56px); line-height: 1.1; font-weight: 600; letter-spacing: -0.024em; text-wrap: balance; }
-.priv-notes { width: var(--col-text); margin: 88px auto 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: 40px; text-align: left; }
+.priv-notes { width: var(--col-text); margin: 88px auto 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px; text-align: left; }
 .priv-notes li { border-top: 1px solid var(--hair-2); padding-top: 22px; font-size: 17px; line-height: 1.42; font-weight: 600; letter-spacing: -0.012em; color: var(--ink-3); text-wrap: pretty; }
 .priv-notes b { display: block; color: var(--ink); font-weight: 600; }
 
@@ -479,6 +479,7 @@ html.motion [data-rv] { opacity: 0; transform: translateY(28px); transition: opa
 html.motion [data-rv].in { opacity: 1; transform: none; }
 html.motion .numc:nth-child(2), html.motion .tile:nth-child(even), html.motion .priv-notes li:nth-child(2) { transition-delay: 80ms; }
 html.motion .numc:nth-child(3), html.motion .priv-notes li:nth-child(3) { transition-delay: 160ms; }
+html.motion .priv-notes li:nth-child(4) { transition-delay: 240ms; }
 html.motion .priv-t .w { opacity: 0.22; }
 /* chapter openers arrive line by line */
 html.motion [data-lines] .eyebrow, html.motion [data-lines] .chap-p { opacity: 0; transform: translateY(16px); transition: opacity 800ms ease-out, transform 1000ms var(--ease-out); }

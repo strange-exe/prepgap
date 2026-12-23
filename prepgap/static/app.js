@@ -86,7 +86,7 @@ const RAISE = "To see more, raise a target or add company topics in Your plan.";
 // words:end
 // guide:begin -- the rules of the skills card. Pure functions, no page: tests/guide_harness.js runs this block under node.
 // A LeetCode username is used for two things. The import: our own server asks LeetCode for that name's public
-// solved counts when the person presses the button (the page never contacts LeetCode itself). And the link
+// solved counts and recent accepted submissions when the person presses the button (the page never contacts LeetCode itself). And the link
 // to the profile, which the person opens. A name is letters, digits, "_" and "-", at most 40 characters: both
 // the set and the length are our own cautious guess (PROVISIONAL), and the server holds the same rule
 // (leetcode.USERNAME_PATTERN; a test compares the two). A name outside it is refused, never repaired.
@@ -213,6 +213,118 @@ function lcFailure(e, own) {
   return {code: e.code, reason, next, field, link: field, off: e.code === "not_available", calm, paste: !calm, guide: !calm};
 }
 // guide:end
+// lists:begin -- what LeetCode's public lists and an import's recent submissions become on the page. Pure functions,
+// no page: tests/lists_harness.js runs this block under node.
+// The page never contacts LeetCode. Its own server keeps one shared copy of three public lists (the daily problem,
+// the problems of a topic, the topic tags) and hands out titles, slugs, difficulty and tag names: metadata, never a
+// problem statement, a hint of LeetCode's or a solution. A title or a tag name is DATA: it goes on the page as text.
+// A link to a problem is never taken from an answer: it is built here, from a slug that has the slug form, onto one
+// fixed address (the server holds the same form, leetcode.SLUG_PATTERN; a test compares the two).
+const LC_SLUG = /^[a-z0-9-]{1,120}$/;
+const LC_PROBLEMS = "https://leetcode.com/problems/";
+function problemUrl(slug) { return typeof slug === "string" && LC_SLUG.test(slug) ? LC_PROBLEMS + slug + "/" : ""; }
+const LEVELS = ["Easy", "Medium", "Hard"], STATUSES = ["todo", "attempting", "solved"];
+const oneLine = (v, max) => typeof v === "string" ? v.replace(/\s+/g, " ").trim().slice(0, max) : "";
+const andJoin = names => names.length < 2 ? names.join("") : names.slice(0, -1).join(", ") + " and " + names[names.length - 1];
+const count = v => Number.isInteger(v) && v >= 0 ? v : 0;
+// cleanProblem(a problem as the server sends it) -> what the page draws, or null. The server has checked every field
+// already; this is the second lock. A problem without a slug of the right form or without a title is left out, a
+// difficulty that is not one of the three is no difficulty, and the address the answer carries is not used.
+function cleanProblem(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  const url = problemUrl(raw.slug), title = oneLine(raw.title, 200);
+  if (!url || !title) return null;
+  return {slug: raw.slug, title, url, difficulty: LEVELS.includes(raw.difficulty) ? raw.difficulty : "",
+    status: STATUSES.includes(raw.status) ? raw.status : "todo",
+    tags: (Array.isArray(raw.tags) ? raw.tags : []).map(t => oneLine(t, 60)).filter(Boolean).slice(0, 30),
+    inCatalogue: raw.in_catalogue === true, max_hint: raw.in_catalogue === true ? Math.min(3, count(raw.max_hint)) : 0, hints: []};
+}
+// The topics of a problem in one short line: the first four, then how many more.
+function tagLine(tags) {
+  const shown = tags.slice(0, 4), more = tags.length - shown.length;
+  return shown.join(" \u00B7 ") + (more > 0 ? ` \u00B7 and ${more} more` : "");
+}
+// What an import says about the recent accepted submissions that came with the counts (`recent` in the server's
+// answer). -> null when there is nothing to say, else {text, slugs, quiet}: `slugs` are the problems that import
+// marked Solved, which is exactly what its one Undo takes back.
+// LeetCode lists about the last 20 accepted submissions and lists none for a profile that hides them, so the page
+// never reads the list as "everything you solved": an empty one gets one quiet line, once (`saidEmpty`), and a list
+// that marked nothing new gets no line at all.
+const RECENT_SHOWN = 5;
+const RECENT_EMPTY = "No recent submissions were visible on your LeetCode profile, so nothing was marked. LeetCode lets you hide them; you can still mark problems here.";
+const RECENT_DROPPED = "LeetCode\u2019s list of your recent submissions could not be read this time, so no problem was marked. Your counts were imported as usual.";
+function recentWords(recent, saidEmpty) {
+  if (!recent || typeof recent !== "object") return null;
+  if (recent.status === "empty") return saidEmpty ? null : {text: RECENT_EMPTY, slugs: [], quiet: true};
+  if (recent.status === "dropped") return {text: RECENT_DROPPED, slugs: [], quiet: true};
+  if (recent.status !== "marked" || !Array.isArray(recent.marked)) return null;
+  const seen = new Set(), marked = [];
+  for (const m of recent.marked) {
+    const title = m && typeof m === "object" ? oneLine(m.title, 200) : "";
+    if (!title || !problemUrl(m.slug) || seen.has(m.slug)) continue;
+    seen.add(m.slug); marked.push({slug: m.slug, title});
+  }
+  if (!marked.length) return null;
+  const names = marked.slice(0, RECENT_SHOWN).map(m => m.title), more = marked.length - names.length;
+  return {text: `${marked.length} ${marked.length === 1 ? "problem" : "problems"} marked Solved from your recent LeetCode submissions: ${names.join(", ")}${more ? ` and ${more} more` : ""}.`,
+    slugs: marked.map(m => m.slug), quiet: false};
+}
+// The one Undo after an import. -> [{slug, status}], one step per problem to set back: exactly the problems that
+// import marked (`slugs`), and of those only the ones that are still Solved by the import's doing (the report's
+// marked_by_import). A problem the person has changed since is theirs and is left alone, and nothing else is touched.
+// Each goes back to Attempting when it was that before the import (`before`: slug -> status) or has an opened
+// hint, which is what the Undo under "Solved here" does; otherwise to To do.
+function undoPlan(slugs, solvedHere, before) {
+  const mine = new Set(slugs), was = before instanceof Map ? before : new Map();
+  return (Array.isArray(solvedHere) ? solvedHere : []).filter(p => p && mine.has(p.slug) && p.marked_by_import === true && problemUrl(p.slug))
+    .map(p => ({slug: p.slug, status: was.get(p.slug) === "attempting" || p.max_hint > 0 ? "attempting" : "todo"}));
+}
+const undoWords = (done, planned, why) => !planned ? "Nothing to undo: none of those problems is still marked by the import."
+  : done === planned ? (done === 1 ? "1 problem is no longer marked Solved." : `${done} problems are no longer marked Solved.`)
+  : `${done} of ${planned} problems were set back. The rest could not be changed: ${why}`;
+// The one sentence that relates LeetCode's daily problem to the person: which of its topics are in their goal and
+// still under target, or that none is. `rows` are the goal topics of the report on screen ({topic, solved, target, left}).
+function dailyWords(tags, rows) {
+  const by = new Map((rows || []).map(r => [r.topic, r]));
+  const mine = [...new Set(tags || [])].filter(t => by.has(t)).map(t => by.get(t)), under = mine.filter(r => r.left > 0);
+  if (under.length === 1) return {gap: true, text: `One of your gaps: ${under[0].topic} is in your goal and under target (${under[0].solved} of ${under[0].target} solved).`};
+  if (under.length) return {gap: true, text: `In your gaps: ${andJoin(under.map(r => r.topic))} are in your goal and under target (${under.map(r => `${r.topic} ${r.solved} of ${r.target}`).join(", ")}).`};
+  if (mine.length) return {gap: false, text: `Not one of your gaps, but good practice: ${andJoin(mine.map(r => r.topic))} ${mine.length === 1 ? "is" : "are"} in your goal and already at target.`};
+  return {gap: false, text: "Not one of your gaps, but good practice: none of its topics is in your goal."};
+}
+// "More problems on this topic": what is said above a loaded list, and what is said when there is none.
+// d: {name, difficulty, shown, matching, held, total, stale, day} (day: when the server's copy was read, in words).
+const LIST_NOTE = "Links only: prepgap has no hints for these. Problems that need a paid LeetCode subscription are left out.";
+const LIST_LINK = "The link above still opens the topic on LeetCode.";
+const LIST_UNAVAILABLE = "LeetCode\u2019s list is not available right now. " + LIST_LINK;
+function listWords(d) {
+  if (!d.shown) return d.difficulty && d.held ? `None of the ${d.held} ${d.held === 1 ? "problem" : "problems"} prepgap holds for ${d.name} is ${d.difficulty}. Choose another difficulty, or use the link above for the whole topic on LeetCode.`
+    : `LeetCode\u2019s list for ${d.name} holds no problem prepgap can show. ${LIST_LINK}`;
+  return `${d.shown} ${d.difficulty ? d.difficulty + " " : ""}${d.shown === 1 ? "problem" : "problems"} from LeetCode\u2019s list for ${d.name}.`
+    + (d.matching > d.shown ? ` These are the first ${d.shown} of the ${d.matching} prepgap holds.` : "")
+    + (d.total > d.shown ? ` LeetCode lists ${d.total} under this topic; the link above opens them all.` : "")
+    + (d.stale && d.day ? ` This copy is from ${d.day}: LeetCode could not be asked again just now.` : "");
+}
+// listFailure(the error net.js made of the answer) -> {text, off, again}. `off`: the server has LeetCode switched
+// off, so the page stops offering the lists. `again`: asking again later may help. A refusal by LeetCode is never
+// worked around: the server answers "not available" and the page says so and points at the plain link.
+function listFailure(e) {
+  const code = e && typeof e.code === "string" ? e.code : "", kind = e && e.kind;
+  if (code === "not_available") return {off: true, again: false, text: "Problem lists from LeetCode are switched off on this server. " + LIST_LINK};
+  if (code === "unknown_topic") return {off: false, again: false, text: "LeetCode has no topic under this name that prepgap knows, so there is no list for it. " + LIST_LINK};
+  if (kind === "offline") return {off: false, again: true, text: "You are offline, so the list could not be loaded."};
+  if (kind === "network" || kind === "timeout" || kind === "waking") return {off: false, again: true, text: "prepgap\u2019s server did not answer, so the list could not be loaded. Try again in a moment."};
+  return {off: false, again: true, text: LIST_UNAVAILABLE};
+}
+// The quiet line about an empty list is said once per prepgap account in this browser, not at every import.
+// Kept next to nothing else: the key holds the name of the account that has read it.
+const LC_EMPTY_KEY = "prepgap-lc-empty-said";
+function emptyRead(store, account) { try { return !!account && store.getItem(LC_EMPTY_KEY) === account; } catch (e) { return false; } }
+function emptyWrite(store, account) {
+  try { if (account) store.setItem(LC_EMPTY_KEY, account); else store.removeItem(LC_EMPTY_KEY); return true; }
+  catch (e) { return false; }
+}
+// lists:end
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pct = (n, of) => of ? Math.round(100 * n / of) : 0;
 // Coverage as a whole percent. It never rounds UP to 100: "100%" is only shown when the target is met.
@@ -377,7 +489,7 @@ function askTopics(items) {
   };
   const rows = items.map((it, i) => {
     const row = el("li", null,
-      el("p", {id: `tc-${i}`}, el("b", null, `\u201C${it.topic}\u201D`), " is not a topic name prepgap recognises. ",
+      el("p", {id: `tc-${i}`}, el("b", null, `\u201C${it.topic}\u201D`), " is not a topic name prepgap recognises, nor one of LeetCode\u2019s topic tags it holds. ",
         it.suggestion ? `Did you mean ${it.suggestion}?` : "It only counts if LeetCode\u2019s Skills panel uses exactly this name."),
       el("div", {class: "tc-act"},
         it.suggestion ? el("button", {class: "btn btn-quiet btn-sm", type: "button", "aria-describedby": `tc-${i}`, onclick: () => {
@@ -419,7 +531,7 @@ function topicRows(rep) {
     cov: Math.min(g.solved, g.target), left: Math.max(0, g.target - g.solved), past: Math.max(0, g.solved - g.target),
     // estimate: what the target would be had the user not set their own; edited: they did.
     estimate: g.estimate == null ? g.target : g.estimate, edited: !!g.edited,
-    custom: !!g.custom,   // a label the user typed that no preset knows
+    custom: !!g.custom,   // a label the user typed that neither a preset nor LeetCode's tag list knows
     priority: g.priority, rank: i + 1, kind: g.solved === 0 ? "gap" : g.solved < g.target ? "part" : "met"}));
 }
 // The order of the coverage rows and of the segments of the meter: nothing counted, then under target (largest hole first), then met.
@@ -593,6 +705,7 @@ async function setStatus(p, v, text) {
   const was = p.status;
   try {
     await api("/api/me/progress", {slug: p.slug, status: v});
+    noteStatus(p.slug, v);   // the same problem may also be in a list from LeetCode, or be its daily problem
     await loadReport({fillForm: false});
     if (v === "solved") {
       // Marking it here does not change the LeetCode counts the coverage is built from: say so once, where it happens.
@@ -1020,11 +1133,14 @@ $("sortBy").addEventListener("change", () => setSort($("sortBy").value, firstDir
 $("sortDir").addEventListener("click", () => setSort(sortKey, flip(sortDir), true));
 // A topic the user typed that prepgap does not know is marked wherever it is listed with numbers.
 const customTag = () => el("span", {class: "tag tag-custom"}, "custom", el("span", {class: "vh"}, " topic, typed by you"));
-// The gap rows carry no URL; practice entries do. For other topics build the
-// same LeetCode tag URL the server does (report.leetcode_topic_url).
+// The server sends each goal topic's page on LeetCode, built with the slug its tag list has for the name (the
+// same address as "All on LeetCode" in Practice). Only an answer from an older server lacks it: the address is
+// then derived from the name, as the server itself does when it knows no slug (report.leetcode_topic_url).
 function topicUrl(rep, topic) {
-  const p = rep.practice.find(x => x.topic === topic);
-  return p ? p.topic_url : "https://leetcode.com/tag/" + encodeURIComponent(topic.toLowerCase().replace(/[()]/g, "").replace(/ /g, "-")) + "/";
+  const p = rep.practice.find(x => x.topic === topic), g = rep.gaps.find(x => x.topic === topic);
+  if (p && p.topic_url) return p.topic_url;
+  if (g && typeof g.topic_url === "string") return g.topic_url;
+  return "https://leetcode.com/tag/" + encodeURIComponent(topic.toLowerCase().replace(/[()]/g, "").replace(/ /g, "-")) + "/";
 }
 // Focus tabs, as in the ARIA authoring practices: one tab stop, arrow keys move and select.
 const FOCUS_TABS = ["fix", "all"];
@@ -1052,6 +1168,7 @@ function renderPractice() {
   const {rep, rows} = view, by = new Map(rows.map(r => [r.topic, r])), lead = leadProblem(rep);
   const count = sum(rep.practice, t => t.problems.length);
   $("todayMeta").textContent = lead ? (count > 1 ? `First of ${count} in your queue` : "The only one in your queue") : "";
+  $("todayWhy").hidden = !lead;   // the line that says whose pick this is: prepgap's, not LeetCode's daily problem
   $("todayLead").replaceChildren(...(lead
     ? [el("div", {class: "pr-lead-h"}, el("div", null, ...problemHead(lead.p, lead.t.topic, "h4")), statusSeg(lead.p, "pr")), ...ladder(lead.p, "pr")]
     : [el("p", {class: "lead-none"}, rep.practice.length ? "prepgap has no problems listed for your first topics yet. Use the \u201CAll on LeetCode\u201D links below."
@@ -1072,14 +1189,23 @@ function renderPractice() {
     else if (items.length) box.append(el("ol", {class: "pq-list"}, ...items.map(p => queueRow(p, t.topic, ++n))));
     else box.append(el("p", {class: "pq-none"}, "Its first problem is the one above."));
     if (t.also_counts_toward.length) box.append(el("p", {class: "pq-also"}, `Usually also counts toward ${list(t.also_counts_toward)}.`));
+    // More of the topic from LeetCode's public list: asked for on a press, never when the page is drawn.
+    // Not for a typed topic (LeetCode has no list under a made-up name) and not where the server has LeetCode switched off.
+    if (listsOn() && !g.custom) box.append(moreBlock(t, i));
   });
   const done = rep.solved_here;
   $("solvedCount").textContent = done.length ? String(done.length) : "";
   $("solvedNone").hidden = done.length > 0;
+  $("solvedHowImport").hidden = !listsOn(); $("listsAbout").hidden = !listsOn();
+  // A problem from one of LeetCode's lists has no hints here, and its link is built from its slug. A mark an import
+  // made says so, because the person did not make it.
   $("solvedList").replaceChildren(...done.map(p => el("li", null, ico("check"),
-    el("span", null, el("b", null, ext(p.url, null, p.title)), el("small", null, levelMark(p.difficulty), `${p.difficulty ? " \u00B7 " : ""}hints ${p.max_hint} / 3`)),
+    el("span", null, el("b", null, ext(p.in_catalogue === false ? problemUrl(p.slug) : p.url, null, p.title)),
+      el("small", null, levelMark(p.difficulty), (p.difficulty ? " \u00B7 " : "") + (p.in_catalogue === false ? "no prepgap hints" : `hints ${p.max_hint} / 3`)
+        + (p.marked_by_import ? " \u00B7 marked by an import" : ""))),
     el("button", {class: "btn btn-quiet btn-sm", type: "button", id: "undo-" + p.slug, "aria-label": `Undo: mark ${p.title} as not solved`,
       onclick: () => setStatus(p, p.max_hint ? "attempting" : "todo", p.max_hint ? "Attempting" : "To do")}, "Undo"))));
+  paintDaily(); wantDaily();
 }
 function queueRow(p, topic, n) {
   const d = el("details", {class: "pq-d"},
@@ -1091,6 +1217,176 @@ function queueRow(p, topic, n) {
   d.open = openRows.has(p.slug);
   d.addEventListener("toggle", () => { if (d.open) openRows.add(p.slug); else openRows.delete(p.slug); });
   return el("li", {class: "pq"}, d);
+}
+
+// ---- Practice: LeetCode's public lists -----------------------------------------
+// Two things in Practice come from LeetCode's public lists and not from prepgap's own: "More problems on this
+// topic" under each topic, and the card "LeetCode's daily problem". The page asks OUR server for them
+// (/api/me/leetcode/problems and /daily), which serves one shared copy; the browser never contacts LeetCode.
+// A topic's list is asked for when its button is pressed and at no other time. The daily problem is asked for when
+// Practice is drawn, once per UTC day in a session (and again after an hour while the copy still names another day).
+// What the lists hold is kept here, outside the DOM, so a redraw (a status change, a new report) loses nothing:
+// `moreLists` maps a topic to {open, state: "idle" | "ready" | "failed", busy, level, problems, info, text, again, seq}.
+const moreLists = new Map();
+let daily = null, dailyAsked = "", dailyAt = 0, dailySeq = 0;   // daily: {p, date, stale} or null (the card is then hidden)
+const utcDay = () => new Date().toISOString().slice(0, 10);
+// The one switch for everything prepgap asks of LeetCode, as the report gives it.
+const listsOn = () => !!lcInfo().enabled;
+// Is this problem already on the page with prepgap's own hints (today's problem, or a row of the queue)?
+const onPage = slug => !!view && view.rep.practice.some(t => t.problems.some(p => p.slug === slug));
+// The same problem can be in several places (a topic's list, the daily card, the queue): a status that changed
+// in one of them is carried to the copies the lists hold. The report brings the rest.
+function noteStatus(slug, status) {
+  if (daily && daily.p.slug === slug) daily.p.status = status;
+  for (const m of moreLists.values()) for (const p of m.problems || []) if (p.slug === slug) p.status = status;
+}
+// Every status the page knows of right now, slug -> status: what an import's Undo puts back.
+function statusNow() {
+  const out = new Map();
+  for (const m of moreLists.values()) for (const p of m.problems || []) out.set(p.slug, p.status);
+  if (daily) out.set(daily.p.slug, daily.p.status);
+  if (view) for (const t of view.rep.practice) for (const p of t.problems) out.set(p.slug, p.status);
+  return out;
+}
+// A problem of a list that prepgap has hints for is not drawn twice: its row points at the one above.
+function goToHints(slug) {
+  const lead = view && leadProblem(view.rep);
+  if (lead && lead.p.slug === slug) { $("h-today").scrollIntoView({block: "start", behavior: "auto"}); $("h-today").focus({preventScroll: true}); return; }
+  openRows.add(slug); redraw();
+  const row = $("row-" + slug);
+  if (row) { row.scrollIntoView({block: "center", behavior: "auto"}); row.focus({preventScroll: true}); }
+}
+const hintsButton = p => el("button", {class: "btn btn-quiet btn-sm", type: "button", id: `go-${p.slug}`, onclick: () => goToHints(p.slug)}, "Go to its hints", el("span", {class: "vh"}, ` for ${p.title}`));
+// One problem of a topic's list: difficulty, title (a link out), topics, and the same status control as a problem
+// of the queue. No hints: prepgap has none for it.
+function listRow(p, ctx) {
+  const here = onPage(p.slug), tags = tagLine(p.tags);
+  return el("li", {class: "mr"},
+    el("span", {class: "prow-t"}, el("b", null, titleLink(problemUrl(p.slug), p.title)),
+      el("small", null, levelMark(p.difficulty), (p.difficulty && tags ? " \u00B7 " : "") + tags),
+      here ? el("small", {class: "mr-n"}, "Already in your queue above, with prepgap\u2019s hints.")
+        : p.inCatalogue ? el("small", {class: "mr-n"}, "prepgap has hints for this one; they are shown when it is in your queue.") : null),
+    here ? hintsButton(p) : statusSeg(p, ctx));
+}
+function moreBlock(t, i) {
+  const m = moreLists.get(t.topic), open = !!(m && m.open), id = "more-" + i;
+  const box = el("div", {class: "more-l", id, role: "region", "aria-labelledby": id + "-h", hidden: !open, "aria-busy": open && m.busy ? "true" : null});
+  if (open) {
+    const parts = [el("h4", {class: "more-h", id: id + "-h", tabindex: "-1"}, `More problems on ${t.topic}, from LeetCode`)];
+    if (m.state === "ready") {
+      const pick = el("select", {class: "select select-sm", id: id + "-f", onchange: ev => { m.level = LEVELS.includes(ev.target.value) ? ev.target.value : ""; loadMore(t.topic); }},
+        el("option", {value: ""}, "All"), ...LEVELS.map(v => el("option", {value: v}, v)));
+      pick.value = m.level;
+      parts.push(el("p", {class: "note"}, LIST_NOTE),
+        el("div", {class: "more-f"}, el("label", {for: id + "-f"}, "Difficulty"), pick),
+        el("p", {class: "more-s"}, m.busy ? `Loading LeetCode\u2019s list for ${t.topic}\u2026` : listWords(m.info)));
+      if (m.problems.length) parts.push(el("ol", {class: "more-list", "aria-labelledby": id + "-h"}, ...m.problems.map(p => listRow(p, "m" + i))));
+    } else if (m.busy) parts.push(el("p", {class: "more-s"}, `Loading LeetCode\u2019s list for ${t.topic}\u2026`));
+    else {
+      parts.push(el("p", {class: "more-s"}, m.text || LIST_UNAVAILABLE));
+      if (m.again) parts.push(el("button", {class: "btn btn-quiet btn-sm", type: "button", id: id + "-r", onclick: () => loadMore(t.topic)}, "Try again", el("span", {class: "vh"}, ` to load more problems on ${t.topic}`)));
+    }
+    box.append(...parts);
+  }
+  // A disclosure: the button says whether its list is open (aria-expanded) and keeps its name.
+  return el("div", {class: "more-w"},
+    el("button", {class: "btn btn-quiet btn-sm more-b", type: "button", id: id + "-b", "aria-expanded": String(open), "aria-controls": id, onclick: () => toggleMore(t.topic)},
+      "More problems on this topic", el("span", {class: "vh"}, `: ${t.topic}`)),
+    box);
+}
+const topicAt = topic => view ? view.rep.practice.findIndex(t => t.topic === topic) : -1;
+function toggleMore(topic) {
+  let m = moreLists.get(topic);
+  if (!m) moreLists.set(topic, m = {open: false, state: "idle", busy: false, level: "", problems: [], seq: 0});
+  m.open = !m.open;
+  // Opening a list that is not loaded (or that failed last time) asks for it. Closing and reopening a loaded one asks nothing.
+  if (m.open && m.state !== "ready" && !m.busy) { loadMore(topic); return; }
+  redraw(`more-${topicAt(topic)}-b`);
+}
+// Ask our server for a topic's list. Called from a press (the button, "Try again", the difficulty choice) and from
+// nowhere else. When the answer is here the list is announced and, if the keyboard is still where the press was
+// made, moved into the list: to its heading, or to "Try again" when there is no list.
+async function loadMore(topic) {
+  const m = moreLists.get(topic), asked = epoch, seq = ++m.seq;
+  const idOf = () => { const a = document.activeElement; return a && a !== document.body ? a.id : ""; };
+  m.busy = true;
+  if (current === "practice") redraw(idOf());
+  $("reportMsg").textContent = `Loading LeetCode\u2019s list for ${topic}\u2026`;
+  let data = null, fail = null;
+  try { data = await api("/api/me/leetcode/problems?topic=" + encodeURIComponent(topic) + (m.level ? "&difficulty=" + encodeURIComponent(m.level) : "")); }
+  catch (e) { if (e.shown) { m.busy = false; return; } fail = listFailure(e); }
+  if (asked !== epoch || seq !== m.seq) return;   // a reply for a previous session, or an older one that arrived late
+  m.busy = false;
+  if (fail && fail.off) { listsOff(fail.text, topic); return; }
+  if (fail || !data || data.available !== true) { m.state = "failed"; m.text = fail ? fail.text : LIST_UNAVAILABLE; m.again = fail ? fail.again : true; m.problems = []; }
+  else {
+    m.state = "ready";
+    m.problems = (Array.isArray(data.problems) ? data.problems : []).map(cleanProblem).filter(Boolean).slice(0, 20);
+    m.info = {name: topic, difficulty: m.level, shown: m.problems.length, matching: count(data.matching), held: count(data.held), total: count(data.total),
+      stale: data.stale === true, day: typeof data.fetched === "string" ? dayLabel(data.fetched.slice(0, 10), true) : ""};
+  }
+  const text = m.state === "ready" ? listWords(m.info) : m.text;
+  if (current !== "practice" || state !== "ready") { $("reportMsg").textContent = ""; return; }
+  const i = topicAt(topic), had = idOf(), mine = !had || had === `more-${i}-b` || had === `more-${i}-r`;
+  redraw(mine ? "" : had);
+  $("reportMsg").textContent = text;
+  const to = mine && $(m.state === "ready" ? `more-${i}-h` : m.again ? `more-${i}-r` : `more-${i}-b`);
+  if (to) to.focus();
+}
+// The server answered that everything it asks of LeetCode is switched off (the report on screen is older than the
+// switch). The page stops offering the lists and the import, as it does when the report itself says so.
+function listsOff(text, topic) {
+  const i = topic ? topicAt(topic) : -1;
+  if (view) { view.rep.leetcode_import = {enabled: false, last: lcInfo().last}; paintCard(view.rep); }
+  moreLists.clear(); daily = null;
+  if (state === "ready") redraw();
+  if (!text) return;
+  $("reportMsg").textContent = ""; toast(text);
+  const group = $("pq-" + i);
+  if (group && current === "practice") group.focus({preventScroll: true});   // the button that was pressed is gone
+}
+// The daily card. Drawn from `daily` and from the report on screen, so its sentence about the goal follows a new
+// import or a changed goal without asking again. No copy, or LeetCode switched off: the card is hidden, never empty.
+function paintDaily() {
+  const on = !!daily && listsOn() && hasReport();
+  $("dailyCard").hidden = !on;
+  if (!on) { $("dailyBody").replaceChildren(); $("dailyMeta").textContent = ""; return; }
+  const p = daily.p, why = dailyWords(p.tags, view.rows), here = onPage(p.slug), day = dayLabel(daily.date, true);
+  $("dailyMeta").textContent = `${day} (UTC)`;
+  const shown = p.tags.slice(0, 6), more = p.tags.length - shown.length;
+  const parts = [el("div", {class: "pr-lead-h"},
+      el("div", null, el("div", {class: "hint-meta"}, levelMark(p.difficulty, true), ...shown.map(t => el("span", {class: "tag"}, t)), more > 0 ? el("span", {class: "tag"}, `and ${more} more`) : null),
+        el("h4", {class: "hint-t"}, titleLink(problemUrl(p.slug), p.title))),
+      here ? hintsButton(p) : statusSeg(p, "dy")),
+    el("p", {class: "daily-why" + (why.gap ? " is-gap" : "")}, why.text)];
+  if (daily.stale) parts.push(el("p", {class: "note"}, `This is LeetCode\u2019s problem for ${day}. Today\u2019s could not be read yet.`));
+  if (here) parts.push(el("p", {class: "note"}, "It is also in your queue, with prepgap\u2019s hints."));
+  else if (p.inCatalogue) parts.push(el("p", {class: "note"}, "prepgap has hints for this one; they are shown when it is in your queue."));
+  $("dailyBody").replaceChildren(...parts);
+}
+function wantDaily() {
+  if (!listsOn() || !hasReport()) return;
+  const today = utcDay();
+  if (dailyAsked !== today || (daily && daily.stale && Date.now() - dailyAt > 3600e3)) loadDaily(today);
+}
+// One GET to our own server. A failure of any kind hides the card and says nothing: the card is an extra.
+async function loadDaily(today) {
+  const asked = epoch, seq = ++dailySeq;
+  dailyAsked = today; dailyAt = Date.now();
+  let data = null;
+  try { data = await api("/api/me/leetcode/daily", undefined, {budget: 30000}); }
+  catch (e) {
+    if (asked !== epoch || seq !== dailySeq || e.shown) return;
+    if (e.code === "not_available") { listsOff(""); return; }
+  }
+  if (asked !== epoch || seq !== dailySeq) return;
+  const p = data && data.available === true ? cleanProblem(data.problem) : null;
+  // A second answer (the copy named another day an hour ago) redraws a card the keyboard may be in: keep its place.
+  const keep = $("dailyCard").contains(document.activeElement) ? document.activeElement.id : "";
+  daily = p && typeof data.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(data.date) ? {p, date: data.date, stale: data.stale === true} : null;
+  if (state !== "ready" || current !== "practice") return;
+  paintDaily();
+  if (keep) ($(keep) || (daily ? $("h-daily") : $("h-today"))).focus({preventScroll: true});
 }
 
 // ---- Your plan --------------------------------------------------------------
@@ -1616,6 +1912,8 @@ $("example").addEventListener("click", () => {
 //
 // The page never contacts LeetCode. The import is a POST to our own server (/api/me/leetcode/import), sent
 // once per press of a button and never by itself: nothing here runs on a timer, on load or on a refresh.
+// Its answer also says which problems the recent accepted submissions of that username marked Solved
+// (recentWords, showRecent): the card names them and offers one Undo for exactly those.
 //
 // The username is kept in this browser, next to the name of the prepgap account that typed it, so a second
 // person who signs in on the same computer is not shown it. The server also notes, with the account, which
@@ -1678,8 +1976,8 @@ let lcRunning = false;
 async function importSkills(name, say) {
   if (lcRunning) { const e = new Error("An import is already running."); e.shown = true; throw e; }
   lcRunning = true;
-  const asked = epoch, firstRun = !hasReport();
-  clearImportFailure();
+  const asked = epoch, firstRun = !hasReport(), before = statusNow();
+  clearImportFailure(); paintRecent("", false);
   lcStore(name); paintLc(name);
   let r;
   try { r = await api("/api/me/leetcode/import", {username: name}, {slow: () => { if (asked === epoch) say(LC_SLOW); }}); }
@@ -1704,7 +2002,11 @@ async function importSkills(name, say) {
   lcRunning = false;
   if (asked !== epoch) { const e = new Error("Signed out."); e.shown = true; throw e; }
   say("");
-  await loadReport({fillForm: false});
+  // The recent accepted submissions that came with the counts: which problems they marked Solved, if any.
+  const marks = recentWords(r.recent, emptySaid());
+  for (const slug of marks ? marks.slugs : []) noteStatus(slug, "solved");
+  await loadReport({fillForm: false});   // Practice and "Solved here" are drawn from this report: the marks show at once
+  showRecent(marks, r.recent, before);
   // The answer carries the Easy, Medium and Hard totals: the boxes of the paste by hand show what is now saved.
   for (const [id, key] of DIFF) if (r.difficulty) { $(id).value = r.difficulty[key]; $(id).removeAttribute("aria-invalid"); }
   setErr("diffErr", "");
@@ -1718,15 +2020,63 @@ async function importSkills(name, say) {
     + (miss ? ` ${plural(miss, "goal topic", "goal topics")} not listed by LeetCode, counted as 0.` : "")
     + (r.difficulty_carried_forward ? " LeetCode sent no Easy, Medium and Hard totals, so the ones you saved last are kept." : "");
   // First run: the report now exists, so go and show it.
-  if (firstRun) { go("overview", {focus: true}); toast(done); return ""; }
-  return done;
+  if (firstRun) { go("overview", {focus: true}); toastImport(done, marks); return {text: "", marks}; }
+  return {text: done, marks};
 }
+// What the import marked, where the import's result is shown. In the card: a status line, ONE Undo for exactly
+// those problems, and a note on how little the list can know. On Overview (toastImport): the same sentence and the
+// same Undo in the toast; the card holds them too, for when the toast is gone.
+let lastMarks = null;   // {slugs, before}: what the last import marked and the statuses from before it, until undone
+function paintRecent(text, undo) {
+  $("lcRecentText").textContent = text || "";
+  $("lcRecentUndo").hidden = !undo; $("lcRecentNote").hidden = !undo;
+  $("lcRecentUndo").setAttribute("aria-label", undo && lastMarks ? `Undo: unmark the ${plural(lastMarks.slugs.length, "problem", "problems")} this import marked as Solved` : "Undo");
+  $("lcRecent").hidden = !text;
+}
+function showRecent(marks, recent, before) {
+  lastMarks = marks && marks.slugs.length ? {slugs: marks.slugs, before} : null;
+  if (marks && recent.status === "empty") emptyNote();   // said once per account in this browser
+  paintRecent(marks ? marks.text : "", !!lastMarks);
+}
+function toastImport(done, marks) {
+  toast(marks ? `${done} ${marks.text}` : done, marks && marks.slugs.length
+    ? {action: {label: "Undo", name: `Undo: unmark the ${plural(marks.slugs.length, "problem", "problems")} this import marked as Solved`, run: () => undoMarks(true)}} : {});
+}
+// The one Undo: every problem the last import marked goes back to what it was, one ordinary status change each
+// (undoPlan says which and to what). Nothing else is touched. `viaToast`: pressed in the toast, so the result is a toast too.
+let undoing = false;
+async function undoMarks(viaToast) {
+  if (!lastMarks || undoing || !view) return;
+  const asked = epoch, btn = $("lcRecentUndo"), plan = undoPlan(lastMarks.slugs, view.rep.solved_here, lastMarks.before);
+  undoing = true; busy(btn, true, "Undoing");
+  let n = 0, why = "";
+  for (const step of plan) {
+    try { await api("/api/me/progress", step); n++; noteStatus(step.slug, step.status); }
+    catch (e) { if (e.shown || asked !== epoch) { undoing = false; return; } why = e.message; break; }
+  }
+  try { if (n) await loadReport({fillForm: false}); } catch (e) { if (e.shown) { undoing = false; return; } }
+  undoing = false;
+  if (asked !== epoch) return;
+  busy(btn, false);
+  const all = n === plan.length, text = undoWords(n, plan.length, why);
+  if (all) lastMarks = null;
+  paintRecent(text, !all);
+  if (viaToast || $("lcRecent").offsetParent === null) toast(text);
+  else if (all) $("lcImport").focus({preventScroll: true});   // the Undo button is gone: the keyboard stays in the card
+}
+$("lcRecentUndo").addEventListener("click", () => undoMarks(false));
+// Whether the quiet line about an empty list has been read by this account in this browser (emptyRead and
+// emptyWrite hold the rule; storage that refuses falls back to once per visit).
+let emptyOnce = false;
+function emptySaid() { try { return emptyOnce || emptyRead(localStorage, me && me.username); } catch (e) { return emptyOnce; } }
+function emptyNote() { emptyOnce = true; try { emptyWrite(localStorage, me && me.username); } catch (e) {} }
+function emptyForget() { emptyOnce = false; try { emptyWrite(localStorage, ""); } catch (e) {} }
 onSubmit("lcForm", "lcImport", {err: "lcUserErr", clear: [["lcUserErr", "lcUser"]], msg: "lcMsg", ownWait: true, working: "Importing"}, async () => {
   const p = lcProfile($("lcUser").value);
   if (p.error) throw fieldError(p.error, "lcUserErr", "lcUser");
   if (!p.name) throw fieldError("Type your LeetCode username first. It is the name at the end of your profile address, leetcode.com/u/your-username/.", "lcUserErr", "lcUser");
   $("lcUser").value = p.name;   // a pasted profile address is replaced by the username taken from it
-  return importSkills(p.name, text => setMsg("lcMsg", text));
+  return (await importSkills(p.name, text => setMsg("lcMsg", text))).text;
 });
 // Refresh from LeetCode, on Overview: one press, with the username that is already known. Without one it
 // leads to the card. A failure is shown in the card, where the paste by hand is.
@@ -1739,7 +2089,7 @@ $("ovRefresh").addEventListener("click", async () => {
     return;
   }
   busy(btn, true, ownCounts() ? "Refreshing" : "Importing");
-  try { const done = await importSkills(name, text => { if (text) toast(text); }); if (done) toast(done); }
+  try { const r = await importSkills(name, text => { if (text) toast(text); }); if (r.text) toastImport(r.text, r.marks); }
   catch (e) { if (!e.shown) toast(e.message); }
   busy(btn, false);
   paintRefresh();   // the label was left alone while the button was busy
@@ -1871,6 +2221,9 @@ function resetApp() {
   clearImportFailure(); showPaste(false); $("lcForm").hidden = false; $("lcIntro").hidden = false; $("lcLimits").hidden = false; $("lcOff").hidden = true; $("pasteToggle").hidden = false;
   $("findStep1Box").hidden = false; $("diffWhyImport").hidden = false; $("ovRefresh").textContent = "Refresh from LeetCode";
   $("ovRefresh").hidden = false; $("ovUpdate").hidden = true; lcRunning = false;
+  // What came from LeetCode's lists and from the last import's marks belongs to the account that asked for it.
+  moreLists.clear(); daily = null; dailyAsked = ""; dailyAt = 0; dailySeq++; $("dailyCard").hidden = true; $("dailyBody").replaceChildren(); $("dailyMeta").textContent = "";
+  lastMarks = null; undoing = false; emptyOnce = false; if (isBusy($("lcRecentUndo"))) busy($("lcRecentUndo"), false); paintRecent("", false); $("solvedHowImport").hidden = false;
   closeMenu();
   if ($("deleteDialog").open) $("deleteDialog").close();
 }
@@ -2051,6 +2404,7 @@ async function signOut(opener) {
     if (!e.shown) { toast(e.kind === "offline" ? "You are offline, so you are still signed in here. Sign out when you are connected." : "Could not sign out. " + e.message); opener.focus(); }
     return;
   }
+  emptyForget();
   lcStore("");   // a sign-out leaves nothing behind on a shared computer; a session that ended by itself keeps it for the same person
   showSignedOut("You are signed out.");
 }
@@ -2121,6 +2475,7 @@ onSubmit("deleteForm", "deleteBtn", {err: "deleteErr", clear: [["deleteErr", "de
     if (e.shown) throw e;
     throw fieldError(e.message, slot, e.status === 403 ? deleteField() : undefined);
   }
+  emptyForget();
   lcStore("");
   showSignedOut(`The account ${name} and its data were deleted.`);
 });

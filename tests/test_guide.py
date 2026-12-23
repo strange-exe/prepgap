@@ -454,8 +454,8 @@ class SkillsCardTest(unittest.TestCase):
         lines = [line.strip() for line in self.js.splitlines() if "importSkills(" in line and not line.strip().startswith("//")]
         self.assertEqual(len(lines), 3, lines)
         self.assertEqual(lines[0], "async function importSkills(name, say) {")
-        self.assertEqual(lines[1], 'return importSkills(p.name, text => setMsg("lcMsg", text));')
-        self.assertTrue(lines[2].startswith("try { const done = await importSkills(name, text => { if (text) toast(text); });"), lines[2])
+        self.assertEqual(lines[1], 'return (await importSkills(p.name, text => setMsg("lcMsg", text))).text;')
+        self.assertTrue(lines[2].startswith("try { const r = await importSkills(name, text => { if (text) toast(text); });"), lines[2])
         self.assertIn(lines[1], block(self.js, 'onSubmit("lcForm", "lcImport"', "\n});"))
         click = block(self.js, '$("ovRefresh").addEventListener("click", async () => {', "\n});")
         self.assertIn(lines[2], click)
@@ -496,7 +496,9 @@ class SkillsCardTest(unittest.TestCase):
         self.assertIn("`${plural(r.parsed, \"topic\", \"topics\")} read from LeetCode for ${r.username}.`", self.run)
         # The same follow-on as a saved paste: the report is read again, and a first run goes to Overview.
         self.assertIn("await loadReport({fillForm: false});", self.run)
-        self.assertIn('if (firstRun) { go("overview", {focus: true}); toast(done); return ""; }', self.run)
+        self.assertIn('if (firstRun) { go("overview", {focus: true}); toastImport(done, marks); return {text: "", marks}; }', self.run)
+        # Both callers get the sentence and what the import marked (tests/test_practice_lists.py holds the marks).
+        self.assertIn("return {text: done, marks};", self.run)
         # The difficulty boxes of the paste by hand show the totals the import stored.
         self.assertIn("for (const [id, key] of DIFF) if (r.difficulty) { $(id).value = r.difficulty[key];", self.run)
         # A reply for a session that has ended is never drawn.
@@ -513,7 +515,9 @@ class WordingIsTrueAgainTest(unittest.TestCase):
             "never asks LeetCode anything", "Paste, don\u2019t connect", "Paste, don't connect", "nothing is scraped", "You paste it yourself.",
             "That is all prepgap reads", "one paste.</span>", "All of it from one paste", "the only thing prepgap needs",
             "no requests to leetcode.com from code", "log in to, scrape or request leetcode.com", "Never request leetcode.com",
-            "Deliberately paste-based", "Why LeetCode is paste-and-link only", "The paste step shows where to find the panel")
+            "Deliberately paste-based", "Why LeetCode is paste-and-link only", "The paste step shows where to find the panel",
+            "are all prepgap reads", "and only when you ask", "for the public solved counts of the username you typed",
+            "asks LeetCode once for the public solved counts of that username", "the page does not call the two list routes yet")
 
     def test_no_file_still_says_that_leetcode_is_never_asked(self):
         for name in self.FILES:
@@ -528,13 +532,19 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         page = read("index.html")
         card = block(page, '<section class="card lc-card" id="skillsCard"', "</section>")
         intro = block(card, '<p class="help" id="lcIntro">', "</p>")
-        for words in ("asks LeetCode once for the public solved counts of that username", "never asks for your LeetCode password",
+        for words in ("asks LeetCode once for two public things about that username: its solved counts, by topic and by difficulty, "
+                      "and its most recent accepted submissions (20 at most)", "never asks for your LeetCode password",
                       "never signs in as you", "reads nothing private"):
             self.assertIn(words, intro)
         limits = block(card, '<p class="note lc-limits" id="lcLimits">', "</p>")
-        for words in ("One request each time you press the button", "nothing in the background", "LeetCode does not document or guarantee",
+        for words in ("One request each time you press the button, and nothing about your username at any other time.",
+                      "keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic",
+                      "asks for each at most about once a day, for everyone together", "It never asks for a problem statement or a solution.",
+                      "LeetCode does not document or guarantee",
                       "it can stop working", "you can paste your Skills panel by hand instead", "prepgap is not affiliated with LeetCode"):
             self.assertIn(words, limits)
+        # The card no longer says that nothing happens in the background without saying what the server keeps.
+        self.assertNotIn("nothing in the background", card)
         # A paste really does ask nothing of LeetCode, and the card says so only about the paste.
         self.assertIn("A paste asks nothing of LeetCode: prepgap reads only the text you put in the box.", card)
         # No claim of a tie to LeetCode, and none that the import is LeetCode's own or sure to work.
@@ -560,12 +570,18 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         # Privacy: what is asked, when, and that the paste remains.
         priv = block(land, '<section class="sec priv" id="privacy"', "</section>")
         words = " ".join(re.findall(r'<span class="w">([^<]*)</span>', priv))
-        self.assertEqual(words, "prepgap never asks for your LeetCode or Codeforces password. It reads public data only, and only when you ask.")
-        for said in ("<b>One request, on your click.</b>", "asks LeetCode for the public solved counts of the username you typed",
+        self.assertEqual(words, "prepgap never asks for your LeetCode or Codeforces password. It reads public data only, and yours only when you ask.")
+        for said in ("<b>One request, on your click.</b>", "asks LeetCode for the public solved counts and the recent accepted submissions of the username you typed",
                      "never signs in as you, reads nothing private and does nothing in the background", "<b>Pasting is the fallback.</b>", "a paste does not depend on the import",
-                     "LeetCode does not document or guarantee the import, so it can stop working"):
+                     "LeetCode does not document or guarantee the import or the lists, so they can stop working",
+                     # What the server asks without a click is said next to what it asks on a click.
+                     "<b>Public lists, shared.</b>", "keeps one copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, "
+                     "renewed at most about once a day, for everyone together", "Never a problem statement or a solution."):
             self.assertIn(said, priv)
-        self.assertEqual(priv.count("<li data-rv>"), 3)
+        self.assertEqual(priv.count("<li data-rv>"), 4)
+        self.assertLess(priv.index("One request, on your click."), priv.index("Public lists, shared."))
+        # The counts are no longer the only thing read.
+        self.assertIn("<p>The report is built from <b>your public solved counts</b> on LeetCode.</p>", land)
         # Still true, and still said.
         self.assertIn("The app never asks for your LeetCode or Codeforces password.", land)
         self.assertIn("Not affiliated with LeetCode or Codeforces.", land)
@@ -716,7 +732,10 @@ class NoRequestToLeetCodeTest(unittest.TestCase):
         for line in js.splitlines():
             if "https://leetcode.com" in line:
                 with self.subTest(line=line.strip()[:80]):
-                    self.assertRegex(line, r'const LC_HOME = "https://leetcode\.com/";|"https://leetcode\.com/tag/" \+ encodeURIComponent\(')
+                    self.assertRegex(line, r'^const LC_HOME = "https://leetcode\.com/";$|"https://leetcode\.com/tag/" \+ encodeURIComponent\(|^const LC_PROBLEMS = "https://leetcode\.com/problems/";$')
+        # The second fixed address is used by one function, which refuses anything but a slug.
+        self.assertEqual(js.count("LC_PROBLEMS"), 2)
+        self.assertIn('function problemUrl(slug) { return typeof slug === "string" && LC_SLUG.test(slug) ? LC_PROBLEMS + slug + "/" : ""; }', js)
         self.assertIn('return {name, url: LC_HOME + "u/" + encodeURIComponent(name) + "/"};', js)
 
 

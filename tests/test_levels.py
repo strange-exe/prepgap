@@ -239,8 +239,9 @@ class LevelColourUseTest(unittest.TestCase):
     def test_every_difficulty_the_app_draws_goes_through_the_one_helper(self):
         self.assertEqual(self.js.count("function levelMark("), 1)
         self.assertIn('levelMark(p.difficulty, true), topic ? el("span", {class: "tag"}, topic) : null', self.js)   # today's problem and hint cards
-        self.assertEqual(self.js.count("levelMark(p.difficulty)"), 2)                                              # a queue row and a solved row
-        self.assertEqual(self.js.count("levelMark("), 4)
+        self.assertIn('levelMark(p.difficulty, true), ...shown.map(t => el("span", {class: "tag"}, t))', self.js)   # LeetCode's daily problem
+        self.assertEqual(self.js.count("levelMark(p.difficulty)"), 3)                                              # a queue row, a solved row and a row of a LeetCode list
+        self.assertEqual(self.js.count("levelMark("), 6)
         # p.difficulty is not written into the page any other way.
         for line in self.js.splitlines():
             if re.search(r"\bp\.difficulty", line):

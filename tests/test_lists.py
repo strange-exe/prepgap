@@ -652,6 +652,16 @@ class TagsInTheGoalFormTest(ListBase):
                          {t: u for t, u in derived.items() if t != "Heap (Priority Queue)"})
         # A preset label LeetCode's list does not have is still a known topic, linked as before.
         self.assertFalse(any(g["custom"] for g in self.a.get("/api/me/report").json()["gaps"]))
+        # Every row of the gap table carries the same link as the practice list, so that "All on LeetCode"
+        # opens the listed slug wherever the page shows it.
+        rep = self.a.get("/api/me/report").json()
+        rows = {g["topic"]: g["topic_url"] for g in rep["gaps"]}
+        self.assertEqual(rows["Heap (Priority Queue)"], "https://leetcode.com/tag/heap-as-listed/")
+        self.assertEqual(rows["Array"], "https://leetcode.com/tag/array/")
+        for t in rep["practice"]:
+            self.assertEqual(rows[t["topic"]], t["topic_url"], t["topic"])
+        for topic, url in rows.items():
+            self.assertRegex(url, r"^https://leetcode\.com/tag/[a-z0-9-]{1,60}/$", topic)
 
 
 class ListsSwitchedOffTest(ListBase):

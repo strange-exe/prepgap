@@ -589,6 +589,9 @@ class WebTest(unittest.TestCase):
         for entry in rep["practice"]:
             self.assertEqual(entry["topic_url"] is None, entry["topic"] in custom, entry["topic"])
             self.assertEqual(entry["custom"], entry["topic"] in custom)
+        # The gap rows say the same: a typed topic has no LeetCode link, every other row has one.
+        for g in rep["gaps"]:
+            self.assertEqual(g["topic_url"] is None, g["topic"] in custom, g["topic"])
         # A client that does not send the list keeps the old behaviour: saved, and reported.
         r = self.c.post("/api/me/profile", json={"companies": {"Acme": ["Grph"]}}).json()
         self.assertEqual((r["saved"], r["unknown_topics"]), (True, ["Grph"]))
@@ -645,9 +648,10 @@ class WebTest(unittest.TestCase):
         # The page is not executed in tests; this guards the specific call sites
         # in the script file (it used to be inline in the page).
         js = self.c.get("/static/app.js").text
-        # save goal, save skills, import by username, status change, one target saved, all targets reset
-        self.assertEqual(js.count("loadReport({fillForm: false})"), 6)
-        self.assertEqual(js.count("loadReport("), 9)   # plus the definition, retry and the load after sign-in, which refill
+        # save goal, save skills, import by username, status change, one target saved, all targets reset,
+        # and the Undo after an import
+        self.assertEqual(js.count("loadReport({fillForm: false})"), 7)
+        self.assertEqual(js.count("loadReport("), 10)   # plus the definition, retry and the load after sign-in, which refill
 
     def test_page_lets_a_target_be_edited_and_says_what_is_an_estimate(self):
         page = self.c.get("/").text
@@ -692,8 +696,10 @@ class WebTest(unittest.TestCase):
 
     def test_page_script_takes_the_user_from_the_session_only(self):
         js = self.c.get("/static/app.js").text
-        # report, history, export, profile, skills, leetcode/import, progress, hint, codeforces, targets, targets/reset
-        self.assertEqual(js.count('"/api/me/'), 11)
+        # report, history, export, profile, skills, leetcode/import, progress, hint, codeforces, targets, targets/reset,
+        # and since the lists: leetcode/problems, leetcode/daily, and progress once more (the Undo after an import)
+        self.assertEqual(js.count('"/api/me/'), 14)
+        self.assertEqual(js.count('api("/api/me/progress"'), 2)
         self.assertEqual(js.count('"/api/me/leetcode/import"'), 1)
         self.assertNotIn("`/api/${", js)              # no URL is built from a name any more
         self.assertNotIn("prepgap-user", js)          # and no user name is kept in localStorage

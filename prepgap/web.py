@@ -1394,6 +1394,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # user typed it under a company. The page marks it and builds no
             # LeetCode link for it (the tag page of a made-up name does not exist).
             r["custom"] = not topic_known(r["topic"], tags)
+            # The topic's page on LeetCode, with the slug LeetCode's tag list
+            # has for the name when it has one, so that the gap table links
+            # where the practice list does. None for a typed topic.
+            r["topic_url"] = None if r["custom"] else topic_link(r["topic"], tags)
         done = {s for s, r in prog.items() if r["status"] == "solved"}
         # Solved problems that are not in the catalogue: ones LeetCode named
         # in a cached list (the problems of a topic, the daily problem). Their

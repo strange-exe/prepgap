@@ -173,7 +173,7 @@
         <li class="seq-cap cap-side cap-r" data-cap="cov"><span class="cap-n num">2</span><h3>Coverage against your goal.</h3><p>One bar for the whole goal, then one per topic. Here <b>209 of 348</b> are covered, and the 139 missing are marked.</p><ul class="cap-steps"><li><b class="num">8</b> topics with nothing counted</li><li><b class="num">4</b> under target</li><li><b class="num">9</b> at or past target</li></ul></li>
         <li class="seq-cap cap-side cap-l" data-cap="fix"><span class="cap-n num">3</span><h3>A short list to fix first.</h3><p><b>Up to six topics, ranked</b> by their weight in your goal and how far each is from its target. Beside each: its share of what is missing. The full table is under All topics.</p></li>
         <li class="seq-cap cap-side cap-l" data-cap="hint"><span class="cap-n num">4</span><h3>Hints that stop short of the answer.</h3><p>A nudge, then the approach, then the key step. <b>Open only as many as you need.</b></p></li>
-        <li class="seq-cap cap-top cap-outro" data-cap="whole"><h3>All of it from one import.</h3><p>Your public solved counts are <b>all prepgap reads</b> from LeetCode.</p></li>
+        <li class="seq-cap cap-top cap-outro" data-cap="whole"><h3>All of it from one import.</h3><p>The report is built from <b>your public solved counts</b> on LeetCode.</p></li>
       </ol>
       <ol class="lcards">
         <li class="lcard" data-rv><div class="lcard-cap"><h3>Each page answers one question.</h3><p>Overview: <b>where do I stand?</b> Focus: <b>what should I fix first?</b> Practice: <b>what do I solve today?</b></p></div><div class="lcard-vis pg" aria-hidden="true" inert><div class="card lcard-side"><div class="side-nav"><a aria-current="page"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M4 17.5a8 8 0 1 1 16 0"/><path d="M12 17.5l3.6-5.6"/></svg><span><b>Overview</b><small>Where do I stand?</small></span></a><a><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.25"/><circle cx="12" cy="12" r="3.25"/></svg><span><b>Focus</b><small>What should I fix first?</small></span></a><a><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg><span><b>Practice</b><small>What do I solve today?</small></span></a></div></div></div></li>
@@ -339,10 +339,11 @@
 
 <section class="sec priv" id="privacy" aria-labelledby="priv-h">
   <p class="eyebrow eyebrow-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5.5" y="11" width="13" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg><span id="priv-h">Privacy</span></p>
-  <p class="priv-t" data-words><span class="w">prepgap</span> <span class="w">never</span> <span class="w">asks</span> <span class="w">for</span> <span class="w">your</span> <span class="w">LeetCode</span> <span class="w">or</span> <span class="w">Codeforces</span> <span class="w">password.</span> <span class="w">It</span> <span class="w">reads</span> <span class="w">public</span> <span class="w">data</span> <span class="w">only,</span> <span class="w">and</span> <span class="w">only</span> <span class="w">when</span> <span class="w">you</span> <span class="w">ask.</span></p>
+  <p class="priv-t" data-words><span class="w">prepgap</span> <span class="w">never</span> <span class="w">asks</span> <span class="w">for</span> <span class="w">your</span> <span class="w">LeetCode</span> <span class="w">or</span> <span class="w">Codeforces</span> <span class="w">password.</span> <span class="w">It</span> <span class="w">reads</span> <span class="w">public</span> <span class="w">data</span> <span class="w">only,</span> <span class="w">and</span> <span class="w">yours</span> <span class="w">only</span> <span class="w">when</span> <span class="w">you</span> <span class="w">ask.</span></p>
   <ul class="priv-notes">
-    <li data-rv><b>One request, on your click.</b> When you press Import, prepgap asks LeetCode for the public solved counts of the username you typed. It never signs in as you, reads nothing private and does nothing in the background.</li>
-    <li data-rv><b>Pasting is the fallback.</b> LeetCode does not document or guarantee the import, so it can stop working. You can paste your Skills panel by hand instead; a paste does not depend on the import.</li>
+    <li data-rv><b>One request, on your click.</b> When you press Import, prepgap asks LeetCode for the public solved counts and the recent accepted submissions of the username you typed. It never signs in as you, reads nothing private and does nothing in the background.</li>
+    <li data-rv><b>Public lists, shared.</b> prepgap&rsquo;s server also keeps one copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, renewed at most about once a day, for everyone together. Never a problem statement or a solution.</li>
+    <li data-rv><b>Pasting is the fallback.</b> LeetCode does not document or guarantee the import or the lists, so they can stop working. You can paste your Skills panel by hand instead; a paste does not depend on the import.</li>
     <li data-rv><b>Codeforces by handle.</b> Public submissions, through its official API.</li>
   </ul>
 </section>
@@ -646,6 +647,15 @@
       <section class="card pr-lead" aria-labelledby="h-today">
         <div class="card-h"><h3 class="card-t" id="h-today" tabindex="-1">Today’s problem</h3><span class="card-a" id="todayMeta"></span></div>
         <div id="todayLead"></div>
+        <p class="note cov-foot" id="todayWhy">Picked by prepgap from its own list, for the topic where your goal is missing the most.</p>
+      </section>
+      <!-- LeetCode's daily problem: the same for everyone, read by prepgap's server from LeetCode's public list and kept as
+           one shared copy. Second on the page, after prepgap's own pick. Hidden until app.js has it (loadDaily); it stays
+           hidden when the server has no copy or has LeetCode switched off, so there is never an empty box. -->
+      <section class="card pr-daily" aria-labelledby="h-daily" id="dailyCard" hidden>
+        <div class="card-h"><h3 class="card-t" id="h-daily" tabindex="-1">LeetCode’s daily problem</h3><span class="card-a" id="dailyMeta"></span></div>
+        <div id="dailyBody"></div>
+        <p class="note cov-foot" id="dailyNote">LeetCode picks one problem a day, the same for everyone. It is not chosen for your goal, and prepgap has no hints for it unless it says so above.</p>
       </section>
       <section class="card pr-next" aria-labelledby="h-next" id="thenCard">
         <div class="card-h"><h3 class="card-t" id="h-next">Next problems</h3><span class="card-a" id="thenMeta">Open a row for its hints</span></div>
@@ -657,6 +667,7 @@
             <p>At most six topics. Tree, Binary Tree, Depth-First Search and Breadth-First Search are treated as one, because one problem usually counts for several of them. That grouping is our own choice, not data.</p>
             <p>Links and difficulty labels were entered by hand and are not verified against LeetCode. If a link fails, use &ldquo;All on LeetCode&rdquo; for that topic.</p>
             <p>A problem marked Solved leaves this list and the next pick takes its place. Undo it under Solved here.</p>
+            <p id="listsAbout">&ldquo;More problems on this topic&rdquo; and LeetCode&rsquo;s daily problem are not picks. They come from LeetCode&rsquo;s public lists: titles, difficulty and topic names only, never a problem statement or a solution. prepgap&rsquo;s server keeps one copy for everyone and asks LeetCode for a new one at most about once a day, so a list can be a day old or more. prepgap has no hints for those problems.</p>
           </div>
         </details>
       </section>
@@ -688,7 +699,7 @@
         <div class="card-h"><h3 class="card-t" id="h-solved">Solved here</h3><span class="card-a num" id="solvedCount"></span></div>
         <ul class="solved" id="solvedList"></ul>
         <p class="note" id="solvedNone">Nothing marked yet. Mark a problem as Solved and it is kept here.</p>
-        <p class="note cov-foot">Problems you mark as Solved in prepgap. Your LeetCode counts change only when you import or paste them again.</p>
+        <p class="note cov-foot" id="solvedHow">Problems marked as Solved in prepgap, by you or by an import. <span id="solvedHowImport">An import marks only what it finds among the recent accepted submissions your LeetCode profile shows, 20 at most, so this is not everything you have solved. </span>Your LeetCode counts change only when you import or paste them again.</p>
       </section>
     </div>
   </div>
@@ -746,7 +757,7 @@
         <details class="more">
           <summary>Topic names prepgap recognises</summary>
           <div><p id="knownTopics"></p>
-            <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are understood. For any other spelling you are asked before the goal is saved: use the nearest known name, or keep yours. A name you keep is marked &ldquo;custom&rdquo; and only counts if LeetCode&rsquo;s Skills list uses the same name.</p></div>
+            <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are understood. The names of LeetCode&rsquo;s own topic tags that prepgap&rsquo;s server holds are recognised too, and saved in LeetCode&rsquo;s spelling. For any other spelling you are asked before the goal is saved: use the nearest known name, or keep yours. A name you keep is marked &ldquo;custom&rdquo; and only counts if LeetCode&rsquo;s Skills list uses the same name.</p></div>
         </details>
         <div class="form-end"><button id="saveProfile" class="btn btn-primary btn-sm" type="submit">Save goal</button><span id="profileMsg" class="msg" role="status"></span></div>
         <p id="profileErr" class="err" role="alert"></p>
@@ -757,7 +768,7 @@
       <section class="card lc-card" id="skillsCard" aria-labelledby="h-progress">
         <span class="anchor" id="plan-progress"></span>
         <h3 class="card-t" id="h-progress" tabindex="-1">Bring in your LeetCode skills</h3>
-        <p class="help" id="lcIntro">Type your LeetCode username and press the button. prepgap then asks LeetCode once for the public solved counts of that username, by topic and by difficulty. It never asks for your LeetCode password, never signs in as you and reads nothing private.</p>
+        <p class="help" id="lcIntro">Type your LeetCode username and press the button. prepgap then asks LeetCode once for two public things about that username: its solved counts, by topic and by difficulty, and its most recent accepted submissions (20 at most), so that problems you solved lately can be marked Solved here. It never asks for your LeetCode password, never signs in as you and reads nothing private.</p>
         <p class="help" id="lcOff" hidden>Importing by LeetCode username is switched off on this server, so pasting your Skills panel is the way in. prepgap never asks for your LeetCode password.</p>
         <p id="skillsSaved" class="saved" hidden></p>
         <form id="lcForm" class="lc-form" novalidate aria-labelledby="h-progress">
@@ -772,9 +783,16 @@
           </div>
           <p id="lcMsg" class="msg" role="status"></p>
         </form>
+        <!-- Filled by app.js after an import (showRecent): which problems the import marked Solved, with ONE Undo for exactly
+             those, or one quiet line when LeetCode listed no recent submissions. The text is a status; the button is outside it. -->
+        <div class="lc-recent" id="lcRecent" hidden>
+          <p id="lcRecentText" role="status"></p>
+          <button class="btn btn-quiet btn-sm" id="lcRecentUndo" type="button" hidden>Undo</button>
+          <p class="note" id="lcRecentNote" hidden>prepgap sees only the recent accepted submissions your LeetCode profile shows, 20 at most, and marks only problems it has in its own lists. Problems you solved earlier are not marked, and nothing is ever unmarked by an import.</p>
+        </div>
         <!-- Filled by app.js when an import fails: the server's fixed reason, then what to do next. Announced as an alert. -->
         <div class="lc-fail" id="lcFail" role="alert"></div>
-        <p class="note lc-limits" id="lcLimits">One request each time you press the button, and nothing in the background. LeetCode does not document or guarantee this way of reading the counts, so it can stop working; you can paste your Skills panel by hand instead. prepgap is not affiliated with LeetCode.</p>
+        <p class="note lc-limits" id="lcLimits">One request each time you press the button, and nothing about your username at any other time. Apart from that, prepgap&rsquo;s server keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, and asks for each at most about once a day, for everyone together. It never asks for a problem statement or a solution. LeetCode does not document or guarantee any of this, so it can stop working; you can paste your Skills panel by hand instead. prepgap is not affiliated with LeetCode.</p>
         <div class="form-end lc-alt">
           <button class="btn btn-quiet btn-sm" id="pasteToggle" type="button" aria-expanded="false" aria-controls="pasteBox">Paste it by hand instead</button>
           <button id="example" class="btn btn-quiet btn-sm" type="button" aria-controls="pasteBox">Load example data</button>
@@ -868,7 +886,7 @@
 <dialog id="deleteDialog" class="dialog pg" aria-labelledby="h-delete">
   <form id="deleteForm" novalidate>
     <h2 id="h-delete">Delete your account?</h2>
-    <p id="deleteText">This permanently deletes the account <b id="deleteName"></b> and everything saved under it: your goal and targets, every saved import and paste of your LeetCode counts, the LeetCode username of your last import, the status of each problem, the record of hints you opened, your Codeforces handle, your last Codeforces sync and the address of your profile picture. This cannot be undone.</p>
+    <p id="deleteText">This permanently deletes the account <b id="deleteName"></b> and everything saved under it: your goal and targets, every saved import and paste of your LeetCode counts, the LeetCode username of your last import, the status of each problem and which ones an import marked as solved, the record of hints you opened, your Codeforces handle, your last Codeforces sync and the address of your profile picture. This cannot be undone.</p>
     <p>To keep a copy first, cancel and use &ldquo;Download your data&rdquo;.</p>
     <!-- One of the two blocks is shown: accounts that sign in through a provider have no password. -->
     <div class="field" id="deleteByName" hidden>

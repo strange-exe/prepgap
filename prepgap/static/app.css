@@ -657,3 +657,38 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .find-fig figcaption b { color: var(--ink); }
 .paste-check { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair-2); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
 .paste-check p { max-width: 66ch; }
+
+/* ---- Practice: what comes from the public lists (the daily problem, more problems on a topic) ---- */
+.pr-daily .pr-lead-h { display: flex; justify-content: space-between; align-items: start; gap: 18px; margin: 2px 0 12px; }
+.pr-daily .hint-t { font-size: 17px; }
+.daily-why { max-width: 68ch; font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }
+.daily-why.is-gap { color: var(--ink); font-weight: 550; }
+.pr-daily .daily-why + .note { margin-top: 8px; }
+.more-w { padding: 2px 0 14px; }
+.more-b[aria-expanded="true"] { background: var(--well); color: var(--ink); }
+.more-l { display: grid; gap: 10px; margin-top: 12px; padding: 14px 16px 6px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); min-width: 0; }
+.more-l[hidden] { display: none; }
+.more-l[aria-busy="true"] .more-list { opacity: 0.55; }
+.more-h { font-size: 13.5px; font-weight: 600; letter-spacing: -0.012em; color: var(--ink); }
+.more-h:focus { outline: none; }
+.more-h:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
+.more-l .note { max-width: 68ch; line-height: 1.5; color: var(--ink-2); }
+.more-s { max-width: 68ch; font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.more-l > .btn { justify-self: start; margin-bottom: 8px; }
+.more-f { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
+.more-f label { font-weight: 550; }
+.more-list { min-width: 0; }
+.mr { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding: 11px 0; border-top: 1px solid var(--hair); }
+.mr .prow-t { flex: 1 1 220px; min-width: 0; }
+.mr .prow-t b { font-size: 14px; }
+.mr .prow-t a { color: inherit; }
+.mr .prow-t a .ico { display: inline-block; width: 12px; height: 12px; margin-left: 4px; color: var(--ink-3); }
+.mr small { overflow-wrap: anywhere; }
+.mr .mr-n { color: var(--ink-2); margin-top: 2px; }
+@media (hover: hover) and (pointer: fine) { .mr .prow-t a:hover { text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; } }
+@media (max-width: 560px) { .pr-daily .pr-lead-h { flex-direction: column; gap: 12px; } .more-l { padding: 12px 12px 4px; } }
+/* The skills card: what an import marked, and its one Undo. */
+.lc-recent { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; max-width: 66ch; padding: 10px 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair); font-size: 13px; line-height: 1.5; color: var(--ink-2); }
+.lc-recent[hidden] { display: none; }
+.lc-recent > p:first-child { flex: 1 1 260px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.lc-recent .note { flex: 1 1 100%; }
