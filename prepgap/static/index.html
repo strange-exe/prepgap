@@ -339,10 +339,10 @@
 
 <section class="sec priv" id="privacy" aria-labelledby="priv-h">
   <p class="eyebrow eyebrow-ico"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5.5" y="11" width="13" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg><span id="priv-h">Privacy</span></p>
-  <p class="priv-t" data-words><span class="w">prepgap</span> <span class="w">never</span> <span class="w">asks</span> <span class="w">for</span> <span class="w">your</span> <span class="w">LeetCode</span> <span class="w">or</span> <span class="w">Codeforces</span> <span class="w">password.</span> <span class="w">It</span> <span class="w">reads</span> <span class="w">public</span> <span class="w">counts</span> <span class="w">only,</span> <span class="w">and</span> <span class="w">only</span> <span class="w">when</span> <span class="w">you</span> <span class="w">ask.</span></p>
+  <p class="priv-t" data-words><span class="w">prepgap</span> <span class="w">never</span> <span class="w">asks</span> <span class="w">for</span> <span class="w">your</span> <span class="w">LeetCode</span> <span class="w">or</span> <span class="w">Codeforces</span> <span class="w">password.</span> <span class="w">It</span> <span class="w">reads</span> <span class="w">public</span> <span class="w">data</span> <span class="w">only,</span> <span class="w">and</span> <span class="w">only</span> <span class="w">when</span> <span class="w">you</span> <span class="w">ask.</span></p>
   <ul class="priv-notes">
     <li data-rv><b>One request, on your click.</b> When you press Import, prepgap asks LeetCode for the public solved counts of the username you typed. It never signs in as you, reads nothing private and does nothing in the background.</li>
-    <li data-rv><b>Pasting always works.</b> LeetCode does not document or guarantee the import, so it can stop working. You can paste your Skills panel by hand instead.</li>
+    <li data-rv><b>Pasting is the fallback.</b> LeetCode does not document or guarantee the import, so it can stop working. You can paste your Skills panel by hand instead; a paste does not depend on the import.</li>
     <li data-rv><b>Codeforces by handle.</b> Public submissions, through its official API.</li>
   </ul>
 </section>
@@ -774,7 +774,7 @@
         </form>
         <!-- Filled by app.js when an import fails: the server's fixed reason, then what to do next. Announced as an alert. -->
         <div class="lc-fail" id="lcFail" role="alert"></div>
-        <p class="note lc-limits" id="lcLimits">One request each time you press the button, and nothing in the background. LeetCode does not document or guarantee this way of reading the counts, so it can stop working; pasting by hand always works. prepgap is not affiliated with LeetCode.</p>
+        <p class="note lc-limits" id="lcLimits">One request each time you press the button, and nothing in the background. LeetCode does not document or guarantee this way of reading the counts, so it can stop working; you can paste your Skills panel by hand instead. prepgap is not affiliated with LeetCode.</p>
         <div class="form-end lc-alt">
           <button class="btn btn-quiet btn-sm" id="pasteToggle" type="button" aria-expanded="false" aria-controls="pasteBox">Paste it by hand instead</button>
           <button id="example" class="btn btn-quiet btn-sm" type="button" aria-controls="pasteBox">Load example data</button>
@@ -792,7 +792,7 @@
               <summary>Show me where to find it</summary>
               <div class="find-in">
                 <ol class="find-steps" id="findSteps" role="list">
-                  <li id="findStep1" tabindex="-1"><b>Open your own LeetCode profile.</b> Sign in to LeetCode, open the menu under your picture at the top right and go to your profile. Its address looks like <span class="nb">leetcode.com/u/your-username/</span>. If your username is in the box at the top of this card, the button above these steps goes straight to it.</li>
+                  <li id="findStep1" tabindex="-1"><b>Open your own LeetCode profile.</b> Sign in to LeetCode, open the menu under your picture at the top right and go to your profile. Its address looks like <span class="nb">leetcode.com/u/your-username/</span>. <span id="findStep1Box">If your username is in the box at the top of this card, the button above these steps goes straight to it.</span></li>
                   <li id="findStep2" tabindex="-1"><b>Look for the heading &ldquo;Skills&rdquo;.</b> On a computer it is usually in the left column, below a block headed &ldquo;Languages&rdquo;. On a phone it may be further down the page, so scroll until you see it.</li>
                   <li id="findStep3" tabindex="-1"><b>Press every &ldquo;Show more&rdquo;.</b> Skills has three groups: Advanced, Intermediate and Fundamental. A group may be cut short until you press its &ldquo;Show more&rdquo;. An open group usually shows &ldquo;Show less&rdquo; instead, which is how you can tell. Languages may have a &ldquo;Show more&rdquo; of its own; that one does not matter. A topic that stays hidden is not in your paste, and prepgap counts it as 0.</li>
                   <li id="findStep4" tabindex="-1"><b>Select all three groups.</b> Start at the first group name, under the heading &ldquo;Skills&rdquo;, and end at the last topic of the last group. On a phone, press and hold the first word, then drag the end of the selection down. This is fiddly on a small screen; a computer is easier if you have one.</li>
@@ -814,7 +814,7 @@
             </div>
             <fieldset class="diff">
               <legend class="label">Solved by difficulty <span class="help">(optional)</span></legend>
-              <p class="help" id="diffWhy">Your Easy, Medium and Hard totals fill the Easy, Medium, Hard card and two of the three figures at the top of Overview (solved, and Medium and Hard). An import fills them in by itself; with a paste you type them.</p>
+              <p class="help" id="diffWhy">Your Easy, Medium and Hard totals fill the Easy, Medium, Hard card and two of the three figures at the top of Overview (solved, and Medium and Hard). <span id="diffWhyImport">An import fills them in by itself; with a paste you type them.</span></p>
               <div class="row-3">
                 <div class="field"><label for="easy">Easy</label><input class="input num" id="easy" name="easy" type="number" min="0" step="1" inputmode="numeric" autocomplete="off" aria-describedby="diffErr"></div>
                 <div class="field"><label for="medium">Medium</label><input class="input num" id="medium" name="medium" type="number" min="0" step="1" inputmode="numeric" autocomplete="off" aria-describedby="diffErr"></div>

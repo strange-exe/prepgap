@@ -12,7 +12,7 @@ const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "..", "prepgap", "static", "app.js"), "utf8");
 const from = source.indexOf("// guide:begin"), to = source.indexOf("// guide:end");
 assert.ok(from >= 0 && to > from, "app.js has no guide:begin / guide:end block");
-const NAMES = ["LC_HOME", "lcProfile", "FEW_TOPICS", "pasteDoubts", "LC_KEY", "lcRead", "lcWrite", "waitWords", "LC_STEPS", "LC_NEXT", "lcFailure"];
+const NAMES = ["LC_HOME", "lcProfile", "FEW_TOPICS", "pasteDoubts", "LC_KEY", "lcRead", "lcWrite", "waitWords", "LC_STEPS", "LC_ASKED", "LC_NEXT", "lcFailure"];
 // Every code prepgap/web.py can send with a failed import (LC_ERRORS and "limited"), and every kind of limit
 // (LC_LIMITED). tests/test_guide.py holds these two lists to the server's.
 const CODES = ["not_available", "bad_username", "unknown_user", "refused", "unavailable", "unexpected", "no_topics", "limited"];
@@ -235,7 +235,37 @@ const cases = [
   }],
   ["a code this page has never heard of is still a failed import", () => {
     const f = g.lcFailure({message: "Something new.", code: "brand_new"});
-    assert.deepEqual(f, {code: "brand_new", reason: "Something new.", next: g.LC_STEPS, field: false, link: false, off: false, paste: true, guide: true});
+    assert.deepEqual(f, {code: "brand_new", reason: "Something new.", next: g.LC_STEPS, field: false, link: false, off: false, calm: false, paste: true, guide: true});
+    // With counts already saved it is a failed import all the same: only a limit can be "only a wait".
+    assert.deepEqual(g.lcFailure({message: "Something new.", code: "brand_new"}, true), f);
+  }],
+  ["a failed fetch opens the paste and the guide whether or not counts are saved", () => {
+    for (const code of CODES.filter(c => c !== "limited")) for (const own of [false, true, undefined]) {
+      const f = g.lcFailure({message: "m", code}, own);
+      assert.deepEqual([f.calm, f.paste, f.guide], [false, true, true], code);
+      assert.equal(f.reason, "m");
+    }
+  }],
+  ["the minute between two imports is a wait, not a failed fetch: nothing opens", () => {
+    for (const own of [false, true, undefined]) {
+      const f = g.lcFailure({message: "The server's sentence, which offers the paste.", code: "limited", limit: "cooldown", wait: 58}, own);
+      assert.deepEqual([f.calm, f.paste, f.guide, f.field, f.link, f.off], [true, false, false, false, false, false]);
+      assert.equal(f.reason, "LeetCode was asked for this account a moment ago.");
+      assert.equal(f.reason, g.LC_ASKED);
+      assert.equal(f.next, "You can import again in 58 seconds.");
+      assert.doesNotMatch(f.reason + " " + f.next, /paste|steps|below/i);
+    }
+  }],
+  ["any other limit is only a wait when counts of your own are saved", () => {
+    for (const limit of LIMITS.filter(l => l !== "cooldown")) {
+      const first = g.lcFailure({message: "m", code: "limited", limit, wait: 600}, false);
+      assert.deepEqual([first.calm, first.paste, first.guide], [false, true, true], limit);
+      assert.equal(first.next, "You can import again in about 10 minutes. The steps for pasting are open below.");
+      const again = g.lcFailure({message: "m", code: "limited", limit, wait: 600}, true);
+      assert.deepEqual([again.calm, again.paste, again.guide], [true, false, false], limit);
+      assert.equal(again.reason, "m");
+      assert.equal(again.next, "You can import again in about 10 minutes.");
+    }
   }],
   ["an answer without a code opens nothing", () => {
     for (const e of [null, undefined, {}, {message: "The server did not answer."}, {code: ""}, {code: 404}, {code: null, status: 401}, new Error("x")])
@@ -252,8 +282,10 @@ const cases = [
   }],
   ["a limit says how long to wait, for each kind of limit", () => {
     for (const limit of LIMITS) {
-      assert.equal(g.lcFailure({message: "m", code: "limited", limit, wait: 58}).next, "You can import again in 58 seconds. The steps for pasting are open below.");
-      assert.equal(g.lcFailure({message: "m", code: "limited", limit}).next, "You can import again in a moment. The steps for pasting are open below.");
+      const steps = limit === "cooldown" ? "" : " The steps for pasting are open below.";
+      assert.equal(g.lcFailure({message: "m", code: "limited", limit, wait: 58}).next, "You can import again in 58 seconds." + steps);
+      assert.equal(g.lcFailure({message: "m", code: "limited", limit}).next, "You can import again in a moment." + steps);
+      assert.equal(g.lcFailure({message: "m", code: "limited", limit, wait: 58}, true).next, "You can import again in 58 seconds.");
     }
     assert.match(g.lcFailure({message: "m", code: "limited", limit: "daily", wait: 40000}).next, /^You can import again in about 12 hours\. /);
     assert.match(g.lcFailure({message: "m", code: "limited", limit: "address", wait: 600}).next, /^You can import again in about 10 minutes\. /);

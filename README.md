@@ -50,8 +50,9 @@ In short: prepgap asks LeetCode for the public solved counts of the username
 you type, when you press Import or Refresh. It never asks for your LeetCode
 password, never signs in as you, reads nothing private and does nothing in
 the background. LeetCode does not document or guarantee this, so it can stop
-working, and pasting your Skills panel by hand always works. Problems are
-links you open yourself; no problem text is copied. prepgap is not affiliated
+working; you can paste your Skills panel by hand instead, and a paste does
+not depend on the import. Problems are links you open yourself; no
+problem text is copied. prepgap is not affiliated
 with LeetCode.
 
 Until this import existed the app was paste-and-link only and never requested
@@ -124,7 +125,9 @@ order:
 
 - **Import by username, first.** One field, "Your LeetCode username", and one
   button, "Import from LeetCode" ("Refresh from LeetCode" once counts of your
-  own are saved). A pasted `leetcode.com/u/<name>/` address is reduced to the
+  own are saved). The button on Overview is named the same way: "Refresh from
+  LeetCode" only when a username is known and the counts on screen are your
+  own, otherwise "Import from LeetCode". A pasted `leetcode.com/u/<name>/` address is reduced to the
   username; any other address is refused. The button shows that it is working,
   says so if the wait gets long, and then says how many topics were read and
   for which username. The Easy, Medium and Hard totals come with the answer.
@@ -141,7 +144,10 @@ order:
 - **Paste by hand, second.** "Paste it by hand instead" opens the paste box,
   the optional Easy / Medium / Hard boxes and "Save paste". It is closed by
   default. Where the server has the import switched off, the import is not
-  shown and the paste is open from the start.
+  shown and the paste is open from the start; the sentences of the app that
+  speak of an import or of the username box are left out there too. The
+  landing page is served before sign-in and describes the default
+  configuration, with the import on: it is not changed by the switch.
 - **The steps appear when an import fails.** The six numbered steps (open your
   profile, look for the heading Skills, press every "Show more", select all
   three groups, copy, paste), the phone case and the cropped screenshot of the
@@ -150,7 +156,11 @@ order:
   reason and what to do next (an unknown username: check the spelling, with a
   link to LeetCode; refused, no answer or an answer the app cannot read: the
   steps for pasting; a limit: how long until the next import), opens the paste
-  by hand and the steps, and moves the keyboard there. A person who opens the
+  by hand and the steps, and moves the keyboard there. A wait is not a failed
+  import and opens nothing: the minute between two imports, and any limit
+  reached while counts of your own are already saved, are said in one line
+  where you are (the card's status line, or a toast on Overview) with how
+  long is left. A person who opens the
   paste by hand on their own can open the steps too; that is their choice.
   The screenshot shows the owner's own LeetCode profile; prepgap is not
   affiliated with LeetCode.

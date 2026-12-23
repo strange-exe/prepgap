@@ -1,7 +1,7 @@
 """Parse the LeetCode profile "Skills" panel as pasted by the user.
 
 This module only parses text: the user copies the panel from their own
-profile. It is the way in that always works. The import by username
+profile. It is the way in that asks nothing of LeetCode. The import by username
 (leetcode.py) is the other one, and its counts are stored through
 as_pasted() below so both give the same snapshot. No LeetCode page is ever
 fetched or scraped.

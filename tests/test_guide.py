@@ -353,8 +353,8 @@ class SkillsCardTest(unittest.TestCase):
         self.assertIn('f.link ? ext(LC_HOME, null, "Open LeetCode to look it "', self.fail)
         # It is reached for every failure our server explains, and only for those: an answer without a code
         # (the server did not answer, the session ended) leaves the paste shut, since it would fail too.
-        self.assertIn("const f = lcFailure(e);\n    if (f) {", self.run)
-        self.assertIn("showImportFailure(f, name); e.shown = true; throw e;", self.run)
+        self.assertIn("const f = lcFailure(e, ownCounts());\n    if (f) {", self.run)
+        self.assertIn("      else showImportFailure(f, name);\n      e.shown = true; throw e;", self.run)
         self.assertEqual(self.js.count("showImportFailure("), 2)
         self.assertIn("We could not confirm that the import ran: the server did not answer.", self.run)
         # Nothing is retried: one request per press, and a second press while one runs is refused.
@@ -373,7 +373,57 @@ class SkillsCardTest(unittest.TestCase):
         self.assertNotIn(503, [status for status, _ in web.LC_ERRORS.values()])
         # The page carries the code through (net.js) and branches on it, never on the sentence.
         self.assertIn('if (data && typeof data.code === "string") {', read("net.js"))
-        self.assertNotRegex(block(self.js, "function lcFailure(e) {", "\n}"), r"\.test\(|includes\(|match\(")
+        self.assertNotRegex(block(self.js, "function lcFailure(e, own) {", "\n}"), r"\.test\(|includes\(|match\(")
+
+    def test_a_wait_is_not_a_failed_import_and_opens_nothing(self):
+        # Which answers are "only a wait" is a rule (lcFailure, run under node). Here: what the page does with one.
+        self.assertIn("      if (f.calm) say(`${f.reason} ${f.next}`);\n      else showImportFailure(f, name);", self.run)
+        # The line goes where the person is: the card's status line for the form, a toast for the button on
+        # Overview. Neither changes the view, opens the paste or the steps, or moves the keyboard.
+        calm = block(self.run, "if (f.calm)", "\n")
+        self.assertNotRegex(calm, r"go\(|showPaste|findGuide|focus\(|lcFail")
+        self.assertIn('<p id="lcMsg" class="msg" role="status"></p>', self.card)
+        self.assertIn('<div id="toast" class="toast" role="status" aria-live="polite"></div>', self.page)
+        # Counts of the person's own: a report that is not the example data.
+        self.assertIn("const ownCounts = () => hasReport() && !view.rep.example_data;", self.js)
+        # A name LeetCode does not know is a failed fetch: the reason, the paste and the steps, as before.
+        self.assertIn('const field = e.code === "unknown_user" || e.code === "bad_username", limited = e.code === "limited";',
+                      block(self.js, "function lcFailure(e, own) {", "\n}"))
+        self.assertIn('const calm = limited && (e.limit === "cooldown" || !!own);', self.js)
+
+    def test_the_button_on_overview_is_named_for_what_a_press_does(self):
+        paint = block(self.js, "function paintRefresh() {", "\n}")
+        self.assertIn('btn.textContent = view && lcKnown() && ownCounts() ? "Refresh from LeetCode" : "Import from LeetCode";', paint)
+        self.assertIn("if (!isBusy(btn))", paint)
+        self.assertNotRegex(paint, r"importSkills|api\(|click")
+        self.assertIn("  paintRefresh();\n", block(self.js, "function renderOverview() {", "\n}"))
+        click = block(self.js, '$("ovRefresh").addEventListener("click", async () => {', "\n});")
+        self.assertIn('busy(btn, true, ownCounts() ? "Refreshing" : "Importing");', click)
+        self.assertLess(click.index("busy(btn, false);"), click.index("paintRefresh();"))
+        # The card's own button follows the same two names.
+        self.assertIn('$("lcImport").textContent = has && view && !view.rep.example_data ? "Refresh from LeetCode" : "Import from LeetCode";', self.js)
+
+    def test_switched_off_no_sentence_speaks_of_an_import_or_of_the_username_box(self):
+        guide = block(self.card, '<details class="more find" id="findGuide">', "</details>")
+        self.assertIn('<span id="findStep1Box">If your username is in the box at the top of this card, the button above these steps goes straight to it.</span></li>', guide)
+        self.assertIn('<span id="diffWhyImport">An import fills them in by itself; with a paste you type them.</span></p>', self.card)
+        self.assertIn('$("findStep1Box").hidden = !on; $("diffWhyImport").hidden = !on;', self.paint)
+        over = block(self.js, "function renderOverview() {", "\n}")
+        self.assertIn('lcInfo().enabled ? "An import from LeetCode brings them. For a paste, type" : "Type", " your Easy, Medium and Hard counts under', over)
+        # What is left reads as whole sentences.
+        step = block(guide, '<li id="findStep1"', "</li>")
+        self.assertTrue(step.split(' <span id="findStep1Box">')[0].endswith("</span>."))
+        why = block(self.card, '<p class="help" id="diffWhy">', "</p>")
+        self.assertTrue(why.split(' <span id="diffWhyImport">')[0].endswith("(solved, and Medium and Hard)."))
+        # Signing out puts both back, for the next account on this page.
+        self.assertIn('$("findStep1Box").hidden = false; $("diffWhyImport").hidden = false;', self.js)
+        # The landing page is served before sign-in: the README says it describes the default configuration.
+        self.assertIn("describes the default\n  configuration, with the import on", (ROOT / "README.md").read_text(encoding="utf-8"))
+
+    def test_the_arrow_of_the_link_in_the_alert_stays_on_the_line(self):
+        css = read("app.css")
+        self.assertIn(".lc-fail a .ico { display: inline-block; width: 13px;", css)
+        self.assertIn("white-space: nowrap;", block(css, ".lc-fail a {", "}"))
 
     def test_switched_off_there_is_no_dead_import_button(self):
         self.assertIn('<p class="help" id="lcOff" hidden>Importing by LeetCode username is switched off on this server, so pasting your Skills panel is the way in.', self.card)
@@ -483,7 +533,7 @@ class WordingIsTrueAgainTest(unittest.TestCase):
             self.assertIn(words, intro)
         limits = block(card, '<p class="note lc-limits" id="lcLimits">', "</p>")
         for words in ("One request each time you press the button", "nothing in the background", "LeetCode does not document or guarantee",
-                      "it can stop working", "pasting by hand always works", "prepgap is not affiliated with LeetCode"):
+                      "it can stop working", "you can paste your Skills panel by hand instead", "prepgap is not affiliated with LeetCode"):
             self.assertIn(words, limits)
         # A paste really does ask nothing of LeetCode, and the card says so only about the paste.
         self.assertIn("A paste asks nothing of LeetCode: prepgap reads only the text you put in the box.", card)
@@ -510,9 +560,9 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         # Privacy: what is asked, when, and that the paste remains.
         priv = block(land, '<section class="sec priv" id="privacy"', "</section>")
         words = " ".join(re.findall(r'<span class="w">([^<]*)</span>', priv))
-        self.assertEqual(words, "prepgap never asks for your LeetCode or Codeforces password. It reads public counts only, and only when you ask.")
+        self.assertEqual(words, "prepgap never asks for your LeetCode or Codeforces password. It reads public data only, and only when you ask.")
         for said in ("<b>One request, on your click.</b>", "asks LeetCode for the public solved counts of the username you typed",
-                     "never signs in as you, reads nothing private and does nothing in the background", "<b>Pasting always works.</b>",
+                     "never signs in as you, reads nothing private and does nothing in the background", "<b>Pasting is the fallback.</b>", "a paste does not depend on the import",
                      "LeetCode does not document or guarantee the import, so it can stop working"):
             self.assertIn(said, priv)
         self.assertEqual(priv.count("<li data-rv>"), 3)
@@ -527,7 +577,7 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
         for words in ("## How prepgap uses LeetCode", "### The one request to LeetCode", "### The skills card",
                       "It never asks for your LeetCode\npassword, never signs in as you, reads nothing private and does nothing in\nthe background.",
-                      "LeetCode does not document or guarantee this, so it can stop\nworking, and pasting your Skills panel by hand always works.",
+                      "LeetCode does not document or guarantee this, so it can stop\nworking; you can paste your Skills panel by hand instead, and a paste does\nnot depend on the import.",
                       "prepgap is not affiliated\nwith LeetCode.", "**The steps appear when an import fails.**", "Only on a button press. No schedule, no background sync, no retry."):
             self.assertIn(words, readme)
         self.assertNotIn("Finding the Skills panel", readme)

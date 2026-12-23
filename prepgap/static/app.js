@@ -183,6 +183,7 @@ function waitWords(seconds) {
 // What follows the server's own sentence when an import fails, by the code the server sends with it (web.py
 // LC_ERRORS). The server's sentence already says to paste instead; this says where the way to do that is.
 const LC_STEPS = "The steps for pasting are open below.";
+const LC_ASKED = "LeetCode was asked for this account a moment ago.";
 const LC_NEXT = {
   bad_username: "Your username is the last part of your profile address, leetcode.com/u/your-username/.",
   unknown_user: "Your username is the last part of your profile address, leetcode.com/u/your-username/.",
@@ -195,13 +196,21 @@ const LC_NEXT = {
 //   field   the username is what is wrong: mark the box and keep the keyboard in it
 //   link    offer "Open LeetCode" next to the words
 //   off     the import is switched off on this server: the card stops offering it
-// Every failure with a code opens the paste by hand and its guide (paste, guide): that is the only time they
-// open by themselves. A code this page does not know yet is treated like any other.
-function lcFailure(e) {
+//   calm    a limit that is only a wait, not a failed fetch: said in a line where the person is, and nothing opens
+// A fetch that failed opens the paste by hand and its guide (paste, guide): that is the only time they open by
+// themselves. A code this page does not know yet is treated like any other failure.
+// A limit is a failed fetch only when it leaves the person with nothing. The wait of a minute per account
+// (limit "cooldown") never does: LeetCode was asked for this account a moment ago. And with counts of their
+// own already saved (`own`), no limit does: nothing is missing, the refresh only has to wait.
+function lcFailure(e, own) {
   if (!e || typeof e.code !== "string" || !e.code) return null;
-  const field = e.code === "unknown_user" || e.code === "bad_username";
-  const next = e.code === "limited" ? `You can import again in ${waitWords(e.wait)}. ${LC_STEPS}` : LC_NEXT[e.code] || LC_STEPS;
-  return {code: e.code, reason: String(e.message || ""), next, field, link: field, off: e.code === "not_available", paste: true, guide: true};
+  const field = e.code === "unknown_user" || e.code === "bad_username", limited = e.code === "limited";
+  const calm = limited && (e.limit === "cooldown" || !!own);
+  const wait = limited ? `You can import again in ${waitWords(e.wait)}.` : "";
+  const next = calm ? wait : limited ? `${wait} ${LC_STEPS}` : LC_NEXT[e.code] || LC_STEPS;
+  // The server's sentence for the minute's wait offers the paste; a minute is not worth a paste, so the page says only what happened.
+  const reason = limited && e.limit === "cooldown" ? LC_ASKED : String(e.message || "");
+  return {code: e.code, reason, next, field, link: field, off: e.code === "not_available", calm, paste: !calm, guide: !calm};
 }
 // guide:end
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -448,6 +457,8 @@ function fixLong(f, missing) {
 // `state` says which block the app shows: "loading", "error" or "ready".
 let view = null, state = "loading", current = "overview", focusTab = "fix", setupStep = 1;
 const hasReport = () => !!(view && view.rep.has_skills);
+// Counts of the person's own are saved (the example data is not theirs).
+const ownCounts = () => hasReport() && !view.rep.example_data;
 // The import by LeetCode username, as the report describes it: {enabled, last: null | {username, imported, current}}.
 const lcInfo = () => (view && view.rep.leetcode_import) || {enabled: false, last: null};
 // True while the counts on screen are the ones an import stored. A topic that is absent was then left out of
@@ -621,6 +632,12 @@ const addCounts = () => el("a", {class: "fig-link", href: "#plan", "data-go": "p
 // How old a paste may get before the Overview says so. An estimate, not a rule: two weeks of practice is enough to move the counts.
 const STALE_DAYS = 14;
 const daysSince = iso => { const n = dayNumber(iso); return n === null ? null : Math.max(0, Math.floor(Date.now() / 864e5) - n); };
+// What the button on Overview is called. "Refresh" only when a press really reads the same counts again: a
+// username is known and the counts on screen are the person's own. Otherwise it is an import, as on the card.
+function paintRefresh() {
+  const btn = $("ovRefresh");
+  if (!isBusy(btn)) btn.textContent = view && lcKnown() && ownCounts() ? "Refresh from LeetCode" : "Import from LeetCode";
+}
 function renderOverview() {
   const {rep, rows, fix} = view, N = rows.length, k = byKind(rows);
   const total = sum(rows, r => r.target), covered = sum(rows, r => r.cov), missing = total - covered;
@@ -633,6 +650,7 @@ function renderOverview() {
     : `From your last paste${when}: ${plural(read, "topic", "topics")} read`;
   // Where the import is on, one press reads the counts again (never by itself). Where it is off, the way is the card.
   $("ovRefresh").hidden = !lc.enabled; $("ovUpdate").hidden = !!lc.enabled;
+  paintRefresh();
   // Two things the whole report rests on and nothing else on the page says: the numbers are the example's, or they are old.
   const again = text => el("a", {href: "#plan", "data-go": "plan", "data-anchor": lc.enabled ? "lcUser" : "skills"}, text);
   const old = "so problems solved since then are not counted.";
@@ -709,7 +727,9 @@ function renderOverview() {
       el("figcaption", {class: "vh"}, `Easy ${d.Easy}, Medium ${d.Medium}, Hard ${d.Hard}. Medium and Hard together are ${pct(d.Medium + d.Hard, all)} percent.`), bar,
       el("div", {class: "emh-keys"}, ...parts.map(([cls, n, name]) => el("div", {class: "emh-k " + cls}, el("b", null, String(n)), el("span", null, el("i"), name))))),
       el("p", {class: "note cov-foot2"}, "Medium and Hard together: ", el("b", {class: "num"}, pct(d.Medium + d.Hard, all) + "%"), ` (${d.Medium + d.Hard} of ${all}).`));
-  } else $("emhBody").replaceChildren(el("p", {class: "note"}, "No difficulty counts saved. An import from LeetCode brings them. For a paste, type your Easy, Medium and Hard counts under \u201CSolved by difficulty\u201D in ",
+  } else $("emhBody").replaceChildren(el("p", {class: "note"}, "No difficulty counts saved. ",
+    // Where the import is switched off there is no import to speak of.
+    lcInfo().enabled ? "An import from LeetCode brings them. For a paste, type" : "Type", " your Easy, Medium and Hard counts under \u201CSolved by difficulty\u201D in ",
     el("a", {href: "#plan", "data-go": "plan", "data-anchor": "easy"}, "Your plan"), " to see this."));
 
   // Solved outside your goal: what the saved counts hold that this goal does not ask for.
@@ -1668,10 +1688,14 @@ async function importSkills(name, say) {
     if (asked !== epoch) e.shown = true;
     if (e.shown) throw e;
     say("");
-    const f = lcFailure(e);
+    const f = lcFailure(e, ownCounts());
     if (f) {
       if (f.code === "unknown_user") lcStore("");   // a name LeetCode does not know is not worth remembering
-      showImportFailure(f, name); e.shown = true; throw e;
+      // Only a wait: one line where the person is (the card's status line, or a toast on Overview). Nothing
+      // opens, the view does not change and the keyboard stays where it was.
+      if (f.calm) say(`${f.reason} ${f.next}`);
+      else showImportFailure(f, name);
+      e.shown = true; throw e;
     }
     // No reason from our server: it did not answer, or the connection is gone. Whether the import ran is not known.
     if (unsure(e)) e.message = "We could not confirm that the import ran: the server did not answer. Try again in a minute.";
@@ -1714,10 +1738,11 @@ $("ovRefresh").addEventListener("click", async () => {
     setMsg("lcMsg", "Type your LeetCode username, then press the button next to it.");
     return;
   }
-  busy(btn, true, "Refreshing");
+  busy(btn, true, ownCounts() ? "Refreshing" : "Importing");
   try { const done = await importSkills(name, text => { if (text) toast(text); }); if (done) toast(done); }
   catch (e) { if (!e.shown) toast(e.message); }
   busy(btn, false);
+  paintRefresh();   // the label was left alone while the button was busy
 });
 // The link to the profile follows the box, and a mark from a failed import leaves when the name is edited.
 $("lcUser").addEventListener("input", () => { setMsg("lcMsg", ""); if ($("lcUser").hasAttribute("aria-invalid")) setErr("lcUserErr", "", "lcUser"); });
@@ -1727,6 +1752,8 @@ $("lcUser").addEventListener("change", () => { const p = lcProfile($("lcUser").v
 function paintCard(rep) {
   const on = !!(rep.leetcode_import && rep.leetcode_import.enabled);
   $("lcForm").hidden = !on; $("lcIntro").hidden = !on; $("lcLimits").hidden = !on; $("lcOff").hidden = on; $("pasteToggle").hidden = !on;
+  // Sentences of the paste by hand that speak of the username box or of an import: not said where there is neither.
+  $("findStep1Box").hidden = !on; $("diffWhyImport").hidden = !on;
   showPaste(!on); $("findGuide").open = false; clearImportFailure();
   const name = on ? lcKnown() : "";
   $("lcUser").value = name; paintLc(name);
@@ -1842,6 +1869,7 @@ function resetApp() {
   // The skills card: the username leaves the page (it stays in this browser's storage unless the person signed out or deleted the account).
   paintLc(""); showPasteCheck(null); $("findGuide").open = false; setErr("lcUserErr", ""); setMsg("lcMsg", "");
   clearImportFailure(); showPaste(false); $("lcForm").hidden = false; $("lcIntro").hidden = false; $("lcLimits").hidden = false; $("lcOff").hidden = true; $("pasteToggle").hidden = false;
+  $("findStep1Box").hidden = false; $("diffWhyImport").hidden = false; $("ovRefresh").textContent = "Refresh from LeetCode";
   $("ovRefresh").hidden = false; $("ovUpdate").hidden = true; lcRunning = false;
   closeMenu();
   if ($("deleteDialog").open) $("deleteDialog").close();

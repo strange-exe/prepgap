@@ -618,7 +618,7 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .lc-fail:empty { display: none; }
 .lc-fail-t { color: var(--ink); font-weight: 600; }
 .lc-fail a { color: var(--ink); font-weight: 550; text-decoration: underline; text-decoration-color: var(--hair-2); text-underline-offset: 3px; white-space: nowrap; }
-.lc-fail a .ico { width: 13px; height: 13px; margin-left: 3px; vertical-align: -2px; }
+.lc-fail a .ico { display: inline-block; width: 13px; height: 13px; margin-left: 3px; vertical-align: -2px; }
 .lc-limits { max-width: 66ch; line-height: 1.5; }
 .lc-alt { gap: 8px 10px; }
 .paste-box { min-width: 0; padding-top: 18px; border-top: 1px solid var(--hair); }
