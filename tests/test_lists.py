@@ -22,6 +22,7 @@ import support
 from lc_fake import FakeLeetCode
 from prepgap import lccache, leetcode, web
 from prepgap.goals import PRESETS, Profile, base_goal
+from prepgap import store as store_module
 from prepgap.store import USER_TABLES
 from test_auth import PW, Base
 from test_leetcode import MARK, http_error
@@ -144,7 +145,7 @@ class DailyRouteTest(ListBase):
         for failure in (http_error(403), http_error(500), TimeoutError(MARK), b"{" + MARK.encode(),
                         lc_fake.daily("2026-12-23", "BAD SLUG"), {"data": {"activeDailyCodingChallengeQuestion": None}}):
             with self.subTest(failure=str(failure)[:40]):
-                self.clock += lccache.PAUSE_REFUSED + lccache.RETRY_GAP
+                self.clock += 2 * DAY                             # past every wait the failure before left behind
                 with self.fake(daily=failure) as lc, self.assertLogs("prepgap", "WARNING") as logs:
                     r = self.a.get(DAILY)
                 self.assertEqual((r.status_code, r.json()), (200, UNAVAILABLE))        # 200: nothing for the console, nothing to retry
@@ -343,6 +344,78 @@ class ProblemsRouteTest(ListBase):
             got = self.get(self.a, topic="Array").json()
             self.assertEqual(lc.count(), 0)
         self.assertEqual(([p["slug"] for p in got["problems"]], got["problems"][0]["tags"], got["total"]), (["made-up-ok"], ["Array"], None))
+
+
+class ADayWithoutAnAnswerTest(ListBase):
+    """What the page promises ("about once a day; fewer tries while LeetCode
+    does not answer") measured through the routes: one signed-in user looks
+    at the daily problem and two topics every twenty minutes for 24 hours (tests/test_lccache.py does the same
+    against the cache itself every 30 seconds)."""
+
+    def a_day_of_views(self, lc):
+        before = lc.count()
+        for _ in range(DAY // 1200):
+            self.a.get(DAILY)
+            self.a.get(PROBLEMS, params={"topic": "Array"})
+            self.b.get(PROBLEMS, params={"topic": "Trie"})
+            self.clock += 1200
+        return lc.count() - before
+
+    def test_refused_all_day(self):
+        with self.fake(daily=http_error(403), tags=http_error(403), problems=http_error(403)) as lc, \
+                self.assertLogs("prepgap", "WARNING"):
+            self.assertLessEqual(self.a_day_of_views(lc), 4)          # it was 96
+            self.assertLessEqual(self.a_day_of_views(lc), 2)          # the second day
+            self.assertEqual(self.a.get(DAILY).json(), UNAVAILABLE)
+
+    def test_failing_all_day(self):
+        with self.fake(daily=http_error(500), tags=http_error(500), problems=http_error(500)) as lc, \
+                self.assertLogs("prepgap", "WARNING"):
+            self.assertLess(self.a_day_of_views(lc), 10)              # it was 576
+            self.assertLessEqual(self.a_day_of_views(lc), 2)
+
+    def test_the_daily_problem_naming_another_day_all_day(self):
+        with self.fake(daily=lc_fake.daily("2026-12-01")) as lc:
+            self.a_day_of_views(lc)
+            self.assertLessEqual(lc.count("daily"), 7)                # it was 24; this run crosses one midnight
+            self.assertEqual((lc.count("tags"), lc.count("problems")), (1, 2))     # the lists are not held back by it
+            self.assertEqual(self.a.get(DAILY).json()["stale"], True)
+
+    def test_a_refused_daily_problem_does_not_keep_the_lists_from_being_renewed(self):
+        with self.fake(daily=http_error(403)) as lc, self.assertLogs("prepgap", "WARNING"):
+            self.a_day_of_views(lc)
+            self.assertLessEqual(lc.count("daily"), 6)
+            self.assertEqual((lc.count("tags"), lc.count("problems")), (1, 2))
+            self.assertTrue(self.a.get(PROBLEMS, params={"topic": "Array"}).json()["available"])
+
+    def test_when_leetcode_answers_again_the_lists_come_back_within_the_day(self):
+        with self.fake(daily=http_error(403), tags=http_error(403), problems=http_error(403)) as lc, \
+                self.assertLogs("prepgap", "WARNING"):
+            self.a_day_of_views(lc)
+            self.a_day_of_views(lc)
+        with self.fake() as lc:
+            self.a_day_of_views(lc)
+            self.assertEqual(self.a.get(DAILY).json()["stale"], False)
+            self.assertTrue(self.a.get(PROBLEMS, params={"topic": "Array"}).json()["available"])
+
+
+class TheCacheTableIsBoundedTest(ListBase):
+    def test_tags_that_leetcode_no_longer_lists_do_not_pile_up(self):
+        week = lambda n: lc_fake.tags([(f"Made Up {n} {i}", f"made-up-{n}-{i}") for i in range(6)])
+        with mock.patch.object(store_module, "CACHE_MAX_ROWS", 8), mock.patch.object(web, "LC_MAX_GLOBAL", 1000):
+            for n in range(3):                                # three weeks, each with a different tag list
+                visitor = self.signup(f"visitor{n}")          # a session lasts 14 days: a new one each week
+                with self.fake(tags=week(n)) as lc:
+                    for i in range(6):
+                        self.clock += 60
+                        got = visitor.get(PROBLEMS, params={"topic": f"made-up-{n}-{i}"}).json()
+                        self.assertEqual((got["available"], got["topic"]["slug"]), (True, f"made-up-{n}-{i}"))
+                    self.assertEqual((lc.count("tags"), lc.count("problems")), (1, 6))
+                self.clock += web.LC_TAGS_AGE
+            keys = [k for (k,) in self.store._read("SELECT key FROM lc_cache ORDER BY key", ())]
+            self.assertEqual(len(keys), 8)
+            self.assertIn("tags", keys)
+            self.assertEqual([k for k in keys if k.startswith("problems:made-up-2-")], [f"problems:made-up-2-{i}" for i in range(6)])
 
 
 class NothingFetchedOnAViewTest(ListBase):

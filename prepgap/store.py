@@ -49,9 +49,10 @@ USER_TABLES = ("profile", "cf_handle", "cf_sync", "avatars", "skills", "lc_impor
 # --- the shared copy of public LeetCode lists (lc_cache, lc_problem) -----------
 # Bounds on what is kept. All PROVISIONAL: sized from what the items are, not measured.
 CACHE_MAX_PAYLOAD = 128 * 1024    # characters of JSON in one item. A topic's 50 problems are about 15 kB.
-CACHE_MAX_ROWS = 400              # items. The keys are a closed set: the daily problem, the tags, one per tag.
+CACHE_MAX_ROWS = 400              # items: the daily problem, the tags, one list per tag. cache_claim holds the bound.
 CACHE_MAX_PROBLEMS = 10_000       # problems known by slug. 200 tags x 50 problems is the most that can be named.
 CACHE_PAUSE_KEY = "!pause"        # not an item: its `attempted` is the time until which nothing is refreshed
+CACHE_TOPIC_PREFIX = "problems:"  # the keys of the topic lists: the only rows dropped to make room (cache_claim)
 
 
 def _now() -> str:
@@ -581,21 +582,47 @@ class Store:
             item = None
         return {"payload": item, "fetched": fetched if item is not None else None, "attempted": attempted}
 
-    def cache_claim(self, key: str, now: int, wait_failed: int, wait_ok: int,
-                    cap: tuple[str, int, int]) -> str | None:
+    @staticmethod
+    def _cache_items(tx) -> int:
+        # The pause row is not an item and is not counted: the table holds at most CACHE_MAX_ROWS + 1 rows.
+        return tx.query("SELECT COUNT(*) FROM lc_cache WHERE key <> ?", (CACHE_PAUSE_KEY,))[0][0]
+
+    def cache_state(self, key: str) -> dict | None:
+        """{"attempted", "failures", "hold"} of a row (also the pause row), or
+        None: what cache_claim decides on. For tests and diagnostics."""
+        rows = self._read("SELECT attempted, failures, hold FROM lc_cache WHERE key = ?", (key,))
+        return dict(zip(("attempted", "failures", "hold"), rows[0])) if rows else None
+
+    def cache_claim(self, key: str, now: int, wait, cap: tuple[str, int, int]) -> tuple[str | None, int, int]:
         """Take the right to ask LeetCode for `key` now, or say why not.
 
-        None means: claimed. The claim is recorded (`attempted` = now) before
-        the request goes out, in the same transaction as the three checks, so
-        of two workers that find the item old only one asks:
+        The answer is (refusal, n, m). `refusal` None means: claimed, and
+        then `n` is how many attempts in a row, this one included, have been
+        made for the item since it was last renewed, and `m` how many
+        attempts in a row (for any item) LeetCode has left unanswered before
+        this one. The caller works out from them how long to wait after a
+        failure (lccache.py holds those rules; this method only records).
+
+        The claim is recorded before the request goes out, in the same
+        transaction as the checks, so of two workers that find the item old
+        only one asks. Recorded are `attempted` = now, `failures` = n and
+        `hold` = now + wait(n): until the caller reports back (cache_store,
+        cache_pause) the item is treated as one whose attempt failed, which
+        is right for an attempt still running in another worker and for a
+        worker that died before it could report.
           "paused"  every refresh is on hold after a failure (cache_pause);
-          "recent"  this item was asked for less than `wait_failed` seconds
-                    ago (an attempt that failed, or one still running in
-                    another worker), or less than `wait_ok` seconds ago and
-                    answered;
+          "recent"  this item is not to be asked for before its `hold` time
+                    (an attempt that failed, one still running, or one that
+                    was answered without making the item fresh);
+          "full"    the key has no row and the table holds CACHE_MAX_ROWS
+                    items, none of which could be dropped (see below);
           "capped"  the app-wide limit on requests to LeetCode is full. `cap`
                     is (key, limit, window) in auth_events, the same counter
                     the import by username takes a slot from.
+        A new key in a full table: the "problems:" row that was asked for
+        longest ago is dropped to make room (a topic tag LeetCode no longer
+        lists leaves such a row behind). The daily problem, the tag list and
+        the pause row are never dropped.
         On Postgres the check and the record are made indivisible by a named
         lock. On SQLite the transaction starts with a write (see below), so
         it holds the file's write lock while it reads, also against another
@@ -612,33 +639,48 @@ class Store:
                 # connections could both claim. This statement removes no row
                 # (a key is never NULL); it is here to take the write lock first.
                 tx.execute("DELETE FROM lc_cache WHERE key IS NULL")
-            pause = tx.query("SELECT attempted FROM lc_cache WHERE key = ?", (CACHE_PAUSE_KEY,))
+            pause = tx.query("SELECT attempted, failures FROM lc_cache WHERE key = ?", (CACHE_PAUSE_KEY,))
+            unanswered = pause[0][1] if pause else 0
             if pause and now < pause[0][0]:
-                return "paused"
-            row = tx.query("SELECT fetched, attempted FROM lc_cache WHERE key = ?", (key,))
-            if row:
-                fetched, attempted = row[0]
-                answered = fetched is not None and fetched >= attempted
-                if now - attempted < (wait_ok if answered else wait_failed):
-                    return "recent"
+                return "paused", 0, unanswered
+            row = tx.query("SELECT failures, hold FROM lc_cache WHERE key = ?", (key,))
+            if row and now < row[0][1]:
+                return "recent", row[0][0], unanswered
             count = tx.query("SELECT COUNT(*) FROM auth_events WHERE key = ? AND ts > ?",
                              (cap_key, now - cap_window))[0][0]
             if count >= cap_limit:
-                return "capped"
+                return "capped", row[0][0] if row else 0, unanswered
+            if not row and self._cache_items(tx) >= CACHE_MAX_ROWS:
+                # substr(), not LIKE: no wildcard is involved.
+                oldest = tx.query("SELECT key FROM lc_cache WHERE substr(key, 1, ?) = ? ORDER BY attempted, key LIMIT 1",
+                                  (len(CACHE_TOPIC_PREFIX), CACHE_TOPIC_PREFIX))
+                if not oldest:
+                    return "full", 0, unanswered
+                tx.execute("DELETE FROM lc_cache WHERE key = ?", (oldest[0][0],))
+            n = (row[0][0] if row else 0) + 1
             tx.execute("INSERT INTO auth_events (key, ts) VALUES (?, ?)", (cap_key, now))
-            tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted) VALUES (?, NULL, NULL, ?) "
-                       "ON CONFLICT(key) DO UPDATE SET attempted = excluded.attempted", (key, now))
-            return None
+            tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted, failures, hold) "
+                       "VALUES (?, NULL, NULL, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET "
+                       "attempted = excluded.attempted, failures = excluded.failures, hold = excluded.hold",
+                       (key, now, n, now + int(wait(n))))
+            return None, n, unanswered
         return self._db.run(claim)
 
-    def cache_store(self, key: str, payload, at: int, problems: dict[str, dict] | None = None) -> bool:
+    def cache_store(self, key: str, payload, at: int, problems: dict[str, dict] | None = None,
+                    hold: int = 0) -> bool:
         """Keep an answer: the item itself, and every problem it names
         ({slug: {"title", "difficulty", "paid_only", "tags", "number"}}).
 
         False, with nothing stored, when the item is larger than
-        CACHE_MAX_PAYLOAD. `at` is the time of the claim, so `fetched` equals
-        `attempted` and cache_claim reads the attempt as answered. One
-        transaction: the list and the problems it names arrive together."""
+        CACHE_MAX_PAYLOAD (the hold the claim set then stands). `at` is the
+        time of the claim. `hold` 0 says the answer made the item fresh: its
+        count of attempts starts again at 0. Any other value is the time
+        before which the item is not to be asked for again although
+        LeetCode answered (the daily problem while LeetCode names another
+        day); the count is kept, so that the caller can make those waits
+        grow. Either way LeetCode answered, so the count of unanswered
+        attempts on the pause row starts again. One transaction: the list
+        and the problems it names arrive together."""
         text = json.dumps(payload)
         if len(text) > CACHE_MAX_PAYLOAD:
             return False
@@ -646,13 +688,19 @@ class Store:
         def save(tx):
             self._lock_keys(tx, ["lc-cache"])
             if not tx.query("SELECT 1 FROM lc_cache WHERE key = ?", (key,)):
-                # Cannot happen through lccache (cache_claim made the row);
-                # the bound holds for any other caller too.
-                if tx.query("SELECT COUNT(*) FROM lc_cache", ())[0][0] >= CACHE_MAX_ROWS:
+                # Not through lccache (cache_claim made the row, and it is
+                # where room is made); the bound holds for any other caller too.
+                if self._cache_items(tx) >= CACHE_MAX_ROWS:
                     return False
-            tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted) VALUES (?, ?, ?, ?) "
-                       "ON CONFLICT(key) DO UPDATE SET payload = excluded.payload, fetched = excluded.fetched, "
-                       "attempted = excluded.attempted", (key, text, at, at))
+                tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted, failures, hold) "
+                           "VALUES (?, NULL, NULL, ?, 1, 0)", (key, at))
+            if hold:
+                tx.execute("UPDATE lc_cache SET payload = ?, fetched = ?, attempted = ?, hold = ? WHERE key = ?",
+                           (text, at, at, hold, key))
+            else:
+                tx.execute("UPDATE lc_cache SET payload = ?, fetched = ?, attempted = ?, hold = 0, failures = 0 "
+                           "WHERE key = ?", (text, at, at, key))
+            tx.execute("UPDATE lc_cache SET failures = 0 WHERE key = ?", (CACHE_PAUSE_KEY,))
             if problems:
                 room = CACHE_MAX_PROBLEMS - tx.query("SELECT COUNT(*) FROM lc_problem", ())[0][0]
                 for slug in sorted(problems):
@@ -668,14 +716,24 @@ class Store:
             return True
         return self._db.run(save)
 
-    def cache_pause(self, until: int) -> None:
-        """Hold every refresh until `until` (a later time already set is kept)."""
+    def cache_pause(self, until: int, unanswered: int | None = None, key: str | None = None,
+                    hold: int | None = None) -> None:
+        """Hold every refresh until `until` (a later time already set is
+        kept). `unanswered`, when given, is recorded as the number of
+        attempts in a row that LeetCode has left unanswered (cache_claim
+        hands it back as `m`). `key` and `hold`: that item is not asked for
+        before `hold` (a later time already set is kept)."""
         def pause(tx):
             self._lock_keys(tx, ["lc-cache"])
-            row = tx.query("SELECT attempted FROM lc_cache WHERE key = ?", (CACHE_PAUSE_KEY,))
-            if not row or row[0][0] < until:
-                tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted) VALUES (?, NULL, NULL, ?) "
-                           "ON CONFLICT(key) DO UPDATE SET attempted = excluded.attempted", (CACHE_PAUSE_KEY, until))
+            row = tx.query("SELECT attempted, failures FROM lc_cache WHERE key = ?", (CACHE_PAUSE_KEY,))
+            later = until if not row or row[0][0] < until else row[0][0]
+            count = unanswered if unanswered is not None else (row[0][1] if row else 0)
+            tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted, failures, hold) "
+                       "VALUES (?, NULL, NULL, ?, ?, 0) ON CONFLICT(key) DO UPDATE SET "
+                       "attempted = excluded.attempted, failures = excluded.failures",
+                       (CACHE_PAUSE_KEY, later, count))
+            if key is not None and hold is not None:
+                tx.execute("UPDATE lc_cache SET hold = ? WHERE key = ? AND hold < ?", (hold, key, hold))
         self._db.run(pause)
 
     def known_problems(self, slugs) -> dict[str, dict]:

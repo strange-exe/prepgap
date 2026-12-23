@@ -473,11 +473,11 @@ class LcCacheMigrationTest(unittest.TestCase):
         for table in ("lc_cache", "lc_problem"):
             self.assertNotIn("user", d.columns(table))
             self.assertNotIn(table, USER_TABLES)
-        self.assertEqual(migrations.apply(d), [5])
+        self.assertEqual(migrations.apply(d), list(range(5, len(migrations.MIGRATIONS) + 1)))
         store = Store(**kw)
         self.addCleanup(store.close)
         self.assertIsNone(store.cache_get("daily"))
-        self.assertIsNone(store.cache_claim("daily", 1000, 600, 600, ("lc-global", 30, 60)))
+        self.assertEqual(store.cache_claim("daily", 1000, lambda n: 600, ("lc-global", 30, 60)), (None, 1, 0))
         self.assertTrue(store.cache_store("daily", {"date": "2026-01-01"}, 1000, {"made-up-problem": {"title": "Made Up"}}))
         self.assertEqual(store.cache_get("daily"), {"payload": {"date": "2026-01-01"}, "fetched": 1000, "attempted": 1000})
         self.assertEqual(store.known_problems(["made-up-problem", "another"]), {"made-up-problem": {"title": "Made Up"}})
@@ -485,6 +485,34 @@ class LcCacheMigrationTest(unittest.TestCase):
         store.delete_user(1)
         self.assertIsNotNone(store.cache_get("daily"))
         self.assertEqual(len(store.known_problems(["made-up-problem"])), 1)
+
+    def test_the_back_off_columns_are_added_and_no_row_changes(self):
+        kw, d, _ = self.upgraded()
+        self.assertEqual(migrations.apply(d, upto=5), [4, 5])
+        rows = [("daily", '{"date": "2026-01-01"}', 1000, 1000), ("problems:array", None, None, 2000), ("!pause", None, None, 3000)]
+        for row in rows:
+            d.run(lambda tx, row=row: tx.execute(
+                "INSERT INTO lc_cache (key, payload, fetched, attempted) VALUES (?, ?, ?, ?)", row))
+        before = dump(d, skip=("schema_migrations",))
+        self.assertEqual(migrations.apply(d, upto=6), [6])
+        self.assertEqual(migrations.MIGRATIONS[5][:2], (6, "lc-backoff"))
+        after = dump(d, skip=("schema_migrations",))
+        self.assertEqual({t: after[t] for t in before if t != "lc_cache"}, {t: before[t] for t in before if t != "lc_cache"})
+        self.assertEqual(after["lc_cache"], (["key", "payload", "fetched", "attempted", "failures", "hold"],
+                                             sorted((r + (0, 0) for r in rows), key=repr)))
+        # A build from before the migration still writes its four columns (it keeps serving during a deploy).
+        d.run(lambda tx: tx.execute("INSERT INTO lc_cache (key, payload, fetched, attempted) VALUES (?, NULL, NULL, ?) "
+                                    "ON CONFLICT(key) DO UPDATE SET attempted = excluded.attempted", ("tags", 4000)))
+        store = Store(**kw)
+        self.addCleanup(store.close)
+        self.assertEqual(store.cache_state("tags"), {"attempted": 4000, "failures": 0, "hold": 0})
+        # Rows from before: the copy is still served, nothing is on hold, and the pause that was set still counts.
+        self.assertEqual(store.cache_get("daily")["payload"], {"date": "2026-01-01"})
+        cap = ("lc-global", 30, 60)
+        self.assertEqual(store.cache_claim("daily", 2999, lambda n: 600, cap), ("paused", 0, 0))
+        self.assertEqual(store.cache_claim("daily", 3000, lambda n: 600, cap), (None, 1, 0))
+        self.assertEqual(store.cache_state("daily"), {"attempted": 3000, "failures": 1, "hold": 3600})
+        self.assertNotIn("user", d.columns("lc_cache"))
 
     def test_the_table_of_import_marks_is_added_and_no_row_changes(self):
         kw, d, before = self.upgraded()

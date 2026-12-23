@@ -161,6 +161,15 @@ MIGRATIONS = [
     # the import's doing". A new table: `progress` itself is not touched.
     (5, "lc-marked", 'CREATE TABLE lc_marked ("user" TEXT NOT NULL, slug TEXT NOT NULL, submitted BIGINT NOT NULL, '
                      'marked TEXT NOT NULL, PRIMARY KEY ("user", slug));'),
+    # How long an item of the shared copy is left alone while LeetCode does
+    # not answer (lccache.py has the rules):
+    #   failures  attempts in a row since the item was last renewed; on the
+    #             pause row, attempts in a row that LeetCode left unanswered.
+    #   hold      the time (seconds since 1970) before which the item is not
+    #             asked for again; 0 for none.
+    # Two columns with a constant default: a build without them keeps working.
+    (6, "lc-backoff", 'ALTER TABLE lc_cache ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;'
+                      'ALTER TABLE lc_cache ADD COLUMN hold BIGINT NOT NULL DEFAULT 0;'),
 ]
 
 

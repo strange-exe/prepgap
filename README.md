@@ -78,9 +78,9 @@ else, with one of four fixed query texts (`QUERY_IMPORT`, `QUERY_DAILY`,
 | What | When LeetCode is asked | Kept |
 | --- | --- | --- |
 | The solved counts of one username by topic and by difficulty, and the titles of its most recent accepted submissions (20 at most) | Once each time a signed-in person presses Import or Refresh for a username they typed (`POST /api/me/leetcode/import`) | The counts as a skills snapshot of that account; a "solved" mark for each listed problem prepgap knows |
-| Today's daily problem: date, title, slug, difficulty, paid-only flag, tag names | At most once per UTC day for the whole server, when a signed-in user's page asks for it and the stored copy names another day (`GET /api/me/leetcode/daily`) | One shared copy |
-| The first 50 problems of one topic tag: title, slug, number, difficulty, paid-only flag, tag names | At most once a day per topic for the whole server, when a signed-in user asks for that topic and the copy is older (`GET /api/me/leetcode/problems`) | One shared copy per topic, paid-only problems left out |
-| The names and slugs of the topic tags | At most once a week for the whole server, on the same route | One shared copy; until it exists the seed `data/leetcode_tags.json` is used |
+| Today's daily problem: date, title, slug, difficulty, paid-only flag, tag names | Once per UTC day for the whole server while LeetCode answers, when a signed-in user's page asks for it and the stored copy names another day (`GET /api/me/leetcode/daily`). While LeetCode refuses or fails: see "After a failure" below | One shared copy |
+| The first 50 problems of one topic tag: title, slug, number, difficulty, paid-only flag, tag names | Once a day per topic for the whole server while LeetCode answers, when a signed-in user asks for that topic and the copy is older (`GET /api/me/leetcode/problems`) | One shared copy per topic, paid-only problems left out |
+| The names and slugs of the topic tags | Once a week for the whole server while LeetCode answers, on the same route | One shared copy; until it exists the seed `data/leetcode_tags.json` is used |
 
 What all four are limited to, each point held by a test in
 `tests/test_leetcode.py`, `tests/test_leetcode_lists.py`,
@@ -175,16 +175,29 @@ LeetCode (see "Practice: the daily problem and more problems").
   (`Store.cache_claim`), so a second worker that finds the same copy old does
   not ask as well. Checked with two threads and with two caches on one
   database.
-- **After a failure LeetCode is left alone.** The same item is not asked for
-  again for 10 minutes, no item at all for 2 minutes, and after a refusal
-  (403, 429, a bot-check page) no item for 15 minutes. If LeetCode answers
-  but still names yesterday's daily problem, it is asked again after an hour
-  (an attempt made before the UTC day began does not hold today's back).
+- **After a failure LeetCode is left alone, longer each time.** The waits
+  are kept in the database (migration 6), so they hold across restarts and
+  worker processes. After an attempt that got no usable answer, no item is
+  asked for during 10 minutes; after a refusal (403, 429, a bot-check page)
+  during 2 hours. Each further failure in a row doubles that pause, up to
+  12 hours; the first answer of any kind ends the doubling. The item that
+  was asked for waits twice the pause (24 hours at most), so the first try
+  after a pause goes to another list that is wanted and one failing item
+  does not hold the others back. Counted over a day of constant page views
+  (`BackOffTest` in `tests/test_lccache.py`, `ADayWithoutAnAnswerTest` in
+  `tests/test_lists.py`): while LeetCode refuses, the whole server sends at
+  most 4 requests in the first 24 hours and at most 2 a day after that;
+  while it fails in another way, at most 8 in the first 24 hours and then
+  at most 2 a day. If LeetCode answers but names another day's daily
+  problem, it is asked again after an hour, twice, and then after 2, 4, 8
+  hours and so on (an answer about one UTC day does not hold back the
+  question about the next).
 - **A stale copy is served while a renewal fails**, marked `"stale": true`.
   With no copy at all the route answers `"available": false` with a fixed
   sentence and the page leaves the section out.
 - **Bounds.** One item is at most 128 kB of JSON, the cache at most 400 items
-  (the keys are a closed set: the daily problem, the tags, one per tag), and
+  (the daily problem, the tags, one list per tag; when a new tag would pass
+  the bound, the topic list asked for longest ago is dropped), and
   at most 10,000 problems are known by slug.
 - **A topic's list** is one request of 50 problems; there is no paging.
   Paid-only problems are dropped before storing. The route sends at most 20,

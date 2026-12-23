@@ -1310,8 +1310,8 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             return list_error("not_available")
         item = cache.get("daily", daily_item,
                          lambda payload, fetched, now: isinstance(payload, dict) and payload.get("date") == utc_day(now),
-                         # An attempt made before this UTC day began does not hold today's back.
-                         recheck=max(1, min(LC_DAILY_RECHECK, auth.now() % 86400)),
+                         # An answer about one UTC day does not hold back the question about the next.
+                         recheck=LC_DAILY_RECHECK, recheck_by=(auth.now() // 86400 + 1) * 86400,
                          problems=lambda payload: {payload["slug"]: payload["problem"]})
         payload = item.payload if isinstance(item.payload, dict) else {}
         slug, m, day = payload.get("slug"), meta(payload.get("problem")), payload.get("date")
