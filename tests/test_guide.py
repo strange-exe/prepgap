@@ -1,4 +1,4 @@
-"""The paste guide: "Where do I find this?", the sketch, the link to LeetCode
+"""The paste guide: "Where do I find this?", the screenshot, the link to LeetCode
 and the note after a paste that looks cut short.
 
 Three kinds of test. Markup guards read the page's own files (as tests/test_ux.py
@@ -62,9 +62,12 @@ class GuideMarkupTest(unittest.TestCase):
         self.assertIn("usually in the left column", text)
         # No positions in pixels, and no claim to be LeetCode's own instructions.
         self.assertNotRegex(text, r"\d\s*px|pixels")
-        self.assertNotRegex(self.guide, r"(?i)official|partner|affiliat")
-        # Nobody on this project has looked at the page (the no-request rule), so a detail of its layout
-        # is said as what is usual or what may happen, never flatly.
+        # No claim of a tie to LeetCode. The one sentence that denies it is allowed, and must be there once.
+        denial = "prepgap is not affiliated with LeetCode."
+        self.assertEqual(self.guide.count(denial), 1)
+        self.assertNotRegex(self.guide.replace(denial, ""), r"(?i)official|partner|affiliat")
+        # The layout is known from one set of screenshots only (code never requests the page), so a detail
+        # of it is said as what is usual or what may happen, never flatly.
         self.assertIn("A group may be cut short until you press its &ldquo;Show more&rdquo;.", text)
         self.assertNotIn("Each one is cut short", text)
         self.assertNotIn("profile summary", self.guide)
@@ -84,45 +87,34 @@ class GuideMarkupTest(unittest.TestCase):
         # With its markers off, a list keeps being a list for every screen reader only if it says so.
         self.assertIn('<ol class="find-steps" id="findSteps" role="list">', self.guide)
 
-    def test_the_sketch_is_an_original_inline_drawing_with_a_text_alternative(self):
+    def test_the_picture_is_a_local_screenshot_with_a_text_alternative(self):
         fig = block(self.guide, '<figure class="find-fig">', "</figure>")
-        svg = block(fig, "<svg", "</svg>")
-        self.assertIn('role="img" aria-labelledby="findFigT findFigD"', svg)
-        self.assertIn('<title id="findFigT">', svg)
-        self.assertRegex(svg, r'<desc id="findFigD">[^<]*Marker 1[^<]*Marker 2[^<]*Marker 3[^<]*Show more')
-        # Drawn here from plain shapes: no picture file, no embedded image, nothing fetched.
-        self.assertNotRegex(svg, r"(?i)<image|<use|href=|url\(|data:|<foreignObject")
-        self.assertNotIn("<img", fig)
-        # Colour comes from classes and tokens only.
-        self.assertNotRegex(svg, r"""(?i)\sstyle=|\sfill=|\sstroke=|#[0-9a-f]{3,8}\b|rgb""")
-        # It says it is a sketch, in the caption and in the description.
-        self.assertIn("A sketch, not LeetCode&rsquo;s real page.", fig)
-        self.assertIn("Not a picture of LeetCode", svg)
-        # The markers are numbers as well as a colour.
-        self.assertEqual(re.findall(r'<text class="g-num"[^>]*>(\d)</text>', svg), ["1", "2", "3"])
+        img = re.search(r"<img [^>]*>", fig).group(0)
+        # Served by this site (the Content-Security-Policy allows no other picture here), with its size
+        # given so the steps do not jump when it loads.
+        self.assertIn('src="/static/skills-panel.png"', img)
+        self.assertRegex(img, r'width="\d+" height="\d+"')
+        self.assertTrue((STATIC / "skills-panel.png").is_file())
+        self.assertLess((STATIC / "skills-panel.png").stat().st_size, 60_000)
+        # The text alternative carries what the markers show, in the same order.
+        alt = re.search(r'alt="([^"]*)"', img).group(1)
+        self.assertRegex(alt, r"Marker 1[^.]*Skills.*Marker 2[^.]*Show less.*Marker 3[^.]*Show more")
+        for group in ("Advanced", "Intermediate", "Fundamental"):
+            self.assertIn(group, alt)
+        # The caption says whose page it is, and that prepgap is not part of LeetCode.
+        self.assertIn("A screenshot of a LeetCode profile, with markers added.", fig)
+        self.assertIn("prepgap is not affiliated with LeetCode.", fig)
+        self.assertIn("LeetCode may change its page.", fig)
+        self.assertEqual(re.findall(r"<b>(\d)</b>", fig), ["1", "2", "3"])
+        self.assertNotRegex(fig, r"(?i)\sstyle=|<svg")
 
-    def test_the_sketch_and_guide_take_every_colour_from_the_tokens(self):
+    def test_the_guide_takes_every_colour_from_the_tokens(self):
         rules = self.css[self.css.index("/* The paste guide"):]
-        self.assertIn(".find-fig .g-hi {", rules)
+        self.assertIn(".find-fig img {", rules)
         self.assertNotRegex(rules, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
         tokens = read("tokens.css")
         for name in set(re.findall(r"var\((--[a-z0-9-]+)\)", rules)):
             self.assertGreaterEqual(tokens.count(name + ":"), 2, f"{name} must be set in both themes")
-
-    def test_a_marker_keeps_3_to_1_at_its_edge_wherever_it_sits(self):
-        # Marker 2 lies on the tinted Skills block, where the disc alone is just under 3:1 in the dark theme.
-        # A ring in the page colour goes round every marker, so its edge is always disc against page colour.
-        self.assertIn(".find-fig .g-mark { fill: var(--acc-fill); stroke: var(--card); stroke-width: 1.5; }", self.css)
-        self.assertIn(".find-fig .g-page { fill: var(--card);", self.css)
-        self.assertIn(".find-fig .g-num { fill: var(--on-acc);", self.css)
-        for theme, t in levels.themes().items():
-            disc, page = levels.colour(t["--acc-fill"]), levels.colour(t["--card"])
-            with self.subTest(theme=theme):
-                self.assertGreaterEqual(levels.contrast(disc, page), 3.0)
-                self.assertGreaterEqual(levels.contrast(levels.colour(t["--on-acc"]), disc), 4.5)
-                # The case the ring is for: without it this pairing is the one that falls short or comes close.
-                tinted = levels.over(levels.colour(t["--acc-soft"]), page)
-                self.assertLess(levels.contrast(disc, tinted), levels.contrast(disc, page))
 
     def test_the_link_out_is_a_plain_new_tab_anchor(self):
         tag = re.search(r'<a [^>]*id="lcOpen"[^>]*>', self.card).group(0)

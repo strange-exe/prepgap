@@ -53,9 +53,11 @@ paste card ("Paste your Skills panel" in Your plan) therefore has:
 
 - **"Where do I find this?"**: six numbered steps (open your profile, look for
   the heading Skills, press every "Show more", select all three groups, copy,
-  paste), with the phone case, and a small sketch of a generic profile page.
+  paste), with the phone case, and a cropped screenshot of the Skills panel
+  with numbered markers.
   It is open until you have saved a paste of your own and closed after that.
-  The sketch is drawn for prepgap and is not a picture of LeetCode's page.
+  The screenshot shows the owner's own LeetCode profile; prepgap is not
+  affiliated with LeetCode.
 - **A link out.** "Open LeetCode" goes to `https://leetcode.com/`. Type your
   LeetCode username (optional) and it becomes "Open my LeetCode profile",
   `https://leetcode.com/u/<username>/`. It is an ordinary link you open in a
