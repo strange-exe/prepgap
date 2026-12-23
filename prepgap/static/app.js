@@ -80,6 +80,54 @@ const notInThisPaste = n => n === 1 ? "1 goal topic was not in this paste and co
 // Where to go when every target is met. More weeks would not help: targets only shrink at 8 weeks or fewer.
 const RAISE = "To see more, raise a target or add company topics in Your plan.";
 // words:end
+// guide:begin -- the rules of the paste guide. Pure functions, no page: tests/guide_harness.js runs this block under node.
+// prepgap never asks LeetCode anything, so it cannot know which names exist. A username is only used to
+// build a link the person opens: letters, digits, "_" and "-", at most 40 characters. Both the set and the
+// length are our own cautious guess (PROVISIONAL); a name outside it is refused, never repaired.
+const LC_HOME = "https://leetcode.com/";
+const LC_NAME = /^[A-Za-z0-9_-]{1,40}$/;
+// A pasted profile address: leetcode.com/u/<name>/, with or without https:// and www. The host is matched
+// from the first character, so "leetcode.com.example.org" or "leetcode.com@example.org" is another site.
+const LC_PROFILE = /^(?:https?:\/\/)?(?:www\.)?leetcode\.com\/u\/([^\/?#\s]+)\/?(?:[?#]\S*)?$/i;
+const LC_SITE = /^(?:https?:\/\/)?(?:www\.)?leetcode\.com(?:[\/?#]|$)/i;
+// lcProfile(what was typed) -> {name, url}, or {error} with a sentence for the field. Empty input is not
+// an error: it means "no username", and the link goes to LeetCode's front page.
+function lcProfile(raw) {
+  const text = String(raw == null ? "" : raw).trim();
+  if (!text) return {name: "", url: LC_HOME};
+  const own = LC_PROFILE.exec(text);
+  let name = own ? own[1] : text;
+  if (!own && LC_SITE.test(text))
+    return {error: "That LeetCode address is not a profile. A profile address looks like leetcode.com/u/your-username/. You can also type the username alone."};
+  if (!own && /[\/:.]/.test(text))
+    return {error: "That is not a LeetCode profile address, so it was not used. Type your username alone, or paste the address of your own profile: leetcode.com/u/your-username/."};
+  if (!LC_NAME.test(name))
+    return {error: "A username here can have letters, digits, _ and - only, and at most 40 characters. If yours is different, leave this empty and use Open LeetCode, then the menu under your picture."};
+  return {name, url: LC_HOME + "u/" + encodeURIComponent(name) + "/"};
+}
+// Fewer topics than this in a paste is worth a question. An estimate (PROVISIONAL): someone who has solved
+// little really does have this few, which is why the note asks and never blocks.
+const FEW_TOPICS = 6;
+const LC_GROUPS = ["Advanced", "Intermediate", "Fundamental"];
+// pasteDoubts(the pasted text, how many topics the server read) -> null, or {step, text}: why the paste
+// may be cut short and which step of the guide fixes it. It reads the text only; what is stored is not touched.
+function pasteDoubts(text, parsed) {
+  const lines = String(text).split(/\r?\n/);
+  const more = /show\s+more/i.test(text), few = parsed < FEW_TOPICS;
+  const missing = LC_GROUPS.filter(g => !lines.some(l => new RegExp("^\\W*" + g + "\\b", "i").test(l)));
+  if (!more && !few && !missing.length) return null;
+  const why = [], fix = [];
+  if (more) why.push("it contains the words \u201CShow more\u201D, so a group was probably not expanded");
+  if (missing.length === 3) why.push("it has none of the three group names (Advanced, Intermediate, Fundamental)");
+  else if (missing.length) why.push(`it has no ${missing.join(" or ")} group`);
+  if (few) why.push(parsed === 1 ? "only 1 topic was read" : `only ${parsed} topics were read`);
+  if (more || few) fix.push("press every \u201CShow more\u201D (step 3)");
+  if (missing.length) fix.push("select from the first group name to the last topic (step 4)");
+  return {step: more || few ? 3 : 4,
+    text: `This paste may be cut short: ${why.join("; ")}. It is saved as it is. If you have solved more than it shows, ${fix.join(" and ")}, then paste again.`
+      + (missing.length && !more ? " If you typed the topics yourself, you can ignore this." : "")};
+}
+// guide:end
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pct = (n, of) => of ? Math.round(100 * n / of) : 0;
 // Coverage as a whole percent. It never rounds UP to 100: "100%" is only shown when the target is met.
@@ -1187,6 +1235,7 @@ async function loadReport({fillForm = true} = {}) {
     setErr("diffErr", ""); for (const [id] of DIFF) $(id).removeAttribute("aria-invalid");
     setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("targetsMsg", ""); setErr("targetsErr", "");
     savedNote(skillsNote(rep));
+    showGuide(rep); showPasteCheck(null);
     $("handle").value = rep.cf_handle || "";
     setErr("cfErr", "", "handle"); setMsg("cfMsg", "");
     // The last sync is stored with the account: show it again instead of asking for another 8-second sync.
@@ -1334,12 +1383,23 @@ onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "s
   // What is in the box is now what is saved: say so, and stop treating it as a draft.
   skillsDraft = false;
   savedNote(view && view.rep.example_data ? skillsNote(view.rep) : `${plural(r.parsed, "topic", "topics")} saved. Paste again to replace them.`);
+  // Does the text look cut short? The save has already happened; this only says so and points at the step that fixes it.
+  const doubt = pasteDoubts(body.text, r.parsed), own = !(view && view.rep.example_data);
+  showPasteCheck(own ? doubt : null);
+  if (own) $("findGuide").open = !!doubt;
   const miss = r.missing_goal_topics.length;
   const done = `${plural(r.parsed, "topic", "topics")} read.` + (miss ? ` ${plural(miss, "goal topic", "goal topics")} not in the paste, counted as 0.` : "")
     + (r.difficulty_carried_forward ? " Difficulty counts kept from your last save." : "");
   // First run: the report now exists, so go and show it.
-  if (firstRun) { go("overview", {focus: true}); toast(done); return ""; }
-  return done;
+  if (firstRun) {
+    go("overview", {focus: true});
+    toast(done + (own && doubt ? " The paste may be cut short." : ""), own && doubt ? {action: {label: "See why", name: "See why the paste may be cut short", run: () => {
+      go("plan", {push: true, focus: false});
+      $("pasteCheck").scrollIntoView({block: "center", behavior: "auto"}); $("pasteCheckGo").focus({preventScroll: true});
+    }}} : {});
+    return "";
+  }
+  return done + (own && doubt ? " It may be cut short: see the note under the box." : "");
 });
 
 let cfTimer;
@@ -1380,7 +1440,7 @@ $("retry").addEventListener("click", async () => {
 for (const [id, err] of [["loginUser", "loginUserErr"], ["loginPass", "loginPassErr"], ["signupUser", "signupUserErr"], ["signupPass", "signupPassErr"], ["deletePass", "deleteErr"], ["deleteUser", "deleteUserErr"],
     ["skills", "skillsErr"], ["handle", "cfErr"], ["weeks", "weeksErr"], ["easy", "diffErr"], ["medium", "diffErr"], ["hard", "diffErr"]])
   $(id).addEventListener("input", () => { if ($(id).hasAttribute("aria-invalid")) setErr(err, "", id); });
-$("skills").addEventListener("input", () => { $("exampleTag").hidden = true; skillsDraft = !!$("skills").value.trim(); savedNote($("skillsSaved").textContent); });
+$("skills").addEventListener("input", () => { showPasteCheck(null); $("exampleTag").hidden = true; skillsDraft = !!$("skills").value.trim(); savedNote($("skillsSaved").textContent); });
 
 // Example data: the text of data/skills_sample.txt. It only fills the form;
 // nothing is stored until the user presses "Save paste".
@@ -1396,6 +1456,66 @@ $("example").addEventListener("click", () => {
   setMsg("skillsMsg", "Example filled in. Nothing is saved until you press Save paste.");
   $("saveSkills").focus();
 });
+
+// ---- the paste guide ----------------------------------------------------------
+// "Where do I find this?" is a <details>: open for someone who has not pasted their own panel yet,
+// closed for someone who has, so a returning user's paste box stays near the top of a phone screen.
+// The username lives in this browser only, next to the name of the prepgap account that typed it, so
+// a second person who signs in on the same computer is not shown it. It is never sent to the server.
+const LC_KEY = "prepgap-lc-user";
+function lcSaved() {
+  try {
+    const v = JSON.parse(localStorage.getItem(LC_KEY) || "null");
+    return v && me && v.account === me.username ? lcProfile(v.name).name || "" : "";   // checked again: storage is not trusted
+  } catch (e) { return ""; }
+}
+function lcStore(name) {
+  try { if (name && me) localStorage.setItem(LC_KEY, JSON.stringify({account: me.username, name})); else localStorage.removeItem(LC_KEY); return true; }
+  catch (e) { return false; }   // private mode: the link works for this visit only
+}
+// The one outbound link of the card. It is an ordinary link the person opens: nothing here requests it.
+function paintLc(name) {
+  const p = lcProfile(name), mine = !p.error && !!p.name;
+  $("lcOpen").href = mine ? p.url : LC_HOME;
+  $("lcOpenText").textContent = mine ? "Open my LeetCode profile" : "Open LeetCode";
+  $("lcOpenNote").textContent = mine ? `Goes to leetcode.com/u/${p.name}/. Look for the heading Skills on that page.`
+    : "Then open the menu under your picture at the top right and go to your profile.";
+}
+function setLcUser() {
+  const p = lcProfile($("lcUser").value);
+  setMsg("lcUserMsg", "");
+  if (p.error) { setErr("lcUserErr", p.error, "lcUser"); $("lcUser").focus(); return; }
+  setErr("lcUserErr", "", "lcUser");
+  $("lcUser").value = p.name;   // a pasted profile address is replaced by the username taken from it
+  const kept = lcStore(p.name);
+  paintLc(p.name);
+  setMsg("lcUserMsg", !p.name ? "No username is kept in this browser. The button above opens LeetCode\u2019s front page."
+    : "The button above now opens your profile." + (kept ? " This browser will remember it." : " This browser did not let prepgap remember it, so it lasts for this visit."), !!p.name);
+}
+$("lcUserSet").addEventListener("click", setLcUser);
+// Enter in this box must not save the paste (the box sits inside the paste form).
+$("lcUser").addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); setLcUser(); } });
+$("lcUser").addEventListener("input", () => { setMsg("lcUserMsg", ""); if ($("lcUser").hasAttribute("aria-invalid")) setErr("lcUserErr", "", "lcUser"); });
+function showGuide(rep) {
+  $("findGuide").open = !rep.has_skills || !!rep.example_data;
+  const name = lcSaved();
+  $("lcUser").value = name; paintLc(name);
+  setErr("lcUserErr", "", "lcUser"); setMsg("lcUserMsg", "");
+}
+// After a save: why the paste may be cut short, and a button to the step that fixes it. A note, never a refusal.
+let doubtStep = 3;
+function showPasteCheck(doubt) {
+  $("pasteCheck").hidden = !doubt;
+  $("pasteCheckText").textContent = doubt ? doubt.text : "";
+  if (doubt) doubtStep = doubt.step;
+}
+function showFindStep(n) {
+  $("findGuide").open = true;
+  const step = $("findStep" + n);
+  step.scrollIntoView({block: "center", behavior: "auto"});
+  step.focus({preventScroll: true});
+}
+$("pasteCheckGo").addEventListener("click", () => showFindStep(doubtStep));
 
 // ---- theme toggle -----------------------------------------------------------
 // One toggle in the landing page's bar and one in the app's sidebar. aria-pressed
@@ -1475,7 +1595,7 @@ function showView(name) {
 // Everything one account put on screen is removed before the next one can see
 // the page: on a shared computer the second person must find nothing behind.
 function resetApp() {
-  for (const id of ["skills", "easy", "medium", "hard", "handle", "deletePass", "deleteUser"]) { $(id).value = ""; $(id).removeAttribute("aria-invalid"); }
+  for (const id of ["skills", "easy", "medium", "hard", "handle", "deletePass", "deleteUser", "lcUser"]) { $(id).value = ""; $(id).removeAttribute("aria-invalid"); }
   for (const id of ["figs", "covGrid", "covMeter", "fixList", "todayOv", "insights", "emhBody", "outBody", "focusList", "gaps", "todayLead", "thenList", "solvedList", "cf", "planMeter", "planFacts", "targets", "cfSaved", "finding"])
     $(id).replaceChildren();
   view = null; loaded = false; state = "loading"; current = "overview"; focusTab = "fix"; setupStep = 1;
@@ -1489,6 +1609,8 @@ function resetApp() {
   setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("cfMsg", ""); setMsg("acctMsg", ""); setErr("acctErr", "");
   fillProfile({role: "sde-general", weeks: 12, companies: {}});
   skillsDraft = false; savedNote(""); $("exampleTag").hidden = true; $("cfEmpty").hidden = false;
+  // The paste guide: the username leaves the page (it stays in this browser's storage unless the person signed out or deleted the account).
+  paintLc(""); showPasteCheck(null); $("findGuide").open = false; setErr("lcUserErr", ""); setMsg("lcUserMsg", "");
   closeMenu();
   if ($("deleteDialog").open) $("deleteDialog").close();
 }
@@ -1668,6 +1790,7 @@ async function signOut(opener) {
     if (!e.shown) { toast(e.kind === "offline" ? "You are offline, so you are still signed in here. Sign out when you are connected." : "Could not sign out. " + e.message); opener.focus(); }
     return;
   }
+  lcStore("");   // a sign-out leaves nothing behind on a shared computer; a session that ended by itself keeps it for the same person
   showSignedOut("You are signed out.");
 }
 $("signOut").addEventListener("click", () => signOut($("accountBtn")));
@@ -1737,6 +1860,7 @@ onSubmit("deleteForm", "deleteBtn", {err: "deleteErr", clear: [["deleteErr", "de
     if (e.shown) throw e;
     throw fieldError(e.message, slot, e.status === 403 ? deleteField() : undefined);
   }
+  lcStore("");
   showSignedOut(`The account ${name} and its data were deleted.`);
 });
 

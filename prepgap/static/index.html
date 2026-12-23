@@ -513,7 +513,7 @@
   <div class="empty card" data-empty hidden>
     <span class="empty-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="6" y="5" width="12" height="15" rx="2.5"/><path d="M9.5 5V4h5v1M9.5 10.5h5M9.5 14h5"/></svg></span>
     <h3 class="empty-t">No report yet</h3>
-    <p class="empty-p">Set a goal and paste your LeetCode Skills panel. This page then shows how much of your goal is covered and where the gaps are.</p>
+    <p class="empty-p">Set a goal and paste your LeetCode Skills panel. This page then shows how much of your goal is covered and where the gaps are. The paste step shows where to find the panel.</p>
     <a class="btn btn-primary" href="#plan" data-go="plan">Set up your plan</a>
   </div>
   <div class="ov" data-full>
@@ -581,7 +581,7 @@
   <div class="empty card" data-empty hidden>
     <span class="empty-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="8.25"/><circle cx="12" cy="12" r="3.25"/></svg></span>
     <h3 class="empty-t">Nothing to rank yet</h3>
-    <p class="empty-p">Once your Skills panel is pasted, this page lists the topics to fix first and every goal topic against its target.</p>
+    <p class="empty-p">Once your Skills panel is pasted, this page lists the topics to fix first and every goal topic against its target. The paste step shows where to find the panel.</p>
     <a class="btn btn-primary" href="#plan" data-go="plan">Set up your plan</a>
   </div>
   <div data-full>
@@ -638,7 +638,7 @@
   <div class="empty card" data-empty hidden>
     <span class="empty-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></span>
     <h3 class="empty-t">No problems picked yet</h3>
-    <p class="empty-p">Problems are picked for your largest gaps, so this page needs your goal and your pasted Skills panel first.</p>
+    <p class="empty-p">Problems are picked for your largest gaps, so this page needs your goal and your pasted Skills panel first. The paste step shows where to find the panel.</p>
     <a class="btn btn-primary" href="#plan" data-go="plan">Set up your plan</a>
   </div>
   <div class="pr" data-full>
@@ -755,12 +755,73 @@
       <form class="card" id="skillsForm" novalidate aria-labelledby="h-progress">
         <span class="anchor" id="plan-progress"></span>
         <h3 class="card-t" id="h-progress" tabindex="-1">Paste your Skills panel</h3>
-        <p class="help">Open your own LeetCode profile, expand &ldquo;Show more&rdquo; in the Skills panel, copy the panel, and paste it here. prepgap never asks for your LeetCode password and never requests anything from LeetCode.</p>
+        <p class="help">Copy the Skills panel from your own LeetCode profile and paste it here. prepgap never asks for your LeetCode password and never requests anything from LeetCode.</p>
+        <!-- The way there. The link is plain: you open it yourself, prepgap requests nothing. app.js points it at the profile once a username is given. -->
+        <p class="lc-go"><a class="btn btn-quiet btn-sm" id="lcOpen" href="https://leetcode.com/" target="_blank" rel="noopener noreferrer"><span id="lcOpenText">Open LeetCode</span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 7h8v8M17 7L7 17"/></svg><span class="vh">, opens in a new tab</span></a><span class="lc-note" id="lcOpenNote">Then open the menu under your picture at the top right and go to your profile.</span></p>
+        <!-- Open for someone who has not pasted yet, closed for someone who has (app.js, showGuide). -->
+        <details class="more find" id="findGuide">
+          <summary>Where do I find this?</summary>
+          <div class="find-in">
+            <ol class="find-steps" id="findSteps">
+              <li id="findStep1" tabindex="-1"><b>Open your own LeetCode profile.</b> Sign in to LeetCode, open the menu under your picture at the top right and go to your profile. Its address looks like <span class="nb">leetcode.com/u/your-username/</span>. If you know your username, type it under these steps to get a direct link.</li>
+              <li id="findStep2" tabindex="-1"><b>Look for the heading &ldquo;Skills&rdquo;.</b> On a computer it is usually in the left column, under your profile summary. On a phone it may be further down the page, so scroll until you see it.</li>
+              <li id="findStep3" tabindex="-1"><b>Press every &ldquo;Show more&rdquo;.</b> Skills has three groups: Advanced, Intermediate and Fundamental. Each one is cut short until you expand it. A topic that stays hidden is not in your paste, and prepgap counts it as 0.</li>
+              <li id="findStep4" tabindex="-1"><b>Select all three groups.</b> Start at the first group name and end at the last topic of the last group. On a phone, press and hold the first word, then drag the end of the selection down. This is fiddly on a small screen; a computer is easier if you have one.</li>
+              <li id="findStep5" tabindex="-1"><b>Copy it.</b> Ctrl+C, or Command+C on a Mac. On a phone, choose Copy in the menu that appears over the selection.</li>
+              <li id="findStep6" tabindex="-1"><b>Paste it into the box below</b> and press Save paste. Other text you caught by accident does no harm: prepgap reads the lines that have a topic and a count, such as <span class="nb">Trie x2</span>.</li>
+            </ol>
+            <figure class="find-fig">
+              <svg viewBox="0 0 280 196" role="img" aria-labelledby="findFigT findFigD" focusable="false">
+                <title id="findFigT">A sketch of a profile page, showing where the Skills panel is</title>
+                <desc id="findFigD">Not a picture of LeetCode, only the general layout. Marker 1 is beside your picture at the top right, where the menu to your profile opens. Marker 2 is on a block headed Skills in the left column, under the profile summary. Marker 3 points at a short link under each of the three groups inside that block: the Show more links to expand before copying.</desc>
+                <rect class="g-page" x="1" y="1" width="278" height="194" rx="10"/>
+                <path class="g-rule" d="M1 24h278"/>
+                <rect class="g-block" x="12" y="9" width="40" height="6" rx="3"/>
+                <circle class="g-shape" cx="264" cy="12" r="6"/>
+                <rect class="g-block" x="12" y="32" width="104" height="40" rx="6"/>
+                <circle class="g-shape" cx="28" cy="52" r="9"/>
+                <rect class="g-shape" x="44" y="44" width="56" height="5" rx="2.5"/>
+                <rect class="g-shape" x="44" y="55" width="36" height="5" rx="2.5"/>
+                <rect class="g-block" x="154" y="32" width="114" height="60" rx="6"/>
+                <rect class="g-block" x="154" y="100" width="114" height="40" rx="6"/>
+                <rect class="g-block" x="154" y="148" width="114" height="38" rx="6"/>
+                <rect class="g-hi" x="12" y="80" width="104" height="106" rx="6"/>
+                <text class="g-word" x="20" y="96">Skills</text>
+                <rect class="g-shape" x="20" y="103" width="30" height="4" rx="2"/>
+                <rect class="g-chip" x="20.5" y="110.5" width="26" height="8" rx="4"/><rect class="g-chip" x="50.5" y="110.5" width="34" height="8" rx="4"/>
+                <rect class="g-more" x="20" y="122" width="24" height="4" rx="2"/>
+                <rect class="g-shape" x="20" y="131" width="38" height="4" rx="2"/>
+                <rect class="g-chip" x="20.5" y="138.5" width="32" height="8" rx="4"/><rect class="g-chip" x="56.5" y="138.5" width="24" height="8" rx="4"/>
+                <rect class="g-more" x="20" y="150" width="24" height="4" rx="2"/>
+                <rect class="g-shape" x="20" y="159" width="34" height="4" rx="2"/>
+                <rect class="g-chip" x="20.5" y="166.5" width="22" height="8" rx="4"/><rect class="g-chip" x="46.5" y="166.5" width="36" height="8" rx="4"/>
+                <rect class="g-more" x="20" y="178" width="24" height="4" rx="2"/>
+                <path class="g-lead" d="M48 124h78M48 152h78M48 180h78M126 124v56M126 152h4"/>
+                <circle class="g-mark" cx="244" cy="12" r="8"/><text class="g-num" x="244" y="15.5">1</text>
+                <circle class="g-mark" cx="102" cy="93" r="8"/><text class="g-num" x="102" y="96.5">2</text>
+                <circle class="g-mark" cx="138" cy="152" r="8"/><text class="g-num" x="138" y="155.5">3</text>
+              </svg>
+              <figcaption>A sketch, not LeetCode&rsquo;s real page. <b>1</b> your picture and its menu. <b>2</b> the heading Skills. <b>3</b> a &ldquo;Show more&rdquo; under each group. The real page may be arranged differently.</figcaption>
+            </figure>
+            <div class="field lc-user">
+              <label for="lcUser">Your LeetCode username <span class="help">(optional)</span></label>
+              <div class="lc-row">
+                <input class="input" id="lcUser" maxlength="200" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" aria-describedby="lcUserHelp lcUserErr">
+                <button class="btn btn-quiet btn-sm" id="lcUserSet" type="button">Make my link</button>
+              </div>
+              <p class="help" id="lcUserHelp">Only used to turn the button above into a link to your profile. It is not a password. It is kept in this browser only, it is not saved to your prepgap account, and prepgap sends nothing to LeetCode.</p>
+              <p id="lcUserErr" class="err" role="alert"></p>
+              <p id="lcUserMsg" class="msg" role="status"></p>
+            </div>
+          </div>
+        </details>
         <div class="field">
           <div class="label-row"><label for="skills">Skills panel</label><span class="tag" id="exampleTag" hidden>Example data, not saved</span></div>
           <p id="skillsSaved" class="saved" hidden></p>
           <textarea class="area" id="skills" name="skills" spellcheck="false" autocomplete="off" rows="8" aria-describedby="skillsErr skillsSaved" placeholder="One topic per line, for example: Trie x2"></textarea>
           <p id="skillsErr" class="err" role="alert"></p>
+          <!-- Filled by app.js after a save when the paste looks cut short. It never blocks the save. -->
+          <div class="paste-check" id="pasteCheck" hidden><p id="pasteCheckText"></p><button class="btn btn-quiet btn-sm" id="pasteCheckGo" type="button">Show me that step</button></div>
         </div>
         <fieldset class="diff">
           <legend class="label">Solved by difficulty <span class="help">(optional)</span></legend>

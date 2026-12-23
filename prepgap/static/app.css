@@ -606,3 +606,43 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 @media (hover: hover) and (pointer: fine) { .tr-data summary:hover { color: var(--ink); } .tr-plot { cursor: crosshair; } }
 @media (max-width: 960px) { .tr { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .tr-tbl { font-size: 12px; } .tr-tbl th, .tr-tbl td { padding: 6px 4px; } .tr-tbl thead th { font-size: 11.5px; } }
+
+/* The paste guide: the link out, "Where do I find this?", the sketch, and the note after a paste that looks cut short. */
+.lc-go { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: -4px; }
+.lc-go .btn { flex: none; max-width: 100%; }
+.lc-go .btn .ico { width: 14px; height: 14px; }
+.lc-note { flex: 1 1 200px; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
+.card > .more.find { margin-top: -4px; min-width: 0; }
+/* The sketch follows the steps, before the username box. During setup the card is wide, so there it sits beside them. */
+.find > .find-in { grid-template-columns: minmax(0, 1fr); gap: 16px 28px; align-items: start; max-width: none; padding: 10px 0 4px; }
+@media (min-width: 961px) {
+  .plan.is-setup .find > .find-in { grid-template-columns: minmax(0, 1fr) minmax(0, 280px); grid-template-rows: auto 1fr; }
+  .plan.is-setup .find-steps, .plan.is-setup .lc-user { grid-column: 1; }
+  .plan.is-setup .find-fig { grid-column: 2; grid-row: 1 / span 2; }
+}
+.find-steps { display: grid; gap: 6px; padding-left: 22px; list-style: decimal; max-width: 66ch; }
+.find-steps li { padding: 3px 6px; border-radius: 6px; overflow-wrap: break-word; }
+.find-steps li::marker { color: var(--ink); font-weight: 600; font-variant-numeric: tabular-nums; }
+/* A step the note under the box pointed at: tinted while it has focus, with the usual ring for the keyboard. */
+.find-steps li:focus { outline: none; background: var(--acc-soft); box-shadow: inset 2px 0 0 var(--acc); }
+.find-steps li:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.lc-user { max-width: 66ch; grid-template-columns: minmax(0, 1fr); }
+.lc-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.lc-row .input { flex: 1 1 120px; width: auto; min-width: 0; max-width: 300px; }
+.find-fig { display: grid; gap: 8px; margin: 0; min-width: 0; }
+.find-fig svg { display: block; width: 100%; max-width: 280px; height: auto; }
+.find-fig figcaption { max-width: 44ch; font-size: 12px; line-height: 1.45; color: var(--ink-3); }
+.find-fig figcaption b { color: var(--ink); }
+.find-fig .g-page { fill: var(--card); stroke: var(--ctl-line); }
+.find-fig .g-rule { fill: none; stroke: var(--hair-2); }
+.find-fig .g-block { fill: var(--well); stroke: var(--hair-2); }
+.find-fig .g-shape { fill: var(--ink-3); }
+.find-fig .g-chip { fill: none; stroke: var(--ctl-line); }
+.find-fig .g-hi { fill: var(--acc-soft); stroke: var(--acc); stroke-width: 2; }
+.find-fig .g-more { fill: var(--acc); }
+.find-fig .g-lead { fill: none; stroke: var(--acc); stroke-width: 1.25; stroke-dasharray: 3 2; }
+.find-fig .g-mark { fill: var(--acc-fill); }
+.find-fig .g-num { fill: var(--on-acc); font-size: 10.5px; font-weight: 700; text-anchor: middle; }
+.find-fig .g-word { fill: var(--ink); font-size: 11.5px; font-weight: 600; }
+.paste-check { display: grid; gap: 8px; justify-items: start; padding: 12px 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair-2); color: var(--ink-2); font-size: 13px; line-height: 1.5; }
+.paste-check p { max-width: 66ch; }

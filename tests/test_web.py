@@ -61,13 +61,15 @@ class WebTest(unittest.TestCase):
         self.assertIn("prepgap", r.text)
         # No CDN, no external fonts: nothing may be LOADED from another origin.
         # Plain <a href> links to LeetCode problems are fine (the landing page's hint
-        # demo has three; the rest are built in JS): a link loads nothing by itself.
+        # demo has three, the paste card has one to the front page; the rest are built
+        # in JS): a link loads nothing by itself.
         self.assertNotRegex(r.text, r"""src\s*=\s*["']https?://""")
         self.assertNotRegex(r.text, r"""<(?!a\s)[a-z]+\b[^>]*\shref\s*=\s*["']https?://""")
         outbound = re.findall(r"""<a\s[^>]*href="(https?://[^"]*)"[^>]*>""", r.text)
         self.assertTrue(outbound)
         for tag in re.finditer(r"""<a\s[^>]*href="https?://[^"]*"[^>]*>""", r.text):
-            self.assertRegex(tag.group(0), r'href="https://leetcode\.com/problems/[a-z0-9-]+/"')
+            # A problem, or LeetCode's front page (the paste card's "Open LeetCode"). Nothing else.
+            self.assertRegex(tag.group(0), r'href="https://leetcode\.com/(problems/[a-z0-9-]+/)?"')
             self.assertIn('rel="noopener noreferrer"', tag.group(0))
         self.assertNotIn("@import", r.text)
         # Nothing inline: the Content-Security-Policy would block it anyway, and

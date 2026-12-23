@@ -18,6 +18,8 @@ It runs at https://prepgap.abhinesh.codes.
    kept name is marked "custom" and has no LeetCode topic link.
 2. **Skills.** Paste the Skills panel from your own LeetCode profile
    (`Dynamic Programming x17 ...`), optionally with your Easy/Medium/Hard counts.
+   The paste card shows where the panel is and links to your profile (see
+   "Finding the Skills panel").
 3. **Report.** A gap table, rule-based insights that state their numbers, and
    for the largest gaps (six topics at most) up to three problems each: a
    direct LeetCode link, a status selector and a three-step hint ladder
@@ -43,6 +45,40 @@ estimate, `STALE_DAYS` in `app.js`).
 LeetCode's terms forbid automated scraping, and it has no public API for user
 data. So this project never sends a request to LeetCode: no login, no cookies,
 no sync. It parses text you paste and builds links you open yourself.
+
+### Finding the Skills panel
+
+Some people never get past the paste because they cannot find the panel. The
+paste card ("Paste your Skills panel" in Your plan) therefore has:
+
+- **"Where do I find this?"**: six numbered steps (open your profile, look for
+  the heading Skills, press every "Show more", select all three groups, copy,
+  paste), with the phone case, and a small sketch of a generic profile page.
+  It is open until you have saved a paste of your own and closed after that.
+  The sketch is drawn for prepgap and is not a picture of LeetCode's page.
+- **A link out.** "Open LeetCode" goes to `https://leetcode.com/`. Type your
+  LeetCode username (optional) and it becomes "Open my LeetCode profile",
+  `https://leetcode.com/u/<username>/`. It is an ordinary link you open in a
+  new tab; prepgap requests nothing. The username is not a password, is not
+  sent to prepgap's server and is not part of "Download your data": it is kept
+  in this browser's `localStorage` (`prepgap-lc-user`) next to the name of
+  the prepgap account that typed it, shown to that account only, and removed
+  on sign-out and on account deletion. A pasted `leetcode.com/u/<name>/`
+  address is reduced to the username; any other address is refused.
+- **A note after a paste that looks cut short**: when the text contains "Show
+  more", lacks one of the three group names, or fewer than 6 topics were read.
+  The paste is saved as it is; the note only points back at the step that
+  fixes it.
+
+What this rests on: the steps come from a description of the profile page by
+someone who uses it. By the no-request rule nobody checked them against
+leetcode.com from this project, so they are worded loosely on purpose ("look
+for the heading Skills") and may go stale if LeetCode changes its page. The
+username rule (letters, digits, `_` and `-`, at most 40 characters) and the
+limit of 6 topics are provisional guesses (`LC_NAME` and `FEW_TOPICS` in
+`app.js`); a real username outside the rule is refused, and the plain "Open
+LeetCode" link still works for it. The rules run under node in
+`tests/guide_harness.js`.
 The catalog (`data/catalog/*.json`) stores only titles, slugs, difficulty and
 topic labels. Problem statements, editorials and official hints are not
 copied; the hints are original wording written for this project.
@@ -85,6 +121,8 @@ All of the following are hand-written starting points, not measured data:
 - the Codeforces display rules (8 attempted problems, the rating band from the
   median up to 200 above it);
 - the LeetCode-topic to Codeforces-tag mapping, which is approximate;
+- the paste guide's steps, its username rule and its "looks cut short" limit
+  (see "Finding the Skills panel");
 - catalog slugs and difficulty labels, written from memory and never checked
   against leetcode.com (by the no-request rule). Click through before relying on them.
 
