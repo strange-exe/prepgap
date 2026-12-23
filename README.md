@@ -216,7 +216,10 @@ LeetCode (see "Practice: the daily problem and more problems").
   that LeetCode has as a tag is not asked about and is saved in LeetCode's
   spelling. No weight or target of a preset topic changes. Its slugs are
   used for the "All on LeetCode" links; without one the slug is derived from
-  the name as before.
+  the name as before. Which names that adds depends on what the server
+  holds, so the report lists them (`lc_topic_names`, empty while only the
+  seed is held) and the goal form shows them under "Topic names prepgap
+  recognises"; after a save the topic box shows the saved spelling.
 - **The seed** `data/leetcode_tags.json` is not a copy of LeetCode's list:
   it holds the topic names prepgap already used, each with the slug derived
   from the name, and a test rebuilds it from those sources.
@@ -270,7 +273,11 @@ slug that matches `^[a-z0-9-]{1,120}$` onto `https://leetcode.com/problems/<slug
   "Go to its hints", which moves to that row. A Difficulty select (All, Easy,
   Medium, Hard) asks the server again; LeetCode is not asked again for it.
   The result is announced in the page's status region and focus moves to the
-  list's heading. When there is no list: "LeetCode's list is not available
+  list's heading. After the last row "Close this list" closes it and puts
+  focus back on the button; at 560 px and narrower a list of more than ten
+  rows shows its first eight and "Show the other N" (no request for either).
+  A list that is empty without a filter shows one sentence and no Difficulty
+  select. When there is no list: "LeetCode's list is not available
   right now. The link above still opens the topic on LeetCode." with "Try
   again".
 - **Switched off** (`PREPGAP_LEETCODE_IMPORT=off`), neither the card nor the
