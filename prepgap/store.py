@@ -32,6 +32,7 @@ from datetime import datetime, timezone
 
 from . import db, migrations
 from .db import IntegrityError
+from .importer import relabel
 
 STATUSES = ("todo", "attempting", "solved")
 # Snapshots kept per user. The table is append-only so progress over time can
@@ -188,7 +189,9 @@ class Store:
         if not rows:
             return {}, None
         solved, difficulty = rows[0]
-        return json.loads(solved), (json.loads(difficulty) if difficulty else None)
+        # relabel: a snapshot stored under LeetCode's newer topic names reads
+        # back under prepgap's labels (importer.LEETCODE_NAMES).
+        return relabel(json.loads(solved)), (json.loads(difficulty) if difficulty else None)
 
     def skills_saved_at(self, user: str) -> str | None:
         """When the newest snapshot was stored (UTC, ISO), or None without one."""
@@ -204,7 +207,7 @@ class Store:
         """
         rows = self._read('SELECT ts, solved, difficulty FROM skills WHERE "user" = ? '
                           "ORDER BY id DESC LIMIT ?", (user, limit))
-        return [{"ts": ts, "solved": json.loads(s), "difficulty": json.loads(d) if d else None}
+        return [{"ts": ts, "solved": relabel(json.loads(s)), "difficulty": json.loads(d) if d else None}
                 for ts, s, d in reversed(rows)]
 
     # --- per-problem progress ---------------------------------------------

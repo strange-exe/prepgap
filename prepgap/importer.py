@@ -106,6 +106,30 @@ def parse_skills(text: str) -> dict[str, int]:
     return out
 
 
+# LeetCode's present name for a topic -> the label prepgap's presets, weights
+# and catalogue use for the same topic. LeetCode renamed these two tags (the
+# slugs stayed "graph" and "union-find"); without this a goal topic "Graph"
+# would never meet the count that arrives as "Graph Theory" and would sit at
+# zero solved for ever. Hand-written: only names seen in LeetCode's tag list.
+LEETCODE_NAMES = {"Graph Theory": "Graph", "Union-Find": "Union Find"}
+
+
+def label(name: str) -> str:
+    """prepgap's label for a topic name as LeetCode spells it."""
+    return LEETCODE_NAMES.get(name, name)
+
+
+def relabel(solved: dict[str, int]) -> dict[str, int]:
+    """`solved` with LeetCode's names replaced by prepgap's labels. When both
+    spellings are present (an old paste next to a new one) the larger count
+    is kept: they are the same topic, so the counts must not be added."""
+    out: dict[str, int] = {}
+    for name, n in solved.items():
+        key = label(name)
+        out[key] = max(out[key], n) if key in out else n
+    return out
+
+
 def as_pasted(name: str, count: int) -> tuple[str, int] | None:
     """(topic, count) exactly as the line "name x<count>" of a paste would be
     stored, or None when a paste could not have stored that name whole.

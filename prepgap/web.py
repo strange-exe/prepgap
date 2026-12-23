@@ -62,7 +62,7 @@ from .catalog import DIFFICULTIES, load_catalog, problem_url, problems_for
 from .goals import (MAX_TARGET_OVERRIDES, PRESETS, TARGET_MAX, TARGET_MIN, Profile, base_goal, build_goal,
                     canonical, is_known, known_topics, profile_from_dict, profile_to_dict, suggest)
 from .history import timeline
-from .importer import parse_skills
+from .importer import label, parse_skills, relabel
 from .insights import insights
 from .lccache import SharedCache
 from .report import gaps, leetcode_topic_url, off_goal, practice_topics
@@ -509,7 +509,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     def listed(p: dict) -> dict:
         """What is kept of one problem LeetCode named: metadata only, tags by name."""
         return {"title": p["title"], "difficulty": p["difficulty"], "paid_only": p["paid_only"],
-                "number": p["number"], "tags": [t["name"] for t in p["tags"]]}
+                "number": p["number"], "tags": [label(t["name"]) for t in p["tags"]]}
 
     def tags_item() -> dict:
         return {"tags": leetcode.fetch_tags()}
@@ -552,7 +552,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         number = data.get("number")
         return {"title": data["title"], "difficulty": data["difficulty"], "paid_only": data.get("paid_only") is True,
                 "number": number if isinstance(number, str) else None,
-                "tags": [t for t in tags if isinstance(t, str)] if isinstance(tags, list) else []}
+                "tags": [label(t) for t in tags if isinstance(t, str)] if isinstance(tags, list) else []}
     # One Codeforces sync at a time for the whole process. Accounts are free to
     # create, so a per-account cooldown alone would not stop someone from tying
     # up every worker thread; this does. A few callers may wait for the slot
@@ -1178,6 +1178,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         """Save a new skills snapshot and build the reply. THE one path for a
         paste and for an import, so history, the report and the export cannot
         tell them apart except by the note in lc_import."""
+        solved = relabel(solved)     # LeetCode's newer topic names -> prepgap's labels
         if given:
             difficulty = given
         else:

@@ -77,7 +77,7 @@ ALIASES = {
     "disjoint set union": "Union Find",
     "hashmap": "Hash Table", "hash map": "Hash Table", "hashing": "Hash Table",
     "hash tables": "Hash Table", "hashtable": "Hash Table", "dictionary": "Hash Table",
-    "arrays": "Array", "strings": "String", "graphs": "Graph", "trees": "Tree",
+    "arrays": "Array", "strings": "String", "graphs": "Graph", "graph theory": "Graph", "trees": "Tree",
     "tries": "Trie", "stacks": "Stack", "queues": "Queue", "linked lists": "Linked List",
     "linkedlist": "Linked List", "two pointer": "Two Pointers", "binary trees": "Binary Tree",
     "toposort": "Topological Sort", "topo sort": "Topological Sort",

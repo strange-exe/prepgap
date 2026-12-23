@@ -24,6 +24,7 @@ import pathlib
 import re
 
 from .goals import canonical
+from .importer import label
 
 SEED_FILE = pathlib.Path(__file__).parent.parent / "data" / "leetcode_tags.json"
 MAX_TAGS = 200
@@ -64,7 +65,9 @@ class TagList:
     def __init__(self, tags: list[dict], from_leetcode: bool = False):
         self.tags = clean(tags)
         self.from_leetcode = from_leetcode       # False: the shipped seed
-        self._by_name = {t["name"].lower(): t for t in self.tags}
+        # Both spellings find the tag: LeetCode's name and prepgap's label for it.
+        self._by_name = {**{label(t["name"]).lower(): t for t in self.tags},
+                         **{t["name"].lower(): t for t in self.tags}}
         self._by_slug = {t["slug"]: t for t in self.tags}
 
     def resolve(self, text) -> dict | None:
@@ -81,7 +84,7 @@ class TagList:
         if not isinstance(text, str):
             return None
         tag = self._by_name.get(" ".join(text.split()).lower())
-        return tag["name"] if tag else None
+        return label(tag["name"]) if tag else None
 
     def names(self) -> list[str]:
-        return sorted(t["name"] for t in self.tags)
+        return sorted(label(t["name"]) for t in self.tags)
