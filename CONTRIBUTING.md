@@ -25,9 +25,11 @@ public issue.
 3. Keep the tests green: `python3 -m unittest discover -s tests`. Add a test
    for any behaviour you change. Tests must not use the network.
 4. Follow the project rules:
-   - Never request leetcode.com from code. LeetCode data is pasted by the
-     user and the app only links out. Never copy problem statements or
-     official hints.
+   - Exactly one request to leetcode.com exists, in `prepgap/leetcode.py`
+     (the README's "The one request to LeetCode" lists its limits). Do not
+     add another, do not widen that one, and never send or store a LeetCode
+     login, cookie or token. Everything else is pasted by the user or linked
+     out. Never copy problem statements or official hints.
    - Never commit secrets. Settings come from the environment
      (`.env.example` lists them).
    - No inline scripts or styles, no CDN files, no external fonts (the

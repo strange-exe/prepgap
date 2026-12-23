@@ -101,3 +101,20 @@ def parse_skills(text: str) -> dict[str, int]:
         # A line with no chip may be a name whose count is on the next line.
         pending = " ".join(line.split()) if not chips and _NAME_ONLY.fullmatch(line) else None
     return out
+
+
+def as_pasted(name: str, count: int) -> tuple[str, int] | None:
+    """(topic, count) exactly as the line "name x<count>" of a paste would be
+    stored, or None when a paste could not have stored that name whole.
+
+    For counts that did not arrive as a paste (leetcode.py): going through
+    parse_skills itself, not a copy of its rules, is what keeps the two ways
+    in identical. None covers a name with characters outside the name set, a
+    name that is only a section label, and a count that is out of range.
+    """
+    if not isinstance(name, str) or "\n" in name or "\r" in name or isinstance(count, bool) \
+            or not isinstance(count, int) or count < 0:
+        return None
+    wanted = " ".join(name.split())
+    got = parse_skills(f"{wanted} x{count}")
+    return (wanted, count) if got == {wanted: count} else None

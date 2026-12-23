@@ -15,7 +15,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 import support
-from prepgap import auth, cf, web
+from prepgap import auth, cf, leetcode, web
 from prepgap.store import USER_TABLES, Store
 
 PW = "correct horse battery"      # a made-up test value, not a real credential
@@ -356,6 +356,10 @@ class IsolationTest(Base):
         self.a = self.signup("asha")
         self.b = self.signup("ravi")
         self.a.post("/api/me/profile", json={"role": "backend", "weeks": 7, "companies": {"Acme": ["Trie"]}})
+        # An import by LeetCode username (the fetch is a fake), BEFORE the paste below: A's newest
+        # snapshot stays the paste, and A has a row in lc_import.
+        with mock.patch.object(leetcode, "fetch_skills", return_value={"skills": {"Array": 2}, "difficulty": None}):
+            self.assertEqual(self.a.post("/api/me/leetcode/import", json={"username": "asha_lc"}).status_code, 200)
         self.a.post("/api/me/skills", json={"text": SAMPLE, "difficulty": {"Easy": 5, "Medium": 4, "Hard": 3}})
         self.a.post("/api/me/progress", json={"slug": self.SLUG, "status": "solved"})
         self.a.post("/api/me/hint", json={"slug": "two-sum", "level": 1})
@@ -395,7 +399,8 @@ class IsolationTest(Base):
         for who in ("asha", a_id):
             self.assertEqual(self.b.get(f"/api/{who}/report").status_code, 404)
             self.assertEqual(self.b.get(f"/api/{who}/history").status_code, 404)
-            for route in ("profile", "skills", "progress", "hint", "codeforces", "targets", "targets/reset"):
+            for route in ("profile", "skills", "progress", "hint", "codeforces", "targets", "targets/reset",
+                          "leetcode/import"):
                 self.assertEqual(self.b.post(f"/api/{who}/{route}", json={}).status_code, 404)
         # 2. Smuggling a user into the query string or the body: ignored, the session decides.
         extra = {"user": a_id, "user_id": int(a_id), "username": "asha"}
@@ -414,6 +419,10 @@ class IsolationTest(Base):
         self.assertEqual(self.b.post("/api/me/targets" + q, json={"topic": "Trie", "target": 2, **extra}).status_code, 200)
         with mock.patch.object(cf, "fetch_status", return_value=[]), mock.patch.object(cf, "suggest", return_value=[]):
             self.assertEqual(self.b.post("/api/me/codeforces" + q, json={"handle": "ravi_cf", **extra}).status_code, 200)
+        # (Here "username" is a LeetCode name, not an account: it selects no row of this app.)
+        with mock.patch.object(leetcode, "fetch_skills", return_value={"skills": {"Array": 1}, "difficulty": None}):
+            r = self.b.post("/api/me/leetcode/import" + q, json={**extra, "username": "ravi_lc"})
+            self.assertEqual((r.status_code, r.json()["username"]), (200, "ravi_lc"))
         # 3. Headers that name A change nothing either: the report is still B's.
         rep = self.b.get("/api/me/report", headers={"X-User": a_id, "Authorization": "Bearer asha"}).json()
         self.assertEqual((rep["profile"]["role"], rep["cf_handle"]), ("competitive", "ravi_cf"))
@@ -451,9 +460,11 @@ class IsolationTest(Base):
         self.assertEqual(a["account"]["username"], "asha")
         self.assertEqual((a["account"]["has_password"], a["account"]["sign_in_with"]), (True, []))
         self.assertEqual(a["profile"], {"role": "backend", "weeks": 7, "companies": {"Acme": ["Trie"]}, "targets": {"Graph": 20}})
-        self.assertEqual(len(a["skills"]), 1)
-        self.assertEqual(a["skills"][0]["difficulty"], {"Easy": 5, "Medium": 4, "Hard": 3})
-        self.assertEqual(a["skills"][0]["solved"], self.store.get_skills(a_id)[0])
+        self.assertEqual(len(a["skills"]), 2)            # the import of the fixture, then the paste
+        self.assertEqual((a["skills"][0]["solved"], a["skills"][0]["difficulty"]), ({"Array": 2}, None))
+        self.assertEqual(a["skills"][1]["difficulty"], {"Easy": 5, "Medium": 4, "Hard": 3})
+        self.assertEqual(a["skills"][1]["solved"], self.store.get_skills(a_id)[0])
+        self.assertEqual(a["lc_import"]["username"], "asha_lc")
         self.assertEqual({(p["slug"], p["status"]) for p in a["progress"]}, {(self.SLUG, "solved"), ("two-sum", "attempting")})
         self.assertEqual([(h["slug"], h["level"]) for h in a["hint_log"]], [("two-sum", 1)])
         self.assertEqual((a["cf_handle"], a["cf_sync"]["result"]["handle"]), ("asha_cf", "asha_cf"))
@@ -468,7 +479,7 @@ class IsolationTest(Base):
             self.assertEqual([s["solved"] for s in b["skills"]], [{"Array": 3}])
             self.assertEqual((b["progress"][0]["slug"], b["hint_log"], b["cf_handle"], b["cf_sync"], b["avatars"]),
                              ("valid-anagram", [], None, None, None))
-            for theirs in ("asha", "Acme", "asha_cf", "avatars.githubusercontent.com", self.SLUG):
+            for theirs in ("asha", "Acme", "asha_cf", "asha_lc", "avatars.githubusercontent.com", self.SLUG):
                 self.assertNotIn(theirs, r.text, (path, theirs))
         self.assertNotIn("ravi", self.a.get("/api/me/export").text)
         self.assertNotIn("Bravo", self.a.get("/api/me/export").text)
@@ -496,7 +507,7 @@ class IsolationTest(Base):
         # An account with nothing stored exports empty values, not an error.
         empty = self.store.export_user(int(self.uid("ravi")))
         self.assertEqual(empty["tables"], {"profile": None, "skills": [], "progress": [], "hint_log": [],
-                                           "cf_handle": None, "cf_sync": None, "avatars": None})
+                                           "cf_handle": None, "cf_sync": None, "avatars": None, "lc_import": None})
         self.assertIsNone(self.store.export_user(987654)["account"])
 
     def test_data_is_keyed_by_account_id_not_by_name(self):

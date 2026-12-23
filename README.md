@@ -42,9 +42,55 @@ estimate, `STALE_DAYS` in `app.js`).
 
 ## Why LeetCode is paste-and-link only
 
-LeetCode's terms forbid automated scraping, and it has no public API for user
-data. So this project never sends a request to LeetCode: no login, no cookies,
-no sync. It parses text you paste and builds links you open yourself.
+It was paste-and-link only until the owner decided otherwise; one request is
+now made, and the rest of this section's title still holds.
+
+### The one request to LeetCode
+
+When a signed-in person presses the import button for a LeetCode username
+they typed, the **server** sends one HTTPS POST to
+`https://leetcode.com/graphql` asking for that username's public per-topic
+solved counts and the Easy / Medium / Hard totals (`prepgap/leetcode.py`; the
+route is `POST /api/me/leetcode/import`). The result is stored as an ordinary
+skills snapshot, exactly as a paste of the same panel would be.
+
+What it is limited to, each point held by a test in `tests/test_leetcode.py`
+or `tests/test_guide.py`:
+
+- One fixed address and one fixed query. The username is checked first
+  (letters, digits, `_` and `-`, 1 to 40 characters) and travels only in the
+  JSON body. No page, no problem data, no other query.
+- Only on a button press. No schedule, no background sync, no retry.
+- No LeetCode login of any kind: no password, cookie, session or CSRF token
+  is asked for, sent or stored.
+- A refusal is a refusal. On 403, 429 or a bot-check page the app says that
+  LeetCode refused and offers the paste; nothing tries to get round it. The
+  `User-Agent` is `prepgap/1 (+https://prepgap.abhinesh.codes)`, not a
+  browser's.
+- Redirects are not followed, the answer is read up to 256 kB and every field
+  is type- and range-checked before use.
+- Limits, taken before the request goes out, and a failed lookup counts too:
+  one import a minute and 20 a day per account, 10 per 15 minutes per client
+  address, and 30 a minute for the whole app. All four numbers are
+  provisional (`LC_*` in `web.py`).
+- The browser never contacts LeetCode: the Content-Security-Policy still
+  says `connect-src 'self'`.
+- `PREPGAP_LEETCODE_IMPORT=off` switches the import off without a new build.
+  The route then answers `not_available`, and the report's
+  `leetcode_import.enabled` is `false` so the page can hide it.
+
+What is not known: this address is the one LeetCode's own profile page uses,
+not a documented public API, and LeetCode publishes no terms for it that this
+project has read as permitting the call. It may change shape, refuse
+requests from a hosting provider, or stop answering; the paste is the
+fallback for all three. Nobody has checked whether LeetCode answers the
+production host. An unknown username is assumed to come back as
+`"matchedUser": null`; that shape was not checked either.
+
+Everything else is still text you paste and links you open yourself. The
+phrase "the no-request rule" further down means that: no LeetCode page or
+problem data is ever requested, so nothing written here about LeetCode's
+pages, problems or colours was checked against the site by this project.
 
 ### Finding the Skills panel
 
@@ -354,6 +400,7 @@ arrives, because the page comes from the same service.
 | `prepgap/insights.py` | rule-based insights |
 | `prepgap/catalog.py`, `data/catalog/` | curated problems and original hints |
 | `prepgap/cf.py` | Codeforces official API and per-tag statistics |
+| `prepgap/leetcode.py` | the one request to LeetCode: public skill counts of a typed username (see "The one request to LeetCode") |
 | `prepgap/store.py` | every query, written once (data, users, sessions, login-attempt log) |
 | `prepgap/db.py` | the two engines behind the store: SQLite and Postgres (placeholders, ids, connections, errors) |
 | `prepgap/migrations.py` | the numbered schema migrations and the runner that applies them at start-up |
@@ -621,7 +668,13 @@ What this does **not** do:
   has run, a build that has the version check but not this migration refuses
   to start on that database; the build from before migrations existed still
   starts, and does not delete `cf_sync` rows with an account (see above). So
-  take the backup first. No migration that alters an existing table
+  take the backup first.
+- Migration 3 (`lc-import`, a new table noting the last import by LeetCode
+  username: the username, the time, and which skills row it stored) is the
+  same kind: it creates a table and alters none, and the same two cautions
+  apply (an older build with the version check refuses to start after it; a
+  build from before migrations existed would leave an `lc_import` row behind
+  when it deletes an account). No migration that alters an existing table
   has been run against the deployed database. Adding a column to a table that
   holds rows is covered by tests (always on SQLite; on Postgres when the suite
   is pointed at a server, see "Run").

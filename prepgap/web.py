@@ -22,9 +22,12 @@ SECURITY MODEL, stated up front:
 - No email, so no password reset. Not built: email verification, 2FA, a
   password-breach check, an admin view. TLS is the deployment's job: run it
   behind an HTTPS proxy with PREPGAP_ENV=production (config.py).
-- LeetCode is never contacted. The app parses text the user pastes and builds
-  links the user opens themselves. Codeforces is the only site we call, through
-  its official public API.
+- LeetCode gets exactly one kind of request, from the server only: the public
+  skill counts of a username the signed-in user typed, when they press the
+  button (leetcode.py; /api/me/leetcode/import; PREPGAP_LEETCODE_IMPORT=off
+  stops it). No LeetCode login, cookie or token exists anywhere in the app.
+  Everything else is text the user pastes and links the user opens. Codeforces
+  is called through its official public API.
 - Weights, targets and thresholds are PROVISIONAL (see goals.py, insights.py);
   every report carries "provisional": true so a client cannot forget to say so.
 """
@@ -39,7 +42,7 @@ import time
 import traceback
 import urllib.error
 from datetime import datetime, timezone
-from typing import Annotated
+from typing import Annotated, Any
 from urllib.parse import urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
@@ -49,7 +52,7 @@ from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field, StrictInt
 
-from . import auth, cf, config, db, oauth
+from . import auth, cf, config, db, leetcode, oauth
 from .catalog import load_catalog, problem_url, problems_for
 from .goals import (MAX_TARGET_OVERRIDES, PRESETS, TARGET_MAX, TARGET_MIN, Profile, base_goal, build_goal,
                     canonical, is_known, known_topics, profile_from_dict, profile_to_dict, suggest)
@@ -75,6 +78,40 @@ CF_WEAK_SHOWN = 3     # weak tags that get suggestions (each costs one API call)
 CF_MAX_PER_IP = 10
 CF_WAIT = 10.0        # seconds a request waits for the upstream slot before giving up
 CF_WAITERS = 3        # requests allowed to wait at once; each one parks a worker thread
+# --- import of public LeetCode skill counts by username (leetcode.py) ---------
+# Every limit is taken BEFORE the request goes out, all in one transaction
+# (Store.reserve_events), and a failed lookup keeps its slot: it used LeetCode
+# all the same. All four numbers are PROVISIONAL.
+LC_COOLDOWN = 60            # seconds one account waits between imports
+LC_DAY = 24 * 3600
+LC_MAX_PER_DAY = 20         # imports per account per LC_DAY
+LC_MAX_PER_IP = 10          # per client address per auth.THROTTLE_WINDOW, across accounts (accounts are free)
+LC_GLOBAL_WINDOW = 60
+LC_MAX_GLOBAL = 30          # across ALL users per LC_GLOBAL_WINDOW: what the app as a whole sends LeetCode
+# code -> (HTTP status, the sentence). Fixed text: nothing from LeetCode's
+# answer and nothing the user typed is ever put into one. The page branches
+# on the code, never on the words.
+LC_ERRORS = {
+    "not_available": (404, "Importing by LeetCode username is switched off on this server. "
+                           "Paste your Skills panel instead."),
+    "bad_username": (422, "That is not a LeetCode username this app can look up. Use letters, digits, "
+                          "_ and - only, at most 40 characters."),
+    "unknown_user": (404, "LeetCode does not know that username. Check the spelling, or paste your Skills panel instead."),
+    "refused": (502, "LeetCode refused the request from this server. Paste your Skills panel instead."),
+    "unavailable": (502, "LeetCode did not answer. Try again in a minute, or paste your Skills panel instead."),
+    "unexpected": (502, "LeetCode answered in a form this app does not understand. Paste your Skills panel instead."),
+    "no_topics": (422, "LeetCode lists no solved topics for that username, so nothing was saved."),
+}
+# code "limited" (429), one sentence per limit. How long to wait is in the
+# Retry-After header and in "retry_after" (seconds), not in the sentence.
+LC_LIMITED = {
+    "cooldown": "LeetCode was asked for this account a moment ago. Wait a minute, or paste your Skills panel instead.",
+    "daily": "This account has reached today\u2019s limit for imports. Paste your Skills panel instead, or try again tomorrow.",
+    "address": "Too many imports came from your network in a short time. Try again later, or paste your Skills panel instead.",
+    "global": "prepgap is asking LeetCode as often as it allows itself right now. Try again in a minute, "
+              "or paste your Skills panel instead.",
+}
+
 # The largest request body read into memory, in bytes. The biggest honest body
 # is the 20,000-character skills paste (about 20 kB; 60 kB if every character
 # were a 3-byte one). See BodyLimit.
@@ -148,6 +185,13 @@ class SkillsIn(BaseModel):
     # An upper bound as well: Python integers have no size limit, so without
     # one a 38-digit "Easy" count was accepted and stored.
     difficulty: dict[str, Annotated[int, Field(le=100_000)]] | None = None
+
+
+# `Any`, checked by hand (leetcode.valid_username): every wrong value, a
+# number or a missing field included, then gets the same code "bad_username"
+# instead of a schema error the page would have to treat separately.
+class LeetCodeImportIn(BaseModel):
+    username: Any = None
 
 
 class ProgressIn(BaseModel):
@@ -339,6 +383,9 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     proxy_hops = config.trusted_proxy_hops(os.environ) or config.DEFAULT_PROXY_HOPS
     # If set, a CDN header is preferred over X-Forwarded-For (config.CLIENT_IP_HEADERS).
     ip_header = config.client_ip_header(os.environ) or ""
+    # Read once at start-up, like everything above. Off: the route answers
+    # "not_available" and the report tells the page to hide the import.
+    lc_import_on = config.leetcode_import(os.environ)
 
     def flow_cookies(provider: str) -> tuple[str, str]:
         """Names of the two short-lived cookies of a sign-in in progress:
@@ -576,7 +623,8 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
     def login(body: CredentialsIn, request: Request, response: Response):
         username = auth.normalise_username(body.username)
         t = auth.now()
-        store.purge_expired(t, t - max(auth.THROTTLE_WINDOW, auth.SIGNUP_WINDOW))
+        # The import's daily cap counts events up to a day old, so those stay longer.
+        store.purge_expired(t, t - max(auth.THROTTLE_WINDOW, auth.SIGNUP_WINDOW), slow=("lc-day:", t - LC_DAY))
         ip = client_ip(request)
         ip_key = f"login-ip:{ip}"
         # Three kinds of counter, all taken together BEFORE the password is
@@ -962,17 +1010,79 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             if min(difficulty.values()) < 0:
                 raise HTTPException(422, "Difficulty counts must be whole numbers, 0 or more.")
         else:
+            difficulty = None
+        return store_snapshot(user, solved, difficulty)
+
+    def store_snapshot(user: str, solved: dict[str, int], given: dict | None, lc_username: str | None = None) -> dict:
+        """Save a new skills snapshot and build the reply. THE one path for a
+        paste and for an import, so history, the report and the export cannot
+        tell them apart except by the note in lc_import."""
+        if given:
+            difficulty = given
+        else:
             # Not given this time: carry the last saved split forward. Storing
             # None would silently switch the difficulty-mix insight off just
             # because the user re-pasted their topics with the boxes empty.
             difficulty = store.get_skills(user)[1]
-        store.save_skills(user, solved, difficulty)
+        store.save_skills(user, solved, difficulty, lc_username)
         # Goal topics the paste does not mention are counted as 0. Returning
         # them makes a parse miss or a collapsed "Show more" visible at once.
         missing = sorted(t for t in goal_for(user)[1] if t not in solved)
         return {"parsed": len(solved), "solved": solved, "difficulty": difficulty,
-                "difficulty_carried_forward": not body.difficulty and difficulty is not None,
+                "difficulty_carried_forward": not given and difficulty is not None,
                 "missing_goal_topics": missing}
+
+    def lc_error(code: str, **extra) -> JSONResponse:
+        status, sentence = LC_ERRORS[code]
+        return JSONResponse({"detail": sentence, "code": code, **extra}, status_code=status)
+
+    @app.post("/api/me/leetcode/import")
+    def leetcode_import(body: LeetCodeImportIn, request: Request, user: str = Depends(user_key)):
+        """Fetch the public skill counts of one LeetCode username and store
+        them as a new snapshot, exactly as a paste would be stored.
+
+        A plain `def`: FastAPI runs it on a worker thread, so the outbound
+        call (up to leetcode.TIMEOUT seconds) never blocks the event loop.
+        The account comes from the session; the username in the body is a
+        LEETCODE name and selects nothing in this app's database."""
+        if not lc_import_on:
+            return lc_error("not_available")
+        name = body.username
+        if not leetcode.valid_username(name):
+            return lc_error("bad_username")     # no request was made, so no limit is touched
+        t = auth.now()
+        # Order = which sentence is given when several are full: the account's
+        # own limits first, since those are the ones the person can act on.
+        wanted = [("cooldown", f"lc-user:{user}", 1, LC_COOLDOWN),
+                  ("daily", f"lc-day:{user}", LC_MAX_PER_DAY, LC_DAY),
+                  ("address", f"lc-ip:{client_ip(request)}", LC_MAX_PER_IP, auth.THROTTLE_WINDOW),
+                  ("global", "lc-global", LC_MAX_GLOBAL, LC_GLOBAL_WINDOW)]
+        if store.reserve_events([w[1:] for w in wanted], t):
+            # Nothing was recorded. Which limit it was is read again here, only
+            # to choose the sentence; the decision itself was the transaction above.
+            for kind, key, limit, window in wanted:
+                count, oldest = store.count_events(key, t - window)
+                if count >= limit:
+                    wait = max(1, (oldest if oldest is not None else t) + window - t)
+                    return JSONResponse({"detail": LC_LIMITED[kind], "code": "limited", "limit": kind,
+                                         "retry_after": wait},
+                                        status_code=429, headers={"Retry-After": str(wait)})
+            # The slot freed up between the two reads: say "a moment", honestly.
+            return JSONResponse({"detail": LC_LIMITED["cooldown"], "code": "limited", "limit": "cooldown",
+                                 "retry_after": 1}, status_code=429, headers={"Retry-After": "1"})
+        try:
+            found = leetcode.fetch_skills(name)
+        except leetcode.LeetCodeError as e:
+            # The class name only: the message is short and fixed, but the log
+            # needs no more than which of the five it was.
+            logging.getLogger("prepgap").warning("LeetCode import failed: %s", type(e).__name__)
+            return lc_error(e.code if e.code in LC_ERRORS else "unexpected")
+        if not found["skills"]:
+            # As for an empty paste: an empty snapshot would hide the difference
+            # between "nothing solved" and "nothing known".
+            return lc_error("no_topics")
+        saved = store_snapshot(user, found["skills"], found["difficulty"], lc_username=name)
+        return {**saved, "source": "leetcode-import", "username": name, "topics": len(found["skills"])}
 
     @app.get("/api/me/report")
     def report(user: str = Depends(user_key)):
@@ -1038,6 +1148,11 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # The last finished Codeforces sync and when it ran, or null. It is
             # a stored copy: nothing is asked of Codeforces to build a report.
             "cf_sync": store.get_cf_sync(user),
+            # Whether the import by LeetCode username is on (the page hides it
+            # when not), and the last import of this account: {"username",
+            # "imported", "current"} or null. `current` is true while the
+            # newest snapshot is the one that import stored.
+            "leetcode_import": {"enabled": lc_import_on, "last": store.get_lc_import(user)},
             "provisional": True,
         }
 

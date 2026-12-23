@@ -130,6 +130,13 @@ MIGRATIONS = [
     # per user, replaced at every sync; `result` is the JSON the sync route
     # returned. A new table: nothing existing is touched.
     (2, "cf-sync", 'CREATE TABLE cf_sync ("user" TEXT PRIMARY KEY, synced TEXT NOT NULL, result TEXT NOT NULL);'),
+    # Where the newest snapshot came from, when it came from an import by
+    # LeetCode username: the username used, when, and the id of the skills row
+    # it stored. One row per user, replaced at every import. A new table: the
+    # skills table itself is not touched, and a snapshot with no row here
+    # pointing at it was pasted.
+    (3, "lc-import", 'CREATE TABLE lc_import ("user" TEXT PRIMARY KEY, username TEXT NOT NULL, '
+                     'imported TEXT NOT NULL, skills_id BIGINT NOT NULL);'),
 ]
 
 

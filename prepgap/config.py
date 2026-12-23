@@ -169,3 +169,11 @@ def header_address(values: list[str]) -> str | None:
         return throttle_address(values[0])
     except ValueError:
         return None
+
+
+def leetcode_import(environ) -> bool:
+    """Whether the import of public LeetCode skill counts by username is on
+    (PREPGAP_LEETCODE_IMPORT). On unless the value says off: the switch exists
+    so the owner can stop every request to LeetCode without a new build, and
+    the page then shows the paste only."""
+    return environ.get("PREPGAP_LEETCODE_IMPORT", "").strip().lower() not in ("off", "0", "false", "no")

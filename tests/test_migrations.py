@@ -98,7 +98,7 @@ def adapter(test, kw: dict):
 
 
 # Tables added by migrations after the baseline.
-LATER_TABLES = {"cf_sync"}
+LATER_TABLES = {"cf_sync", "lc_import"}
 # The versions this code knows, and the number the next migration will get.
 KNOWN = [m[0] for m in migrations.MIGRATIONS]
 NEXT = len(KNOWN) + 1
@@ -405,6 +405,46 @@ class CfSyncMigrationTest(unittest.TestCase):
         store.save_cf_sync("1", "petr", {"handle": "petr", "level": 2000})      # replaced, not appended
         self.assertEqual(len(d.run(lambda tx: tx.query("SELECT * FROM cf_sync"))), 1)
         self.assertIsNone(store.get_cf_sync("2"))
+
+
+class LcImportMigrationTest(unittest.TestCase):
+    """Version 3: the note of the last import by LeetCode username."""
+
+    def test_it_is_added_to_a_database_with_rows_and_changes_none_of_them(self):
+        kw = support.new_database(self)
+        d = adapter(self, kw)
+        self.assertEqual(migrations.apply(d, upto=2), [1, 2])
+        for sql, args in LEGACY_ROWS:
+            d.run(lambda tx, sql=sql, args=args: tx.execute(sql, args))
+        d.run(lambda tx: tx.execute('INSERT INTO cf_sync ("user", synced, result) VALUES (?, ?, ?)',
+                                    ("1", "2026-01-01T00:00:00+00:00", "{}")))
+        before = dump(d, skip=("schema_migrations",))
+        self.assertNotIn("lc_import", before)
+
+        self.assertEqual(migrations.apply(d, upto=3), [3])
+
+        after = dump(d, skip=("schema_migrations",))
+        self.assertEqual({t: after[t] for t in before}, before)          # the skills table included: same columns, same rows
+        self.assertEqual(after["lc_import"], (["user", "username", "imported", "skills_id"], []))
+        self.assertEqual(migrations.MIGRATIONS[2][:2], (3, "lc-import"))
+        # The store reads and writes it. Snapshots from before the migration were pasted: no note.
+        store = Store(**kw)
+        self.addCleanup(store.close)
+        self.assertIsNone(store.get_lc_import("1"))
+        old = store.get_skills("1")
+        store.save_skills("1", {"Trie": 3}, None, lc_username="some_name")
+        note = store.get_lc_import("1")
+        self.assertEqual((note["username"], note["current"]), ("some_name", True))
+        self.assertEqual(note["imported"], store.skills_saved_at("1"))
+        self.assertEqual(store.get_skills("1"), ({"Trie": 3}, None))
+        store.save_skills("1", old[0], old[1])                           # a paste: the note stays, no longer current
+        self.assertEqual((store.get_lc_import("1")["username"], store.get_lc_import("1")["current"]), ("some_name", False))
+        store.save_skills("1", {"Trie": 4}, None, lc_username="other-name")   # replaced, not appended
+        self.assertEqual(len(d.run(lambda tx: tx.query("SELECT * FROM lc_import"))), 1)
+        self.assertEqual((store.get_lc_import("1")["username"], store.get_lc_import("1")["current"]), ("other-name", True))
+        self.assertIsNone(store.get_lc_import("2"))
+        # It goes with the account: the export has it, and deleting the account removes it.
+        self.assertIn("lc_import", USER_TABLES)
 
 
 class TwoStartsAtOnceTest(unittest.TestCase):

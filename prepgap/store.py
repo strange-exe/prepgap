@@ -8,8 +8,10 @@ wiped on every restart. The SQL below is the subset both engines accept.
 Why a database and not JSON files: we need history (skills snapshots over
 time) and per-problem rows that are updated independently.
 
-What is stored is only what the user typed or clicked in this app. Nothing
-here is fetched from LeetCode.
+What is stored is what the user typed or clicked in this app, plus two
+things fetched at the user's request: the result of a Codeforces sync, and
+the public LeetCode skill counts of a username the user typed (leetcode.py;
+stored as an ordinary skills snapshot).
 
 Accounts: `users` holds a username and a password HASH (never the password,
 see auth.py); `sessions` holds a SHA-256 of each session token (never the
@@ -38,7 +40,7 @@ MAX_SNAPSHOTS = 200
 
 # Every table keyed by `user`. delete_user empties all of them; a test checks
 # that no table with a `user` column is missing from this list.
-USER_TABLES = ("profile", "cf_handle", "cf_sync", "avatars", "skills", "progress", "hint_log")
+USER_TABLES = ("profile", "cf_handle", "cf_sync", "avatars", "skills", "lc_import", "progress", "hint_log")
 
 
 def _now() -> str:
@@ -117,16 +119,41 @@ class Store:
         return json.loads(rows[0][0]) if rows else None
 
     # --- skills snapshots --------------------------------------------------
-    def save_skills(self, user: str, solved: dict[str, int], difficulty: dict | None = None) -> None:
+    def save_skills(self, user: str, solved: dict[str, int], difficulty: dict | None = None,
+                    lc_username: str | None = None) -> None:
+        """Store a new snapshot. `lc_username` is given when the counts came
+        from an import by LeetCode username instead of a paste; the note of
+        that is written in the same transaction as the snapshot it describes."""
+        ts = _now()
+
         def save(tx):
             tx.execute('INSERT INTO skills ("user", ts, solved, difficulty) VALUES (?, ?, ?, ?)',
-                       (user, _now(), json.dumps(solved),
+                       (user, ts, json.dumps(solved),
                         None if difficulty is None else json.dumps(difficulty)))
+            if lc_username is not None:
+                newest = tx.query('SELECT MAX(id) FROM skills WHERE "user" = ?', (user,))[0][0]
+                tx.execute('INSERT INTO lc_import ("user", username, imported, skills_id) VALUES (?, ?, ?, ?) '
+                           'ON CONFLICT("user") DO UPDATE SET username = excluded.username, '
+                           'imported = excluded.imported, skills_id = excluded.skills_id',
+                           (user, lc_username, ts, newest))
             # Prune: keep only this user's newest MAX_SNAPSHOTS rows.
             tx.execute('DELETE FROM skills WHERE "user" = ? AND id NOT IN '
                        '(SELECT id FROM skills WHERE "user" = ? ORDER BY id DESC LIMIT ?)',
                        (user, user, MAX_SNAPSHOTS))
         self._db.run(save)
+
+    def get_lc_import(self, user: str) -> dict | None:
+        """The last import by LeetCode username: {"username", "imported",
+        "current"}, or None if there never was one. `current` is True while
+        the newest snapshot is still the one that import stored (False once a
+        paste has been saved after it)."""
+        def read(tx):
+            rows = tx.query('SELECT username, imported, skills_id FROM lc_import WHERE "user" = ?', (user,))
+            if not rows:
+                return None
+            newest = tx.query('SELECT MAX(id) FROM skills WHERE "user" = ?', (user,))[0][0]
+            return {"username": rows[0][0], "imported": rows[0][1], "current": newest == rows[0][2]}
+        return self._db.run(read)
 
     def get_skills(self, user: str) -> tuple[dict[str, int], dict | None]:
         # ORDER BY id, not ts: two saves in the same second share a timestamp,
@@ -238,6 +265,7 @@ class Store:
             one = lambda found: found[0][0] if found else None
             profile = one(rows('SELECT data FROM profile WHERE "user" = ?'))
             sync = rows('SELECT synced, result FROM cf_sync WHERE "user" = ?')
+            lc = rows('SELECT username, imported FROM lc_import WHERE "user" = ?')
             return {
                 "account": {"username": account[0][0], "created": account[0][1], "has_password": bool(account[0][2]),
                             "sign_in_with": [p for (p,) in tx.query(
@@ -251,6 +279,7 @@ class Store:
                                  rows('SELECT slug, status, updated FROM progress WHERE "user" = ? ORDER BY slug')],
                     "hint_log": [{"slug": slug, "level": level, "time": ts} for slug, level, ts in
                                  rows('SELECT slug, level, ts FROM hint_log WHERE "user" = ? ORDER BY id')],
+                    "lc_import": {"username": lc[0][0], "imported": lc[0][1]} if lc else None,
                     "cf_handle": one(rows('SELECT handle FROM cf_handle WHERE "user" = ?')),
                     "cf_sync": {"synced": sync[0][0], "result": json.loads(sync[0][1])} if sync else None,
                     "avatars": one(rows('SELECT url FROM avatars WHERE "user" = ?')),
@@ -306,6 +335,10 @@ class Store:
                 pair = f"login-pair:{username}|"
                 tx.execute("DELETE FROM auth_events WHERE key = ? OR key = ? OR substr(key, 1, ?) = ?",
                            (f"login-user:{username}", f"delete-user:{user_id}", len(pair), pair))
+            # The account's own import counters (web.py: lc-user, lc-day). The
+            # per-address and global ones name no account and stay.
+            tx.execute("DELETE FROM auth_events WHERE key = ? OR key = ?",
+                       (f"lc-user:{user_id}", f"lc-day:{user_id}"))
             tx.execute("DELETE FROM sessions WHERE user_id = ?", (user_id,))
             # Without this, signing in with the same provider account later
             # would find a row pointing at a user that no longer exists.
@@ -368,11 +401,21 @@ class Store:
     def delete_session(self, token_hash: str) -> None:
         self._write("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
 
-    def purge_expired(self, now: int, events_before: int) -> None:
-        """Housekeeping, called on logins: there is no background job."""
+    def purge_expired(self, now: int, events_before: int, slow: tuple[str, int] | None = None) -> None:
+        """Housekeeping, called on logins: there is no background job.
+
+        `slow` is (key prefix, before): events whose key starts with that
+        prefix belong to a longer window (the daily cap on imports) and are
+        kept until `before` instead of `events_before`."""
         def purge(tx):
             tx.execute("DELETE FROM sessions WHERE expires <= ?", (now,))
-            tx.execute("DELETE FROM auth_events WHERE ts < ?", (events_before,))
+            if slow is None:
+                tx.execute("DELETE FROM auth_events WHERE ts < ?", (events_before,))
+            else:
+                prefix, before = slow
+                # substr(), not LIKE: "_" and "%" in a prefix would be wildcards.
+                tx.execute("DELETE FROM auth_events WHERE (ts < ? AND substr(key, 1, ?) <> ?) OR ts < ?",
+                           (events_before, len(prefix), prefix, min(before, events_before)))
         self._db.run(purge)
 
     # --- login / signup attempt log -------------------------------------------

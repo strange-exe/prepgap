@@ -3,8 +3,9 @@ and the note after a paste that looks cut short.
 
 Three kinds of test. Markup guards read the page's own files (as tests/test_ux.py
 does). The rules (which username is accepted, when a paste is doubted) run under
-node through tests/guide_harness.js. And one test holds the project's first rule:
-prepgap links to leetcode.com and never requests it. Nothing here uses the network.
+node through tests/guide_harness.js. And one class holds the project's first rule:
+prepgap links to leetcode.com, and requests it from one module only, at one fixed
+address (NoRequestToLeetCodeTest). Nothing here uses the network.
 """
 import json
 import os
@@ -211,15 +212,73 @@ class GuideMarkupTest(unittest.TestCase):
 
 
 class NoRequestToLeetCodeTest(unittest.TestCase):
-    """prepgap links to leetcode.com; it never asks it for anything."""
+    """prepgap links to leetcode.com and asks it ONE thing, from one module.
 
-    def test_python_code_never_names_a_leetcode_address_to_fetch(self):
+    Until the import by username existed this class held "never requests it".
+    The rule is now narrower, not gone: prepgap/leetcode.py is the only code
+    that names an address to fetch, it names exactly one, and nothing else in
+    the project (Python or page script) requests leetcode.com at all.
+    tests/test_leetcode.py holds what that one request may contain."""
+    FETCH_WORDS = r"urlopen|requests\.|httpx|urllib|\.get\(|\.post\(|fetch|\.open\(|Request\("
+    THE_MODULE = "leetcode.py"
+
+    def test_only_leetcode_py_names_a_leetcode_address_to_fetch(self):
+        checked = 0
         for path in sorted((ROOT / "prepgap").glob("*.py")):
+            if path.name == self.THE_MODULE:
+                continue
             text = path.read_text(encoding="utf-8")
+            self.assertNotIn("graphql", text.lower(), path.name)
             for line in text.splitlines():
                 if "leetcode.com" in line.lower():
+                    checked += 1
                     with self.subTest(file=path.name, line=line.strip()[:80]):
-                        self.assertNotRegex(line, r"urlopen|requests\.|httpx|urllib|\.get\(|\.post\(|fetch")
+                        self.assertNotRegex(line, self.FETCH_WORDS)
+        self.assertGreater(checked, 0)      # the loop looked at real lines (catalog.py and report.py build links)
+
+    def test_leetcode_py_names_exactly_one_address_and_its_referer(self):
+        text = (ROOT / "prepgap" / self.THE_MODULE).read_text(encoding="utf-8")
+        named = re.findall(r"""["'](https?://[^"']*leetcode[^"']*)["']""", text)
+        self.assertEqual(named, ["https://leetcode.com/graphql", "https://leetcode.com/"])
+        self.assertEqual(len(re.findall(r"leetcode\.com", text)), 2)
+        # The address is a constant: nothing is formatted, joined or added to it.
+        self.assertRegex(text, r'(?m)^URL = "https://leetcode\.com/graphql"$')
+        self.assertNotRegex(text, r"URL\s*[+%]|URL\.format|f\"[^\"]*\{[^}]*\}[^\"]*leetcode|urljoin|urlencode|quote\(")
+        self.assertEqual(len(re.findall(r"Request\(", text)), 1)
+        self.assertIn("urllib.request.Request(URL, data=body, method=\"POST\"", text)
+
+    def test_the_address_is_named_nowhere_else_in_the_project(self):
+        for path in sorted((ROOT / "prepgap").rglob("*")):
+            if path.suffix in (".py", ".js", ".html", ".css", ".json") and path.name != self.THE_MODULE:
+                with self.subTest(file=path.name):
+                    self.assertNotIn("leetcode.com/graphql", path.read_text(encoding="utf-8").lower())
+        for name in ("requirements.txt", "render.yaml", ".env.example"):
+            self.assertNotIn("graphql", (ROOT / name).read_text(encoding="utf-8").lower(), name)
+
+    def test_only_web_py_uses_the_module_and_only_from_the_import_route(self):
+        users = [p.name for p in sorted((ROOT / "prepgap").glob("*.py"))
+                 if p.name != self.THE_MODULE and re.search(r"\bleetcode\b", re.sub(r"leetcode_\w+|\w+_leetcode", "", "\n".join(
+                     line for line in p.read_text(encoding="utf-8").splitlines() if re.match(r"\s*(from|import)\s", line))))]
+        self.assertEqual(users, ["web.py"])
+        web = (ROOT / "prepgap" / "web.py").read_text(encoding="utf-8")
+        self.assertEqual(len(re.findall(r"leetcode\.fetch_skills\(", web)), 1)
+        self.assertNotRegex(web, r"leetcode\._open|leetcode\.build_request|leetcode\.URL")
+        route = block(web, '@app.post("/api/me/leetcode/import")', "@app.get(")
+        self.assertIn("leetcode.fetch_skills(", route)
+
+    def test_page_scripts_never_request_leetcode(self):
+        # The browser talks to this site only (the CSP says connect-src 'self'): the import goes through the server.
+        for name in ("app.js", "landing.js", "net.js", "theme.js"):
+            for line in read(name).splitlines():
+                if "leetcode.com" in line.lower():
+                    with self.subTest(file=name, line=line.strip()[:80]):
+                        self.assertNotRegex(line, r"fetch\(|XMLHttpRequest|sendBeacon|WebSocket|EventSource|\bapi\(|\.src\s*=")
+
+    def test_the_browser_policy_still_allows_no_other_host_to_be_contacted(self):
+        from prepgap import web
+        self.assertIn("connect-src 'self';", web.CSP)
+        self.assertIn("default-src 'self';", web.CSP)
+        self.assertNotIn("leetcode", web.CSP)
 
     def test_the_page_uses_leetcode_addresses_in_anchors_only(self):
         page = read("index.html")
