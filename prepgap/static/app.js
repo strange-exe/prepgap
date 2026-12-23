@@ -105,27 +105,61 @@ function lcProfile(raw) {
     return {error: "A username here can have letters, digits, _ and - only, and at most 40 characters. If yours is different, leave this empty and use Open LeetCode, then the menu under your picture."};
   return {name, url: LC_HOME + "u/" + encodeURIComponent(name) + "/"};
 }
+// Where the username is kept: this browser's storage, next to the name of the prepgap account that typed it.
+const LC_KEY = "prepgap-lc-user";
+// lcRead(storage, signed-in account name) -> the username kept for that account, or "". An entry that belongs
+// to a different account is removed there and then: on a shared computer the person before you may have closed
+// the tab without signing out. With nobody signed in it is left alone, for the same person coming back.
+function lcRead(store, account) {
+  try {
+    const v = JSON.parse(store.getItem(LC_KEY) || "null");
+    if (!v || !account) return "";
+    if (v.account !== account) { store.removeItem(LC_KEY); return ""; }
+    return typeof v.name === "string" ? lcProfile(v.name).name || "" : "";   // checked again: storage is not trusted
+  } catch (e) { return ""; }
+}
+// lcWrite(storage, account, name) -> true when the storage took it. An empty name, or nobody signed in, removes the entry.
+function lcWrite(store, account, name) {
+  try { if (name && account) store.setItem(LC_KEY, JSON.stringify({account, name})); else store.removeItem(LC_KEY); return true; }
+  catch (e) { return false; }
+}
 // Fewer topics than this in a paste is worth a question. An estimate (PROVISIONAL): someone who has solved
 // little really does have this few, which is why the note asks and never blocks.
 const FEW_TOPICS = 6;
 const LC_GROUPS = ["Advanced", "Intermediate", "Fundamental"];
-// pasteDoubts(the pasted text, how many topics the server read) -> null, or {step, text}: why the paste
-// may be cut short and which step of the guide fixes it. It reads the text only; what is stored is not touched.
+// pasteDoubts(the pasted text, how many topics the server read) -> null, or {strong, step, text}: what looks
+// incomplete and which step of the guide fixes it. It reads the text only; what is stored is not touched.
+// Only the words "Show more" in the paste are strong evidence (strong: true): they are the unexpanded link
+// itself. Few topics or a missing group is just as often an honest small profile, so that note is a quiet
+// one (strong: false) that says the innocent reading first; the page does not reopen the guide for it.
+// A group name is looked for anywhere in the text, so a paste whose line breaks were lost is not told it
+// has no groups. That paste has its own trouble: the importer reads line by line and strips a group name
+// from the start of a line only, so "Intermediate Math x79" in the middle of a line is kept under that name.
 function pasteDoubts(text, parsed) {
-  const lines = String(text).split(/\r?\n/);
+  text = String(text);
   const more = /show\s+more/i.test(text), few = parsed < FEW_TOPICS;
-  const missing = LC_GROUPS.filter(g => !lines.some(l => new RegExp("^\\W*" + g + "\\b", "i").test(l)));
-  if (!more && !few && !missing.length) return null;
-  const why = [], fix = [];
-  if (more) why.push("it contains the words \u201CShow more\u201D, so a group was probably not expanded");
-  if (missing.length === 3) why.push("it has none of the three group names (Advanced, Intermediate, Fundamental)");
-  else if (missing.length) why.push(`it has no ${missing.join(" or ")} group`);
-  if (few) why.push(parsed === 1 ? "only 1 topic was read" : `only ${parsed} topics were read`);
+  const missing = LC_GROUPS.filter(g => !new RegExp("\\b" + g + "\\b", "i").test(text));
+  const glued = text.split(/\r?\n/).some(l => /\w.*\b(?:advanced|intermediate|fundamental)\b.*[x\u00D7]\s*\d/i.test(l));
+  if (!more && !few && !missing.length && !glued) return null;
+  const groups = missing.length === 3 ? "none of the three group names (Advanced, Intermediate, Fundamental)"
+    : missing.length ? `no ${missing.join(" or ")} group` : "";
+  const count = parsed === 1 ? "only 1 topic was read" : `only ${parsed} topics were read`;
+  const joined = "a group name is in the middle of a line, so the line breaks may have been lost and a topic may be saved with the group name in front of it";
+  const fix = [];
   if (more || few) fix.push("press every \u201CShow more\u201D (step 3)");
-  if (missing.length) fix.push("select from the first group name to the last topic (step 4)");
-  return {step: more || few ? 3 : 4,
-    text: `This paste may be cut short: ${why.join("; ")}. It is saved as it is. If you have solved more than it shows, ${fix.join(" and ")}, then paste again.`
-      + (missing.length && !more ? " If you typed the topics yourself, you can ignore this." : "")};
+  if (missing.length || glued) fix.push("select from the first group name to the last topic (step 4)");
+  if (more) {
+    const why = ["it contains the words \u201CShow more\u201D, so a group was probably not expanded", groups && "it has " + groups, few && count, glued && joined];
+    return {strong: true, step: 3,
+      text: `This paste may be cut short: ${why.filter(Boolean).join("; ")}. It is saved as it is. If you have solved more than it shows, ${fix.join(" and ")}, then paste again.`};
+  }
+  const what = [groups && "this paste has " + groups, few && count, glued && joined].filter(Boolean);
+  const fine = [few ? "that is all you have solved so far" : missing.length && missing.length < 3 ? `you have not solved any ${missing.join(" or ")} topics yet` : "",
+    missing.length === 3 ? "you typed the topics yourself" : ""].filter(Boolean);
+  const when = [(few || missing.length) && "you have solved more", glued && "a topic in your report has a group name in front of it"].filter(Boolean);
+  return {strong: false, step: few ? 3 : 4,
+    text: `Worth a check: ${what.join("; ")}. It is saved as it is. ` + (fine.length ? `If ${fine.join(" or ")}, this is fine. ` : "")
+      + `If ${when.join(", or ")}, ${fix.join(" and ")}, then paste again.`};
 }
 // guide:end
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -1411,23 +1445,25 @@ onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "s
   // What is in the box is now what is saved: say so, and stop treating it as a draft.
   skillsDraft = false;
   savedNote(view && view.rep.example_data ? skillsNote(view.rep) : `${plural(r.parsed, "topic", "topics")} saved. Paste again to replace them.`);
-  // Does the text look cut short? The save has already happened; this only says so and points at the step that fixes it.
-  const doubt = pasteDoubts(body.text, r.parsed), own = !(view && view.rep.example_data);
+  // Does the text look incomplete? The save has already happened; this only says so and points at the step that fixes it.
+  // Only a paste that still holds the words "Show more" (doubt.strong) reopens the guide and is named in the message:
+  // a small honest profile gets the quiet note under the box and nothing else.
+  const doubt = pasteDoubts(body.text, r.parsed), own = !(view && view.rep.example_data), loud = own && !!doubt && doubt.strong;
   showPasteCheck(own ? doubt : null);
-  if (own) $("findGuide").open = !!doubt;
+  if (own) $("findGuide").open = loud;
   const miss = r.missing_goal_topics.length;
   const done = `${plural(r.parsed, "topic", "topics")} read.` + (miss ? ` ${plural(miss, "goal topic", "goal topics")} not in the paste, counted as 0.` : "")
     + (r.difficulty_carried_forward ? " Difficulty counts kept from your last save." : "");
   // First run: the report now exists, so go and show it.
   if (firstRun) {
     go("overview", {focus: true});
-    toast(done + (own && doubt ? " The paste may be cut short." : ""), own && doubt ? {action: {label: "See why", name: "See why the paste may be cut short", run: () => {
+    toast(done + (loud ? " The paste may be cut short." : ""), loud ? {action: {label: "See why", name: "See why the paste may be cut short", run: () => {
       go("plan", {push: true, focus: false});
       $("pasteCheck").scrollIntoView({block: "center", behavior: "auto"}); $("pasteCheckGo").focus({preventScroll: true});
     }}} : {});
     return "";
   }
-  return done + (own && doubt ? " It may be cut short: see the note under the box." : "");
+  return done + (loud ? " It may be cut short: see the note under the box." : "");
 });
 
 let cfTimer;
@@ -1490,15 +1526,13 @@ $("example").addEventListener("click", () => {
 // closed for someone who has, so a returning user's paste box stays near the top of a phone screen.
 // The username lives in this browser only, next to the name of the prepgap account that typed it, so
 // a second person who signs in on the same computer is not shown it. It is never sent to the server.
-const LC_KEY = "prepgap-lc-user";
+// The rules are lcRead and lcWrite in the guide block above; these two only hand them this browser's storage and
+// the signed-in account. Reaching for localStorage can itself be refused, so that sits inside the try as well.
 function lcSaved() {
-  try {
-    const v = JSON.parse(localStorage.getItem(LC_KEY) || "null");
-    return v && me && v.account === me.username ? lcProfile(v.name).name || "" : "";   // checked again: storage is not trusted
-  } catch (e) { return ""; }
+  try { return lcRead(localStorage, me && me.username); } catch (e) { return ""; }
 }
 function lcStore(name) {
-  try { if (name && me) localStorage.setItem(LC_KEY, JSON.stringify({account: me.username, name})); else localStorage.removeItem(LC_KEY); return true; }
+  try { return lcWrite(localStorage, me && me.username, name); }
   catch (e) { return false; }   // private mode: the link works for this visit only
 }
 // The one outbound link of the card. It is an ordinary link the person opens: nothing here requests it.
@@ -1681,6 +1715,7 @@ function showAvatar(user) {
 }
 function showApp(user) {
   me = user; epoch++; hint(true);
+  lcSaved();   // drops a LeetCode username another account left in this browser, before anything else happens
   resetApp(); clearAuthForms(); $("authNotice").textContent = "";
   for (const id of ["accountName", "menuName", "deleteName", "acctName"]) $(id).textContent = user.username;
   showAvatar(user);

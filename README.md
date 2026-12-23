@@ -63,12 +63,22 @@ paste card ("Paste your Skills panel" in Your plan) therefore has:
   sent to prepgap's server and is not part of "Download your data": it is kept
   in this browser's `localStorage` (`prepgap-lc-user`) next to the name of
   the prepgap account that typed it, shown to that account only, and removed
-  on sign-out and on account deletion. A pasted `leetcode.com/u/<name>/`
-  address is reduced to the username; any other address is refused.
-- **A note after a paste that looks cut short**: when the text contains "Show
-  more", lacks one of the three group names, or fewer than 6 topics were read.
-  The paste is saved as it is; the note only points back at the step that
-  fixes it.
+  on sign-out, on account deletion, and as soon as a different prepgap
+  account signs in on the same browser. If a session ends without a sign-out
+  (the tab is closed, the session runs out), the entry, account name
+  included, stays in the browser's storage until one of those happens. A
+  pasted `leetcode.com/u/<name>/` address is reduced to the username; any
+  other address is refused.
+- **A note after a paste that may be incomplete.** The paste is always saved
+  as it is first. If the text still contains the words "Show more", a group
+  was probably not expanded: the note says so, the guide opens again and the
+  confirmation mentions it. If it only lacks one of the three group names, or
+  fewer than 6 topics were read, that is just as often an honest small
+  profile, so a quieter note under the box says that this is fine if it is
+  all you have solved and points at the step to repeat if it is not; the
+  guide stays closed. A group name in the middle of a line (line breaks lost
+  on the way) gets the same quiet note, because the importer would keep such
+  a topic with the group name in front of it.
 
 What this rests on: the steps come from a description of the profile page by
 someone who uses it. By the no-request rule nobody checked them against
@@ -77,8 +87,10 @@ for the heading Skills") and may go stale if LeetCode changes its page. The
 username rule (letters, digits, `_` and `-`, at most 40 characters) and the
 limit of 6 topics are provisional guesses (`LC_NAME` and `FEW_TOPICS` in
 `app.js`); a real username outside the rule is refused, and the plain "Open
-LeetCode" link still works for it. The rules run under node in
-`tests/guide_harness.js`.
+LeetCode" link still works for it. Nobody here knows whether LeetCode shows
+a group's heading when you have solved nothing in that group, which is one
+reason a missing group name only gets the quiet note. The rules, and where
+the username is kept, run under node in `tests/guide_harness.js`.
 The catalog (`data/catalog/*.json`) stores only titles, slugs, difficulty and
 topic labels. Problem statements, editorials and official hints are not
 copied; the hints are original wording written for this project.
@@ -92,11 +104,15 @@ this project and tuned for contrast; they were not read from LeetCode's site
 
 - **Where.** The difficulty mark on a problem (today's problem, the hint
   cards, the Practice rows, Solved here, and the examples on the landing
-  page) and the Easy, Medium, Hard bar with its key on Overview. Nowhere
-  else: no coloured rows, headings or numbers.
+  page) and the Easy, Medium, Hard bar with its key on Overview and in the
+  landing page's example. Nowhere else: no coloured rows, headings or
+  numbers.
 - **Never colour alone.** A mark is a small round dot plus the word. The bar
   has a gap between segments, a key with the three words and counts, and a
-  sentence for screen readers. The three colours do not reach 3:1 against
+  sentence for screen readers. A count above 0 always gets a segment wide
+  enough to see (`barSegments` in `app.js`), so a very small share is drawn
+  a little wider than its true proportion; the numbers in the key are exact.
+  The three colours do not reach 3:1 against
   each other, and Easy and Hard are close for some red-green colour
   blindness, so the words and the gap carry the meaning.
 - **Tokens.** `--diff-easy`, `--diff-medium`, `--diff-hard` fill a dot or a
@@ -150,7 +166,7 @@ All of the following are hand-written starting points, not measured data:
 - the Codeforces display rules (8 attempted problems, the rating band from the
   median up to 200 above it);
 - the LeetCode-topic to Codeforces-tag mapping, which is approximate;
-- the paste guide's steps, its username rule and its "looks cut short" limit
+- the paste guide's steps, its username rule and its "few topics" limit
   (see "Finding the Skills panel");
 - catalog slugs and difficulty labels, written from memory and never checked
   against leetcode.com (by the no-request rule). Click through before relying on them.

@@ -14,6 +14,8 @@ import shutil
 import subprocess
 import unittest
 
+import test_levels as levels
+
 ROOT = pathlib.Path(__file__).parent.parent
 STATIC = ROOT / "prepgap" / "static"
 NODE = shutil.which("node")
@@ -61,6 +63,26 @@ class GuideMarkupTest(unittest.TestCase):
         # No positions in pixels, and no claim to be LeetCode's own instructions.
         self.assertNotRegex(text, r"\d\s*px|pixels")
         self.assertNotRegex(self.guide, r"(?i)official|partner|affiliat")
+        # Nobody on this project has looked at the page (the no-request rule), so a detail of its layout
+        # is said as what is usual or what may happen, never flatly.
+        self.assertIn("A group may be cut short until you press its &ldquo;Show more&rdquo;.", text)
+        self.assertNotIn("Each one is cut short", text)
+        self.assertNotIn("profile summary", self.guide)
+        for flat in re.findall(r"[^.]*\b(?:left column|further down)\b[^.]*\.", text):
+            self.assertRegex(flat, r"\b(usually|may)\b")
+
+    def test_a_step_number_is_drawn_inside_the_step_so_the_focus_ring_goes_round_it(self):
+        # An outside list marker sat under the ring's left edge. The number is a counter in the step's own box.
+        self.assertIn(".find-steps { display: grid; gap: 6px; padding: 0; list-style: none; counter-reset: find-step;", self.css)
+        self.assertIn('.find-steps li::before { content: counter(find-step) "."; position: absolute; left: 10px;', self.css)
+        item = re.search(r"\.find-steps li \{([^}]*)\}", self.css).group(1)
+        self.assertIn("position: relative;", item)
+        self.assertIn("counter-increment: find-step;", item)
+        left = int(re.search(r"padding: 3px 8px 3px (\d+)px;", item).group(1))
+        self.assertGreaterEqual(left, 28)   # room for "6." at 10 px from the edge, clear of the 2 px ring
+        self.assertNotIn(".find-steps li::marker", self.css)
+        # With its markers off, a list keeps being a list for every screen reader only if it says so.
+        self.assertIn('<ol class="find-steps" id="findSteps" role="list">', self.guide)
 
     def test_the_sketch_is_an_original_inline_drawing_with_a_text_alternative(self):
         fig = block(self.guide, '<figure class="find-fig">', "</figure>")
@@ -86,6 +108,21 @@ class GuideMarkupTest(unittest.TestCase):
         tokens = read("tokens.css")
         for name in set(re.findall(r"var\((--[a-z0-9-]+)\)", rules)):
             self.assertGreaterEqual(tokens.count(name + ":"), 2, f"{name} must be set in both themes")
+
+    def test_a_marker_keeps_3_to_1_at_its_edge_wherever_it_sits(self):
+        # Marker 2 lies on the tinted Skills block, where the disc alone is just under 3:1 in the dark theme.
+        # A ring in the page colour goes round every marker, so its edge is always disc against page colour.
+        self.assertIn(".find-fig .g-mark { fill: var(--acc-fill); stroke: var(--card); stroke-width: 1.5; }", self.css)
+        self.assertIn(".find-fig .g-page { fill: var(--card);", self.css)
+        self.assertIn(".find-fig .g-num { fill: var(--on-acc);", self.css)
+        for theme, t in levels.themes().items():
+            disc, page = levels.colour(t["--acc-fill"]), levels.colour(t["--card"])
+            with self.subTest(theme=theme):
+                self.assertGreaterEqual(levels.contrast(disc, page), 3.0)
+                self.assertGreaterEqual(levels.contrast(levels.colour(t["--on-acc"]), disc), 4.5)
+                # The case the ring is for: without it this pairing is the one that falls short or comes close.
+                tinted = levels.over(levels.colour(t["--acc-soft"]), page)
+                self.assertLess(levels.contrast(disc, tinted), levels.contrast(disc, page))
 
     def test_the_link_out_is_a_plain_new_tab_anchor(self):
         tag = re.search(r'<a [^>]*id="lcOpen"[^>]*>', self.card).group(0)
@@ -120,9 +157,20 @@ class GuideMarkupTest(unittest.TestCase):
 
     def test_the_username_stays_in_this_browser_and_leaves_with_the_account(self):
         guide_js = block(self.js, "// ---- the paste guide", "// ---- theme toggle")
-        # Kept next to the prepgap account that typed it, and shown to that account only.
-        self.assertIn('localStorage.setItem(LC_KEY, JSON.stringify({account: me.username, name}))', guide_js)
-        self.assertIn("v.account === me.username ? lcProfile(v.name).name", guide_js)
+        # Kept next to the prepgap account that typed it, and shown to that account only. What that means is
+        # held by behaviour, not by this text: lcRead and lcWrite run under node (tests/guide_harness.js).
+        # Here: the page reaches storage through those two and nothing else, with the signed-in account.
+        self.assertIn("try { return lcRead(localStorage, me && me.username); } catch (e) { return \"\"; }", guide_js)
+        self.assertIn("try { return lcWrite(localStorage, me && me.username, name); }", guide_js)
+        self.assertEqual(self.js.count("LC_KEY"), 5)          # its definition, and four uses inside lcRead and lcWrite
+        rules = block(self.js, "// guide:begin", "// guide:end")
+        self.assertEqual(rules.count("LC_KEY"), 5)
+        self.assertNotIn("prepgap-lc-user", self.js.replace('const LC_KEY = "prepgap-lc-user";', ""))
+        self.assertNotRegex(rules, r"\blocalStorage\b|\bme\b|\$\(")   # the rules take the storage and the account as arguments
+        # Signing in as someone else drops what the person before left, before the report is asked for.
+        show = block(self.js, "function showApp(user) {", "\n}")
+        self.assertLess(show.index("me = user;"), show.index("lcSaved();"))
+        self.assertLess(show.index("lcSaved();"), show.index("loadReport()"))
         # Never sent to prepgap's server.
         self.assertNotRegex(guide_js, r"\bapi\(|fetch\(")
         for body in re.findall(r'api\("[^"]+",\s*(\{[^}]*\}|\w+)', self.js):
@@ -142,6 +190,13 @@ class GuideMarkupTest(unittest.TestCase):
         self.assertIn("showPasteCheck(own ? doubt : null);", save)
         # What is sent is still the text and the optional counts, nothing else.
         self.assertIn('const body = {text: $("skills").value};', save)
+        # Only the strong sign (the words "Show more" still in the paste) reopens the guide or is named in a
+        # message. A few topics or a missing group gets the quiet note and nothing else.
+        self.assertIn("loud = own && !!doubt && doubt.strong;", save)
+        self.assertIn('if (own) $("findGuide").open = loud;', save)
+        self.assertIn('toast(done + (loud ? " The paste may be cut short." : ""), loud ? {action:', save)
+        self.assertIn('return done + (loud ? " It may be cut short: see the note under the box." : "");', save)
+        self.assertNotRegex(save, r"own && doubt \?")
         # On the first run the report opens; the toast carries the way back to the note.
         self.assertIn('{label: "See why", name: "See why the paste may be cut short"', save)
         note = block(self.card, '<div class="paste-check" id="pasteCheck" hidden>', "</div>")
@@ -216,7 +271,7 @@ class GuideRulesTest(unittest.TestCase):
         done = subprocess.run([NODE, str(pathlib.Path(__file__).parent / "guide_harness.js")], capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         results = json.loads(done.stdout)
-        self.assertGreaterEqual(len(results), 12)
+        self.assertGreaterEqual(len(results), 21)
         for case in results:
             with self.subTest(case["name"]):
                 self.assertTrue(case["ok"], case.get("error"))
