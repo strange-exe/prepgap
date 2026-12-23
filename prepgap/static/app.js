@@ -310,6 +310,11 @@ function listWords(d) {
     + (d.total > d.shown ? ` LeetCode lists ${d.total} under this topic; the link above opens them all.` : "")
     + (d.stale && d.day ? ` This copy is from ${d.day}: LeetCode could not be asked again just now.` : "");
 }
+// How many rows of a loaded list are drawn before "Show the other N" is pressed. On a narrow screen a row is
+// about 140 px tall (the status control wraps under the title), so twenty rows were three and a half screens
+// between one topic and the next: there the first LIST_FIRST are drawn, unless that would hide only one or two.
+const LIST_FIRST = 8;
+const firstRows = (total, narrow) => narrow && total > LIST_FIRST + 2 ? LIST_FIRST : total;
 // listFailure(the error net.js made of the answer) -> {text, off, again}. `off`: the server has LeetCode switched
 // off, so the page stops offering the lists. `again`: asking again later may help. A refusal by LeetCode is never
 // worked around: the server answers "not available" and the page says so and points at the plain link.
@@ -1287,10 +1292,19 @@ function moreBlock(t, i) {
       const pick = el("select", {class: "select select-sm", id: id + "-f", onchange: ev => { m.level = LEVELS.includes(ev.target.value) ? ev.target.value : ""; loadMore(t.topic); }},
         el("option", {value: ""}, "All"), ...LEVELS.map(v => el("option", {value: v}, v)));
       pick.value = m.level;
-      parts.push(el("p", {class: "note"}, LIST_NOTE),
-        el("div", {class: "more-f"}, el("label", {for: id + "-f"}, "Difficulty"), pick),
-        el("p", {class: "more-s"}, m.busy ? `Loading LeetCode\u2019s list for ${t.topic}\u2026` : listWords(m.info)));
-      if (m.problems.length) parts.push(el("ol", {class: "more-list", "aria-labelledby": id + "-h"}, ...m.problems.map(p => listRow(p, "m" + i))));
+      // The note is about rows, and the choice of difficulty is needed while there are rows or a choice to take
+      // back: a list that is empty without any filter gets neither, only the sentence that says so.
+      const rows = m.problems.length, shown = m.all ? rows : firstRows(rows, narrowScreen());
+      if (rows) parts.push(el("p", {class: "note"}, LIST_NOTE));
+      if (rows || m.level || m.busy) parts.push(el("div", {class: "more-f"}, el("label", {for: id + "-f"}, "Difficulty"), pick));
+      parts.push(el("p", {class: "more-s"}, m.busy ? `Loading LeetCode\u2019s list for ${t.topic}\u2026` : listWords(m.info)));
+      if (rows) parts.push(el("ol", {class: "more-list", "aria-labelledby": id + "-h"}, ...m.problems.slice(0, shown).map(p => listRow(p, "m" + i))),
+        // After the last row: the rest of the list if some is held back, and a way to close it without scrolling back up.
+        el("div", {class: "more-end"},
+          shown < rows ? el("button", {class: "btn btn-quiet btn-sm", type: "button", id: id + "-a", onclick: () => showAllMore(t.topic, shown)},
+            `Show the other ${rows - shown}`, el("span", {class: "vh"}, ` problems on ${t.topic}`)) : null,
+          el("button", {class: "btn btn-quiet btn-sm", type: "button", id: id + "-c", onclick: () => closeMore(t.topic)},
+            "Close this list", el("span", {class: "vh"}, `: more problems on ${t.topic}`))));
     } else if (m.busy) parts.push(el("p", {class: "more-s"}, `Loading LeetCode\u2019s list for ${t.topic}\u2026`));
     else {
       parts.push(el("p", {class: "more-s"}, m.text || LIST_UNAVAILABLE));
@@ -1305,6 +1319,23 @@ function moreBlock(t, i) {
     box);
 }
 const topicAt = topic => view ? view.rep.practice.findIndex(t => t.topic === topic) : -1;
+const narrowScreen = () => matchMedia("(max-width: 560px)").matches;
+// "Show the other N": the rows held back are drawn and the keyboard goes to the first of them.
+function showAllMore(topic, from) {
+  const m = moreLists.get(topic);
+  if (!m) return;
+  m.all = true; redraw();
+  const row = $(`more-${topicAt(topic)}`).querySelectorAll(".mr")[from], to = row && row.querySelector("a, button, input");
+  if (to) to.focus();
+}
+// "Close this list", after the last row: the same as pressing the button above the list again. The keyboard goes
+// back to that button, and it is brought into view (the rows that were between it and here are gone).
+function closeMore(topic) {
+  const m = moreLists.get(topic), id = `more-${topicAt(topic)}-b`;
+  if (!m) return;
+  m.open = false; redraw(id);
+  if ($(id)) { $(id).focus({preventScroll: true}); $(id).scrollIntoView({block: "center", behavior: "auto"}); }
+}
 function toggleMore(topic) {
   let m = moreLists.get(topic);
   if (!m) moreLists.set(topic, m = {open: false, state: "idle", busy: false, level: "", problems: [], seq: 0});
@@ -1330,7 +1361,7 @@ async function loadMore(topic) {
   if (fail && fail.off) { listsOff(fail.text, topic); return; }
   if (fail || !data || data.available !== true) { m.state = "failed"; m.text = fail ? fail.text : LIST_UNAVAILABLE; m.again = fail ? fail.again : true; m.problems = []; }
   else {
-    m.state = "ready";
+    m.state = "ready"; m.all = false;
     m.problems = (Array.isArray(data.problems) ? data.problems : []).map(cleanProblem).filter(Boolean).slice(0, 20);
     m.info = {name: topic, difficulty: m.level, shown: m.problems.length, matching: count(data.matching), held: count(data.held), total: count(data.total),
       stale: data.stale === true, day: typeof data.fetched === "string" ? dayLabel(data.fetched.slice(0, 10), true) : ""};

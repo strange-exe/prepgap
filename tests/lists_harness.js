@@ -13,7 +13,7 @@ const source = fs.readFileSync(path.join(__dirname, "..", "prepgap", "static", "
 const from = source.indexOf("// lists:begin"), to = source.indexOf("// lists:end");
 assert.ok(from >= 0 && to > from, "app.js has no lists:begin / lists:end block");
 const NAMES = ["LC_SLUG", "problemUrl", "cleanProblem", "tagLine", "RECENT_SHOWN", "RECENT_EMPTY", "RECENT_DROPPED", "recentWords", "undoPlan", "undoWords",
-  "dailyWords", "LIST_NOTE", "LIST_UNAVAILABLE", "listWords", "listFailure", "LC_EMPTY_KEY", "emptyRead", "emptyWrite", "asSaved", "lcTopicsWords"];
+  "dailyWords", "LIST_NOTE", "LIST_UNAVAILABLE", "listWords", "listFailure", "LC_EMPTY_KEY", "emptyRead", "emptyWrite", "asSaved", "lcTopicsWords", "LIST_FIRST", "firstRows"];
 const refuse = () => { throw new Error("the list rules must not use the network"); };
 const block = source.slice(from, to);
 const g = new Function("fetch", "XMLHttpRequest", "document", "window", `"use strict";\n${block}\nreturn {${NAMES.join(", ")}};`)(refuse, refuse, undefined, undefined);
@@ -164,6 +164,11 @@ const cases = [
     for (const none of [[], null, undefined, "Array", [3, null, ""]]) assert.equal(g.lcTopicsWords(none), "");
     assert.equal(g.lcTopicsWords(["<b>x</b>", " a\nb "]), "Also recognised, from LeetCode\u2019s list of topic tags as prepgap\u2019s server holds it now: <b>x</b>, a b.");
     assert.equal(g.lcTopicsWords(Array.from({length: 300}, (_, i) => "T" + i)).split(": ")[1].split(", ").length, 200);
+  }],
+  ["on a narrow screen a long list starts with eight rows, and a short one is never cut", () => {
+    assert.equal(g.LIST_FIRST, 8);
+    assert.deepEqual([20, 11, 10, 9, 8, 3, 0].map(n => g.firstRows(n, true)), [8, 8, 10, 9, 8, 3, 0]);      // never a button for one or two rows
+    assert.deepEqual([20, 11, 10, 0].map(n => g.firstRows(n, false)), [20, 11, 10, 0]);                    // a wide screen shows them all
   }],
   ["the Undo says what it did, and says so when it did only part", () => {
     assert.equal(g.undoWords(1, 1, ""), "1 problem is no longer marked Solved.");

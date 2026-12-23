@@ -678,6 +678,7 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .more-f { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--ink-2); }
 .more-f label { font-weight: 550; }
 .more-list { min-width: 0; }
+.more-end { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 8px; border-top: 1px solid var(--hair); }
 .mr { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; padding: 11px 0; border-top: 1px solid var(--hair); }
 .mr .prow-t { flex: 1 1 220px; min-width: 0; }
 .mr .prow-t b { font-size: 14px; }

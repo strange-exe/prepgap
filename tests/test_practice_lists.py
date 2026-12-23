@@ -143,6 +143,29 @@ class ListsLoadOnAPressTest(unittest.TestCase):
         self.assertIn(".more-l[hidden] { display: none; }", css)
         self.assertIn(".more-h:focus-visible { outline: 2px solid var(--ink);", css)
 
+    def test_a_long_list_can_be_closed_at_its_end_and_starts_short_on_a_phone(self):
+        more = block(self.js, "function moreBlock(t, i) {", "\n}")
+        self.assertIn("const rows = m.problems.length, shown = m.all ? rows : firstRows(rows, narrowScreen());", more)
+        self.assertIn('const narrowScreen = () => matchMedia("(max-width: 560px)").matches;', self.js)
+        self.assertIn("...m.problems.slice(0, shown).map(p => listRow(p, \"m\" + i))", more)
+        # Both buttons come after the rows, are named for the topic, and ask the server nothing.
+        self.assertLess(more.index('class: "more-list"'), more.index('id: id + "-a"'))
+        self.assertLess(more.index('id: id + "-a"'), more.index('id: id + "-c"'))
+        self.assertIn('`Show the other ${rows - shown}`, el("span", {class: "vh"}, ` problems on ${t.topic}`)', more)
+        self.assertIn('"Close this list", el("span", {class: "vh"}, `: more problems on ${t.topic}`)', more)
+        show, close = block(self.js, "function showAllMore(topic, from) {", "\n}"), block(self.js, "function closeMore(topic) {", "\n}")
+        for fn in (show, close):
+            self.assertNotRegex(fn, r"api\(|loadMore\(|fetch\(")
+        self.assertIn("m.all = true; redraw();", show)
+        self.assertIn("if (to) to.focus();", show)                       # the keyboard goes to the first row that appeared
+        self.assertIn("m.open = false; redraw(id);", close)
+        self.assertIn("$(id).focus({preventScroll: true});", close)      # ... and back to the button that opens the list
+        self.assertIn('m.state = "ready"; m.all = false;', self.load)    # a newly loaded list starts short again
+        # An empty list has no rows to describe and, without a filter, no choice to take back.
+        self.assertIn('if (rows) parts.push(el("p", {class: "note"}, LIST_NOTE));', more)
+        self.assertIn("if (rows || m.level || m.busy) parts.push(el(\"div\", {class: \"more-f\"}", more)
+        self.assertIn(".more-end { display: flex; flex-wrap: wrap; gap: 8px;", read("app.css"))
+
     def test_a_row_is_a_link_built_by_code_with_the_usual_status_control(self):
         row = block(self.js, "function listRow(p, ctx) {", "\n}")
         self.assertIn("titleLink(problemUrl(p.slug), p.title)", row)
