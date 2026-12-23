@@ -192,7 +192,7 @@ const cases = [
     assert.deepEqual(g.listFailure({code: "unavailable", kind: "http", message: "m"}), {off: false, again: true, text: g.LIST_UNAVAILABLE});
     assert.deepEqual(g.listFailure({kind: "http"}), {off: false, again: true, text: g.LIST_UNAVAILABLE});
     assert.deepEqual(g.listFailure(null), {off: false, again: true, text: g.LIST_UNAVAILABLE});
-    assert.equal(g.LIST_NOTE, "Links only: prepgap has no hints for these. Problems that need a paid LeetCode subscription are left out.");
+    assert.equal(g.LIST_NOTE, "Links only: prepgap has hints only where a row says so. Problems that need a paid LeetCode subscription are left out.");
   }],
   ["switched off stops the lists, an unknown topic offers no second try, and a lost connection does", () => {
     const off = g.listFailure({code: "not_available", kind: "http"});

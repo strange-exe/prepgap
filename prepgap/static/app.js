@@ -299,7 +299,7 @@ function dailyWords(tags, rows) {
 }
 // "More problems on this topic": what is said above a loaded list, and what is said when there is none.
 // d: {name, difficulty, shown, matching, held, total, stale, day} (day: when the server's copy was read, in words).
-const LIST_NOTE = "Links only: prepgap has no hints for these. Problems that need a paid LeetCode subscription are left out.";
+const LIST_NOTE = "Links only: prepgap has hints only where a row says so. Problems that need a paid LeetCode subscription are left out.";
 const LIST_LINK = "The link above still opens the topic on LeetCode.";
 const LIST_UNAVAILABLE = "LeetCode\u2019s list is not available right now. " + LIST_LINK;
 function listWords(d) {
@@ -1618,7 +1618,7 @@ function skillsNote(rep) {
   const day = String(rep.skills_saved || "").slice(0, 10), when = day ? ` on ${dayLabel(day, true)}` : "";
   const lc = rep.leetcode_import || {}, on = !!lc.enabled;
   if (rep.example_data) return `The example data is saved${when}, not your own counts. ` + (on ? "Import your own, or paste them by hand, to replace it." : "Paste your Skills panel to replace it.");
-  if (lc.last && lc.last.current) return `Imported from LeetCode for ${lc.last.username}${when}. ` + (on ? "Refresh from LeetCode reads the counts again." : "Paste your Skills panel to replace these counts.");
+  if (lc.last && lc.last.current) return `Imported from LeetCode for ${lc.last.username}${when}. ` + (on ? "Refresh from LeetCode reads the counts and your recent accepted submissions again." : "Paste your Skills panel to replace these counts.");
   return `Your Skills panel was pasted${when}. ` + (on ? "Import or paste again to replace it." : "Paste again to replace it.");
 }
 // While the report could not be loaded the forms are paused, so their defaults cannot be saved over what is stored.

@@ -203,7 +203,7 @@
     </div>
     <ul class="hl-track" tabindex="0" aria-label="The short version. Use the arrow keys to move between slides.">
       <li class="hl-slide hl-paste" id="hl-1" role="group" aria-roledescription="slide" aria-label="1 of 5: Import by username.">
-  <p class="hl-cap"><b>Import by username.</b> Type your LeetCode username and prepgap reads your public solved counts. No password. Pasting by hand works too.</p>
+  <p class="hl-cap"><b>Import by username.</b> Type your LeetCode username and prepgap reads your public solved counts and your recent accepted submissions. No password. Pasting by hand works too.</p>
   <div class="hl-vis" aria-hidden="true" inert><div class="v-type num"><span class="v-grp">Fundamental</span><span>Array <b>x121</b></span><span>String <b>x94</b></span><span>Two Pointers <b>x44</b></span><span>Sorting <b>x32</b></span><span class="v-grp">Intermediate</span><span>Math <b>x79</b></span><span>Hash Table <b>x55</b></span><span>Binary Search <b>x26</b></span><span>Greedy <b>x22</b></span></div><p class="v-read pg"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg><span><b>24 topics read</b> for your_username. 13 are in your goal.</span></p></div>
 </li>
 <li class="hl-slide hl-table" id="hl-2" role="group" aria-roledescription="slide" aria-label="2 of 5: Every goal topic, one table.">
@@ -342,7 +342,7 @@
   <p class="priv-t" data-words><span class="w">prepgap</span> <span class="w">never</span> <span class="w">asks</span> <span class="w">for</span> <span class="w">your</span> <span class="w">LeetCode</span> <span class="w">or</span> <span class="w">Codeforces</span> <span class="w">password.</span> <span class="w">It</span> <span class="w">reads</span> <span class="w">public</span> <span class="w">data</span> <span class="w">only,</span> <span class="w">and</span> <span class="w">yours</span> <span class="w">only</span> <span class="w">when</span> <span class="w">you</span> <span class="w">ask.</span></p>
   <ul class="priv-notes">
     <li data-rv><b>One request, on your click.</b> When you press Import, prepgap asks LeetCode for the public solved counts and the recent accepted submissions of the username you typed. It never signs in as you, reads nothing private and does nothing in the background.</li>
-    <li data-rv><b>Public lists, shared.</b> prepgap&rsquo;s server also keeps one copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, renewed at most about once a day, for everyone together. Never a problem statement or a solution.</li>
+    <li data-rv><b>Public lists, shared.</b> prepgap&rsquo;s server also keeps one copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, renewed about once a day, for everyone together, and less often while LeetCode does not answer. Never a problem statement or a solution.</li>
     <li data-rv><b>Pasting is the fallback.</b> LeetCode does not document or guarantee the import or the lists, so they can stop working. You can paste your Skills panel by hand instead; a paste does not depend on the import.</li>
     <li data-rv><b>Codeforces by handle.</b> Public submissions, through its official API.</li>
   </ul>
@@ -647,7 +647,7 @@
       <section class="card pr-lead" aria-labelledby="h-today">
         <div class="card-h"><h3 class="card-t" id="h-today" tabindex="-1">Today’s problem</h3><span class="card-a" id="todayMeta"></span></div>
         <div id="todayLead"></div>
-        <p class="note cov-foot" id="todayWhy">Picked by prepgap from its own list, for the topic where your goal is missing the most.</p>
+        <p class="note cov-foot" id="todayWhy">Picked by prepgap from its own list, for the first topic in Fix first that it has a problem for.</p>
       </section>
       <!-- LeetCode's daily problem: the same for everyone, read by prepgap's server from LeetCode's public list and kept as
            one shared copy. Second on the page, after prepgap's own pick. Hidden until app.js has it (loadDaily); it stays
@@ -667,7 +667,7 @@
             <p>At most six topics. Tree, Binary Tree, Depth-First Search and Breadth-First Search are treated as one, because one problem usually counts for several of them. That grouping is our own choice, not data.</p>
             <p>Links and difficulty labels were entered by hand and are not verified against LeetCode. If a link fails, use &ldquo;All on LeetCode&rdquo; for that topic.</p>
             <p>A problem marked Solved leaves this list and the next pick takes its place. Undo it under Solved here.</p>
-            <p id="listsAbout">&ldquo;More problems on this topic&rdquo; and LeetCode&rsquo;s daily problem are not picks. They come from LeetCode&rsquo;s public lists: titles, difficulty and topic names only, never a problem statement or a solution. prepgap&rsquo;s server keeps one copy for everyone and asks LeetCode for a new one at most about once a day, so a list can be a day old or more. prepgap has no hints for those problems.</p>
+            <p id="listsAbout">&ldquo;More problems on this topic&rdquo; and LeetCode&rsquo;s daily problem are not picks. They come from LeetCode&rsquo;s public lists: titles, numbers, links, difficulty, topic names, the daily problem&rsquo;s date and whether a problem needs a paid subscription; never a problem statement or a solution. prepgap&rsquo;s server keeps one copy for everyone and asks LeetCode for a new one about once a day, less often while LeetCode does not answer, so a list can be a day old or more. prepgap has hints only for the problems of its own list; a row says so when it is one of them.</p>
           </div>
         </details>
       </section>
@@ -792,7 +792,7 @@
         </div>
         <!-- Filled by app.js when an import fails: the server's fixed reason, then what to do next. Announced as an alert. -->
         <div class="lc-fail" id="lcFail" role="alert"></div>
-        <p class="note lc-limits" id="lcLimits">One request each time you press the button, and nothing about your username at any other time. Apart from that, prepgap&rsquo;s server keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, and asks for each at most about once a day, for everyone together. It never asks for a problem statement or a solution. LeetCode does not document or guarantee any of this, so it can stop working; you can paste your Skills panel by hand instead. prepgap is not affiliated with LeetCode.</p>
+        <p class="note lc-limits" id="lcLimits">One request each time you press the button, and nothing about your username at any other time. Apart from that, prepgap&rsquo;s server keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, and asks for each about once a day, for everyone together. While LeetCode does not answer, it waits longer after each try: at most 8 tries on the first day and 2 a day after that, for all of these lists together. It never asks for a problem statement or a solution. LeetCode does not document or guarantee any of this, so it can stop working; you can paste your Skills panel by hand instead. prepgap is not affiliated with LeetCode.</p>
         <div class="form-end lc-alt">
           <button class="btn btn-quiet btn-sm" id="pasteToggle" type="button" aria-expanded="false" aria-controls="pasteBox">Paste it by hand instead</button>
           <button id="example" class="btn btn-quiet btn-sm" type="button" aria-controls="pasteBox">Load example data</button>

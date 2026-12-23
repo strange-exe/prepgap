@@ -47,8 +47,8 @@ It runs at https://prepgap.abhinesh.codes.
 
 The Overview says where the counts came from (an import, and for which
 username, or a paste) and when, marks a report built on the example data,
-has a "Refresh from LeetCode" button that reads the counts again on one press
-(never by itself), and says so once the counts are 14 days old (an
+has a "Refresh from LeetCode" button that reads the counts and the recent
+accepted submissions again on one press (never by itself), and says so once the counts are 14 days old (an
 estimate, `STALE_DAYS` in `app.js`).
 
 ## How prepgap uses LeetCode
@@ -57,7 +57,7 @@ In short: prepgap asks LeetCode for the public solved counts and the recent
 accepted submissions of the username you type, when you press Import or
 Refresh. Its server also keeps one shared copy of three public lists (today's
 daily problem, the problems of a topic, the topic tags) and renews each about
-once a day. It never asks for your LeetCode
+once a day, less often while LeetCode does not answer. It never asks for your LeetCode
 password, never signs in as you, reads nothing private and does nothing in
 the background. LeetCode does not document or guarantee this, so it can stop
 working; you can paste your Skills panel by hand instead, and a paste does
@@ -249,8 +249,9 @@ slug that matches `^[a-z0-9-]{1,120}$` onto `https://leetcode.com/problems/<slug
 
 - **"Today's problem" and "LeetCode's daily problem" are different things**
   and the page says so under each: the first is picked by prepgap from its
-  own list for the topic where your goal is missing the most, and stays the
-  first card; the second is the one problem LeetCode picks a day for
+  own list for the first topic in Fix first that it has a problem for
+  (Fix first is ordered by priority, weight times the share still missing,
+  not by the number of problems missing), and stays the first card; the second is the one problem LeetCode picks a day for
   everyone. Its card shows the date (UTC), the difficulty mark, the title as
   a link, the tags, a status control, and one sentence that relates it to
   your goal from numbers the report already has ("One of your gaps: Graph is
@@ -263,9 +264,9 @@ slug that matches `^[a-z0-9-]{1,120}$` onto `https://leetcode.com/problems/<slug
   name is a known one (not a custom topic). Nothing is requested until it is pressed
   (`GET /api/me/leetcode/problems?topic=...`); then up to 20 rows appear,
   each with difficulty mark, title link, tags and the usual To do /
-  Attempting / Solved control, under the line "Links only: prepgap has no
-  hints for these. Problems that need a paid LeetCode subscription are left
-  out." A problem that is already in your queue is not repeated: its row has
+  Attempting / Solved control, under the line "Links only: prepgap has
+  hints only where a row says so. Problems that need a paid LeetCode
+  subscription are left out." A problem that is already in your queue is not repeated: its row has
   "Go to its hints", which moves to that row. A Difficulty select (All, Easy,
   Medium, Hard) asks the server again; LeetCode is not asked again for it.
   The result is announced in the page's status region and focus moves to the

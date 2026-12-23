@@ -539,7 +539,7 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         limits = block(card, '<p class="note lc-limits" id="lcLimits">', "</p>")
         for words in ("One request each time you press the button, and nothing about your username at any other time.",
                       "keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic",
-                      "asks for each at most about once a day, for everyone together", "It never asks for a problem statement or a solution.",
+                      "asks for each about once a day, for everyone together. While LeetCode does not answer, it waits longer after each try: at most 8 tries on the first day and 2 a day after that, for all of these lists together.", "It never asks for a problem statement or a solution.",
                       "LeetCode does not document or guarantee",
                       "it can stop working", "you can paste your Skills panel by hand instead", "prepgap is not affiliated with LeetCode"):
             self.assertIn(words, limits)
@@ -563,7 +563,7 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         self.assertNotIn("Skills panel, pasted", land)
         self.assertIn('aria-label="1 of 5: Import by username.">', land)
         self.assertIn('aria-controls="hl-1" aria-label="Import by username."', land)
-        self.assertIn("<b>Import by username.</b> Type your LeetCode username and prepgap reads your public solved counts. No password. Pasting by hand works too.", land)
+        self.assertIn("<b>Import by username.</b> Type your LeetCode username and prepgap reads your public solved counts and your recent accepted submissions. No password. Pasting by hand works too.", land)
         self.assertIn('<span class="ln"><span>Start with</span></span> <span class="ln"><span>your username.</span></span>', land)
         self.assertIn("If the import does not work, you can paste your Skills panel instead.", land)
         self.assertIn("<h3>All of it from one import.</h3>", land)
@@ -576,7 +576,7 @@ class WordingIsTrueAgainTest(unittest.TestCase):
                      "LeetCode does not document or guarantee the import or the lists, so they can stop working",
                      # What the server asks without a click is said next to what it asks on a click.
                      "<b>Public lists, shared.</b>", "keeps one copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, "
-                     "renewed at most about once a day, for everyone together", "Never a problem statement or a solution."):
+                     "renewed about once a day, for everyone together, and less often while LeetCode does not answer.", "Never a problem statement or a solution."):
             self.assertIn(said, priv)
         self.assertEqual(priv.count("<li data-rv>"), 4)
         self.assertLess(priv.index("One request, on your click."), priv.index("Public lists, shared."))

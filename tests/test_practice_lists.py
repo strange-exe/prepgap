@@ -18,7 +18,7 @@ import shutil
 import subprocess
 import unittest
 
-from prepgap import leetcode, web
+from prepgap import lccache, leetcode, web
 
 ROOT = pathlib.Path(__file__).parent.parent
 STATIC = ROOT / "prepgap" / "static"
@@ -180,7 +180,7 @@ class DailyCardTest(unittest.TestCase):
         order = [self.practice.index(mark) for mark in ('id="h-today"', 'id="dailyCard"', 'id="thenCard"')]
         self.assertEqual(order, sorted(order))
         # Each card says whose pick it is.
-        self.assertIn('<p class="note cov-foot" id="todayWhy">Picked by prepgap from its own list, for the topic where your goal is missing the most.</p>', self.practice)
+        self.assertIn('<p class="note cov-foot" id="todayWhy">Picked by prepgap from its own list, for the first topic in Fix first that it has a problem for.</p>', self.practice)
         self.assertIn('<p class="note cov-foot" id="dailyNote">LeetCode picks one problem a day, the same for everyone. It is not chosen for your goal, '
                       'and prepgap has no hints for it unless it says so above.</p>', self.practice)
         self.assertIn('$("todayWhy").hidden = !lead;', self.js)
@@ -385,8 +385,9 @@ class WordingTest(unittest.TestCase):
     def test_the_page_says_what_is_asked_and_what_never_is(self):
         page = read("index.html")
         about = block(page, '<p id="listsAbout">', "</p>")
-        for words in ("are not picks", "titles, difficulty and topic names only, never a problem statement or a solution",
-                      "keeps one copy for everyone and asks LeetCode for a new one at most about once a day", "prepgap has no hints for those problems"):
+        for words in ("are not picks", "titles, numbers, links, difficulty, topic names, the daily problem&rsquo;s date and whether a problem needs a paid subscription; never a problem statement or a solution",
+                      "keeps one copy for everyone and asks LeetCode for a new one about once a day, less often while LeetCode does not answer",
+                      "prepgap has hints only for the problems of its own list; a row says so when it is one of them."):
             self.assertIn(words, about)
         text = block(page, '<p id="deleteText">', "</p>")
         self.assertIn("which ones an import marked as solved", text)
@@ -403,6 +404,22 @@ class WordingTest(unittest.TestCase):
             self.assertIn(words, readme)
         self.assertNotIn("the page does not call the two list routes yet", readme)
         self.assertNotIn("self-reported clicks", readme)
+
+    def test_what_the_pages_say_about_how_often_and_about_hints_is_what_happens(self):
+        page, js = read("index.html"), read("app.js")
+        text = re.sub(r"<[^>]+>", " ", page + js)
+        # "At most about once a day" was not true while LeetCode refused; the waits are in lccache.py and its tests.
+        self.assertNotIn("at most about once a day", text)
+        self.assertNotIn("At most once per UTC day", (ROOT / "README.md").read_text(encoding="utf-8"))
+        self.assertEqual((lccache.PAUSE_REFUSED, lccache.PAUSE_FAILED, lccache.PAUSE_MAX), (7200, 600, 43200))    # "8 tries on the first day and 2 a day after that"
+        # A list is not headed "no hints for these" above rows that say prepgap has hints for them.
+        self.assertNotIn("prepgap has no hints for these", text)
+        self.assertNotIn("prepgap has no hints for those problems", text)
+        self.assertIn("Go to its hints", js)
+        # Today's problem is the first Fix first topic's, which is ranked by priority and not by the number missing.
+        self.assertNotIn("is missing the most", page)
+        # What Refresh reads is said where a returning person reads it.
+        self.assertIn('"Refresh from LeetCode reads the counts and your recent accepted submissions again."', js)
 
 
 if __name__ == "__main__":

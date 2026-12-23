@@ -31,7 +31,10 @@ public issue.
      or Refresh button, for the username they typed; and three public lists
      (the daily problem, one topic's problems, the topic tags) that the
      server keeps as one shared copy and renews about once a day, only
-     inside a signed-in user's request that needs the list. Do not add
+     inside a signed-in user's request that needs the list. While LeetCode
+     refuses or fails, the waits between tries grow and are stored
+     (`prepgap/lccache.py`); do not shorten them or reset them without an
+     answer from LeetCode. Do not add
      another, do
      not widen one: metadata only, never a problem statement, a hint, a
      solution, a code snippet or a company tag. Do not send any of them on a
