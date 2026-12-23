@@ -404,8 +404,20 @@ const HINT_NAMES = ["Nudge", "Approach", "Key step"];
 // Kept outside the DOM so a redraw (after a hint, a status change) changes nothing the user did.
 const closedRungs = new Set(), openRows = new Set();
 
+// level:begin
+// The one place a difficulty is drawn. The word is always written out; Easy, Medium and Hard also get their colour
+// and a dot from the lvl-* classes in ui.css (the landing page's fixed examples use the same classes). Any other
+// word is shown as it is in the neutral colour, and no word at all draws nothing.
+const LEVEL_CLASS = {Easy: "lvl-easy", Medium: "lvl-medium", Hard: "lvl-hard"};
+function levelMark(difficulty, asTag) {
+  const word = difficulty == null ? "" : String(difficulty).trim();
+  if (!word) return null;
+  const known = Object.hasOwn(LEVEL_CLASS, word) ? LEVEL_CLASS[word] : "";
+  return el("span", {class: ((asTag ? "tag " : "") + "lvl " + known).trim()}, word);
+}
+// level:end
 function problemHead(p, topic, tagH) {
-  return [el("div", {class: "hint-meta"}, el("span", {class: "tag"}, p.difficulty), topic ? el("span", {class: "tag"}, topic) : null),
+  return [el("div", {class: "hint-meta"}, levelMark(p.difficulty, true), topic ? el("span", {class: "tag"}, topic) : null),
     el(tagH, {class: "hint-t"}, titleLink(p.url, p.title))];
 }
 // The hint ladder. Three rungs: hints already revealed open and close freely;
@@ -580,10 +592,10 @@ function renderOverview() {
     ? rep.insights.map(i => item(i.severity === "high" ? "is-gap" : null, i.kind === "thin-data" ? "Read first" : (SEVERITY[i.severity] || i.severity), i.text))
     : [item(null, "Note", "Nothing stands out in your numbers right now.")]));
 
-  // Easy, Medium, Hard: one bar, three steps of grey, and the counts in words.
+  // Easy, Medium, Hard: one bar in the three difficulty colours with a gap between the segments, and the counts in words.
   $("emhTotal").textContent = all ? `${all} solved` : "";
   if (all) {
-    const gap = all / 320, parts = [["e", d.Easy, "Easy"], ["m", d.Medium, "Medium"], ["h", d.Hard, "Hard"]];
+    const gap = all / 100, parts = [["e", d.Easy, "Easy"], ["m", d.Medium, "Medium"], ["h", d.Hard, "Hard"]];
     const bar = s("svg", {class: "emh-bar", viewBox: `0 0 ${all} 14`, preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false"}, s("rect", {class: "bg", width: all, height: 14}));
     let x = 0;
     for (const [cls, n] of parts) { if (n > 0) bar.append(s("rect", {class: cls, x: x.toFixed(2), width: Math.max(0.1, n - gap).toFixed(2), height: 14})); x += n; }
@@ -936,14 +948,14 @@ function renderPractice() {
   $("solvedCount").textContent = done.length ? String(done.length) : "";
   $("solvedNone").hidden = done.length > 0;
   $("solvedList").replaceChildren(...done.map(p => el("li", null, ico("check"),
-    el("span", null, el("b", null, ext(p.url, null, p.title)), el("small", null, `${p.difficulty} \u00B7 hints ${p.max_hint} / 3`)),
+    el("span", null, el("b", null, ext(p.url, null, p.title)), el("small", null, levelMark(p.difficulty), `${p.difficulty ? " \u00B7 " : ""}hints ${p.max_hint} / 3`)),
     el("button", {class: "btn btn-quiet btn-sm", type: "button", id: "undo-" + p.slug, "aria-label": `Undo: mark ${p.title} as not solved`,
       onclick: () => setStatus(p, p.max_hint ? "attempting" : "todo", p.max_hint ? "Attempting" : "To do")}, "Undo"))));
 }
 function queueRow(p, topic, n) {
   const d = el("details", {class: "pq-d"},
     el("summary", {class: "pq-s", id: "row-" + p.slug}, el("span", {class: "pq-n num"}, String(n)),
-      el("span", {class: "prow-t"}, el("b", null, p.title), el("small", null, `${p.difficulty} \u00B7 ${topic}` + (p.status === "attempting" ? " \u00B7 attempting" : ""))),
+      el("span", {class: "prow-t"}, el("b", null, p.title), el("small", null, levelMark(p.difficulty), `${p.difficulty ? " \u00B7 " : ""}${topic}` + (p.status === "attempting" ? " \u00B7 attempting" : ""))),
       el("span", {class: "prow-h"}, "Hints ", el("span", {class: "num"}, `${p.max_hint} / 3`)), ico("chev")),
     el("div", {class: "pq-b"}, ...ladder(p, "pr"), el("div", {class: "pq-e"}, statusSeg(p, "pr"),
       ext(p.url, {class: "pq-l"}, el("span", {class: "vh"}, p.title + ": "), "Open on LeetCode", ico("ext")))));

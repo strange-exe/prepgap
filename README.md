@@ -83,6 +83,35 @@ The catalog (`data/catalog/*.json`) stores only titles, slugs, difficulty and
 topic labels. Problem statements, editorials and official hints are not
 copied; the hints are original wording written for this project.
 
+### Difficulty colours
+
+Easy, Medium and Hard are shown in the colour family people know from
+LeetCode: a green-teal, an amber and a red-pink. The values were chosen for
+this project and tuned for contrast; they were not read from LeetCode's site
+(the no-request rule) and are not claimed to match it.
+
+- **Where.** The difficulty mark on a problem (today's problem, the hint
+  cards, the Practice rows, Solved here, and the examples on the landing
+  page) and the Easy, Medium, Hard bar with its key on Overview. Nowhere
+  else: no coloured rows, headings or numbers.
+- **Never colour alone.** A mark is a small round dot plus the word. The bar
+  has a gap between segments, a key with the three words and counts, and a
+  sentence for screen readers. The three colours do not reach 3:1 against
+  each other, and Easy and Hard are close for some red-green colour
+  blindness, so the words and the gap carry the meaning.
+- **Tokens.** `--diff-easy`, `--diff-medium`, `--diff-hard` fill a dot or a
+  bar segment (3:1 or more on every ground they sit on);
+  `--diff-easy-ink`, `--diff-medium-ink`, `--diff-hard-ink` are for the word
+  (4.5:1 or more). Both sets are darker in the light theme, where a bright
+  amber cannot reach 3:1 on white. `tests/test_levels.py` works the ratios
+  out from `tokens.css` and fails if an edit breaks one.
+- **One helper.** `levelMark` in `app.js` draws every difficulty; the landing
+  page's fixed examples use the same `lvl-*` classes. A difficulty that is
+  not one of the three is shown as its word in the neutral colour.
+- **Not errors.** Hard's red-pink is close to the red used for error
+  messages. The two never share a shape: a difficulty is a dot and one word,
+  an error is a sentence.
+
 ## How the gap score works
 
 ```

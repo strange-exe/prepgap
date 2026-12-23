@@ -328,7 +328,8 @@ html.js .hl-ctrl { display: flex; justify-content: center; align-items: center; 
 .demo-panel { padding: 44px; border-radius: var(--r-tile); background: var(--card); box-shadow: var(--shadow-float); }
 .demo-panel + .demo-panel { margin-top: 20px; }
 html.js .demo-panel + .demo-panel { margin-top: 0; }
-.demo-panel .tag { height: 28px; font-size: 14px; padding: 0 11px; background: var(--surface-3); color: var(--ink); }
+.demo-panel .tag { height: 28px; font-size: 14px; padding: 0 11px; background: var(--surface-3); }
+.demo-panel .tag:not(.lvl) { color: var(--ink); }
 .demo-panel .hint-t { font-size: clamp(24px, 2.3vw, 32px); line-height: 1.14; letter-spacing: -0.022em; margin-top: 8px; }
 .demo-panel .hint-t .ico { width: 18px; height: 18px; margin-left: 8px; }
 .demo-panel .ladder { margin-top: 30px; gap: 10px; }
@@ -375,8 +376,6 @@ html.motion .demo-panel .rung.is-shut .rung-c { opacity: 0; transform: translate
 .v-emh .emh-k.h { justify-self: end; text-align: right; }
 .v-emh .emh-k.h span { justify-content: flex-end; }
 .v-emh .emh-k b { font-size: clamp(48px, 5vw, 72px); line-height: 1; letter-spacing: -0.026em; }
-.v-emh .emh-k.m b { color: var(--fill-mid); }
-.v-emh .emh-k.h b { color: var(--fill-hard); }
 .v-emh .emh-k span { font-size: 17px; font-weight: 600; letter-spacing: -0.012em; margin-top: 8px; gap: 8px; color: var(--ink-2); }
 .v-emh .emh-bar { height: 28px; border-radius: 14px; }
 /* What stands out: one finding, set as a sentence you can read from across the room */

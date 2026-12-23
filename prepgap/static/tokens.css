@@ -1,6 +1,7 @@
 /* prepgap: every colour in the interface, plus the base and type rules. "Graphite + azure": cool, slightly blue
    graphite grounds, cool white ink, and ONE accent (azure) that means "the gap / missing" in charts and marks the
-   primary action. Change the palette here and nowhere else. */
+   primary action. The only other hues are the three difficulty colours (--diff-*), kept to difficulty marks.
+   Change the palette here and nowhere else. */
 @font-face {
   font-family: "Inter";
   src: url("/fonts/InterVariable.woff2") format("woff2");
@@ -33,9 +34,14 @@
   --ctl-line: #737d8d;   /* the edge of a text field: 3:1 or more against every surface a field sits on (WCAG 1.4.11) */
   --track: rgba(255, 255, 255, 0.09);
   --fill-met: #7f8999;
-  --fill-easy: #f2f5fa;
-  --fill-mid: #98a2b2;
-  --fill-hard: #646e7e;
+  /* difficulty: Easy, Medium, Hard. The plain token fills a dot or a bar segment (3:1 or more on every ground it
+     sits on); -ink is the same hue tuned for small text (4.5:1 or more). Used on difficulty marks and nowhere else. */
+  --diff-easy: #00b8a3;
+  --diff-medium: #ffc01e;
+  --diff-hard: #ff4a6e;
+  --diff-easy-ink: #2dd4bf;
+  --diff-medium-ink: #ffc94d;
+  --diff-hard-ink: #ff8098;
   /* the one accent: the gap, and the primary action */
   --acc: #2997ff;
   --acc-bar: #2997ff;
@@ -147,9 +153,13 @@
   --ctl-line: #7f8794;
   --track: rgba(0, 0, 0, 0.08);
   --fill-met: #929aa8;
-  --fill-easy: #1a1d23;
-  --fill-mid: #7c8594;
-  --fill-hard: #aeb5c1;
+  /* difficulty, darkened for a light ground: a bright amber cannot reach 3:1 on white, still less 4.5:1 as text */
+  --diff-easy: #00917f;
+  --diff-medium: #b87700;
+  --diff-hard: #d81b47;
+  --diff-easy-ink: #007568;
+  --diff-medium-ink: #855c00;
+  --diff-hard-ink: #b80f35;
   --acc: #0066cc;
   --acc-bar: #0071e3;
   --acc-fill: #0071e3;

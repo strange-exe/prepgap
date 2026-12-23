@@ -122,6 +122,17 @@ a.card-a .ico { width: 12px; height: 12px; }
 
 /* problem + hint ladder */
 .tag { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 6px; background: var(--well); color: var(--ink-2); font-size: 11.5px; font-weight: 500; white-space: nowrap; }
+/* Difficulty: the word Easy, Medium or Hard with a round dot in front of it. The dot and the word take the difficulty
+   colours; nothing else does. The word is always there, so the colour only repeats what it says. A word that is not
+   one of the three gets no dot and stays the neutral colour of its surroundings. */
+.lvl-easy, .lvl-medium, .lvl-hard { display: inline-flex; align-items: center; gap: 0.45em; white-space: nowrap; }
+.lvl-easy::before, .lvl-medium::before, .lvl-hard::before { content: ""; flex: none; width: 0.55em; height: 0.55em; min-width: 6px; min-height: 6px; border-radius: 50%; }
+.lvl-easy { color: var(--diff-easy-ink); }
+.lvl-medium { color: var(--diff-medium-ink); }
+.lvl-hard { color: var(--diff-hard-ink); }
+.lvl-easy::before { background: var(--diff-easy); }
+.lvl-medium::before { background: var(--diff-medium); }
+.lvl-hard::before { background: var(--diff-hard); }
 .hint-meta { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
 .hint-t { font-size: 15px; font-weight: 600; letter-spacing: -0.018em; line-height: 1.3; }
 .hint-t a { display: inline; }
@@ -149,18 +160,18 @@ html.motion .rung.is-shut .rung-c { opacity: 0; transform: translateY(-8px); }
 
 /* Easy, Medium, Hard */
 .emh-bar { width: 100%; height: 14px; border-radius: 7px; overflow: hidden; }
-.emh-bar .e { fill: var(--fill-easy); }
-.emh-bar .m { fill: var(--fill-mid); }
-.emh-bar .h { fill: var(--fill-hard); }
+.emh-bar .e { fill: var(--diff-easy); }
+.emh-bar .m { fill: var(--diff-medium); }
+.emh-bar .h { fill: var(--diff-hard); }
 .emh-bar .bg { fill: var(--track); }
 /* a plain legend row: the three counts are not placed under their segments, so they do not pretend to be */
 .emh-keys { display: flex; flex-wrap: wrap; gap: 8px 28px; margin-top: 12px; }
 .v-emh .emh-keys { display: grid; }
 .emh-k b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -0.025em; font-variant-numeric: tabular-nums; line-height: 1.15; }
 .emh-k span { font-size: 12px; color: var(--ink-3); display: flex; align-items: center; gap: 6px; white-space: nowrap; }
-.emh-k i { width: 10px; height: 10px; border-radius: 3px; background: var(--fill-easy); flex: none; }
-.emh-k.m i { background: var(--fill-mid); }
-.emh-k.h i { background: var(--fill-hard); }
+.emh-k i { width: 10px; height: 10px; border-radius: 3px; background: var(--diff-easy); flex: none; }
+.emh-k.m i { background: var(--diff-medium); }
+.emh-k.h i { background: var(--diff-hard); }
 
 /* what stands out */
 .so-list { display: grid; align-content: start; }
