@@ -329,6 +329,19 @@ function emptyWrite(store, account) {
   try { if (account) store.setItem(LC_EMPTY_KEY, account); else store.removeItem(LC_EMPTY_KEY); return true; }
   catch (e) { return false; }
 }
+// The goal form after a save. The server saves a topic that LeetCode has as a tag in LeetCode's spelling
+// ("monotonic  stack" -> "Monotonic Stack"); nothing else about a topic changes. -> the typed topics, each in the
+// saved spelling when the saved list has the same name apart from case and spacing, otherwise as typed.
+function asSaved(typed, saved) {
+  const key = t => String(t).trim().split(/\s+/).join(" ").toLowerCase();
+  const by = new Map((Array.isArray(saved) ? saved : []).filter(t => typeof t === "string").map(t => [key(t), t]));
+  return typed.map(t => by.has(key(t)) ? by.get(key(t)) : t);
+}
+// The line that lists the topic-tag names the server holds beyond prepgap's own ("" when it holds none: nothing is shown).
+function lcTopicsWords(names) {
+  const list = (Array.isArray(names) ? names : []).map(n => oneLine(n, 60)).filter(Boolean).slice(0, 200);
+  return list.length ? `Also recognised, from LeetCode\u2019s list of topic tags as prepgap\u2019s server holds it now: ${list.join(", ")}.` : "";
+}
 // lists:end
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
 const pct = (n, of) => of ? Math.round(100 * n / of) : 0;
@@ -1667,6 +1680,9 @@ async function loadReport({fillForm = true} = {}) {
   for (const r of rows) if (r.custom) keptTopics.add(topicKey(r.topic));   // saved as typed before: not asked about again
   view = {rep, rows, fix: fixItems(rep, rows)};
   $("accountRole").textContent = roleName(rep.profile.role);
+  // Which of LeetCode's tag names the goal form recognises right now, shown where it says that it recognises them.
+  const lcNames = lcTopicsWords(rep.lc_topic_names);
+  $("lcTopics").textContent = lcNames; $("lcTopics").hidden = !lcNames;
   if (fillForm) {
     fillProfile(rep.profile);
     // Show the saved difficulty split so the user can see (and correct) what the Overview uses.
@@ -1783,6 +1799,16 @@ onSubmit("goalForm", "saveProfile", {err: "profileErr", clear: [["profileErr"], 
     throw e;
   }
   $("topicCheck").replaceChildren();
+  // The form shows what was just saved, in the spelling it was saved in: a topic LeetCode has as a tag is stored
+  // in LeetCode's spelling. The inputs stay (and the keyboard with them); only their text changes.
+  const savedAs = r.profile && r.profile.companies || {};
+  for (const row of $("companies").children) {
+    const [nameIn, topicsIn] = row.querySelectorAll("input"), name = nameIn.value.trim();
+    const typed = topicsIn.value.split(",").map(t => t.trim()).filter(Boolean);
+    if (!Object.hasOwn(savedAs, name) || !typed.length) continue;
+    const spelled = asSaved(typed, savedAs[name]).join(", ");
+    if (spelled !== typed.join(", ")) topicsIn.value = spelled;
+  }
   await loadReport({fillForm: false});   // the form already shows exactly what was just saved
   // A typo would otherwise sit at a 100% gap forever, so name what did not match.
   const done = "Goal saved."
@@ -2211,6 +2237,7 @@ function resetApp() {
   for (const id of ["figs", "covGrid", "covMeter", "fixList", "todayOv", "insights", "emhBody", "outBody", "focusList", "gaps", "todayLead", "thenList", "solvedList", "cf", "planMeter", "planFacts", "targets", "cfSaved", "finding"])
     $(id).replaceChildren();
   view = null; loaded = false; state = "loading"; current = "overview"; focusTab = "fix"; setupStep = 1;
+  $("lcTopics").textContent = ""; $("lcTopics").hidden = true;
   histSeq++; hist = null; histRaw = ""; histState = "loading"; trendAt = -1; trendW = 0; trendMark = null; if (trendWatch) trendWatch.disconnect();
   $("trendBody").replaceChildren(); $("trendMeta").textContent = "";
   tgtShown = ""; tgtQueue = Promise.resolve(); $("targetsReset").hidden = true; setMsg("targetsMsg", ""); setErr("targetsErr", ""); estimateNotes();

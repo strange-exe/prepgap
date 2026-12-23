@@ -13,7 +13,7 @@ const source = fs.readFileSync(path.join(__dirname, "..", "prepgap", "static", "
 const from = source.indexOf("// lists:begin"), to = source.indexOf("// lists:end");
 assert.ok(from >= 0 && to > from, "app.js has no lists:begin / lists:end block");
 const NAMES = ["LC_SLUG", "problemUrl", "cleanProblem", "tagLine", "RECENT_SHOWN", "RECENT_EMPTY", "RECENT_DROPPED", "recentWords", "undoPlan", "undoWords",
-  "dailyWords", "LIST_NOTE", "LIST_UNAVAILABLE", "listWords", "listFailure", "LC_EMPTY_KEY", "emptyRead", "emptyWrite"];
+  "dailyWords", "LIST_NOTE", "LIST_UNAVAILABLE", "listWords", "listFailure", "LC_EMPTY_KEY", "emptyRead", "emptyWrite", "asSaved", "lcTopicsWords"];
 const refuse = () => { throw new Error("the list rules must not use the network"); };
 const block = source.slice(from, to);
 const g = new Function("fetch", "XMLHttpRequest", "document", "window", `"use strict";\n${block}\nreturn {${NAMES.join(", ")}};`)(refuse, refuse, undefined, undefined);
@@ -150,6 +150,20 @@ const cases = [
     assert.deepEqual([...r.was], [["far-away", "attempting"], ["a-one", "todo"]]);       // only the two statuses an Undo may set
     const solved = ["far-away", "a-one", "b-two", "c-three", "d-four"].map(slug => ({slug, marked_by_import: true, max_hint: 0}));
     assert.deepEqual(g.undoPlan(r.slugs, solved, r.was).map(s => s.status), ["attempting", "todo", "todo", "todo", "todo"]);
+  }],
+  ["after a save the goal form shows the saved spelling of a topic and changes nothing else", () => {
+    const saved = ["Monotonic Stack", "dp", "Made Up Topic", "Grph"];
+    assert.deepEqual(g.asSaved(["monotonic   stack", "dp", "MADE UP TOPIC", "Grph"], saved), saved);
+    assert.deepEqual(g.asSaved(["dp", "heap"], ["dp", "heap"]), ["dp", "heap"]);                       // a short form stays as typed
+    assert.deepEqual(g.asSaved(["graph", "not saved"], ["Trie"]), ["graph", "not saved"]);             // no saved name: as typed
+    for (const odd of [null, undefined, "Monotonic Stack", {}, [3, null]]) assert.deepEqual(g.asSaved(["monotonic stack"], odd), ["monotonic stack"]);
+  }],
+  ["the tag names the server holds are listed as text, and nothing is listed when it holds none", () => {
+    assert.equal(g.lcTopicsWords(["Monotonic Stack", "Made Up Topic"]),
+      "Also recognised, from LeetCode\u2019s list of topic tags as prepgap\u2019s server holds it now: Monotonic Stack, Made Up Topic.");
+    for (const none of [[], null, undefined, "Array", [3, null, ""]]) assert.equal(g.lcTopicsWords(none), "");
+    assert.equal(g.lcTopicsWords(["<b>x</b>", " a\nb "]), "Also recognised, from LeetCode\u2019s list of topic tags as prepgap\u2019s server holds it now: <b>x</b>, a b.");
+    assert.equal(g.lcTopicsWords(Array.from({length: 300}, (_, i) => "T" + i)).split(": ")[1].split(", ").length, 200);
   }],
   ["the Undo says what it did, and says so when it did only part", () => {
     assert.equal(g.undoWords(1, 1, ""), "1 problem is no longer marked Solved.");

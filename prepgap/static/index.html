@@ -757,7 +757,9 @@
         <details class="more">
           <summary>Topic names prepgap recognises</summary>
           <div><p id="knownTopics"></p>
-            <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are understood. The names of LeetCode&rsquo;s own topic tags that prepgap&rsquo;s server holds are recognised too, and saved in LeetCode&rsquo;s spelling. For any other spelling you are asked before the goal is saved: use the nearest known name, or keep yours. A name you keep is marked &ldquo;custom&rdquo; and only counts if LeetCode&rsquo;s Skills list uses the same name.</p></div>
+            <!-- Filled by app.js from the report: the tag names the server holds beyond the list above. Absent until it holds LeetCode's list. -->
+            <p id="lcTopics" hidden></p>
+            <p>Short forms (DP, heap, BFS, DFS, DSU, hashmap) are understood. Once prepgap&rsquo;s server holds LeetCode&rsquo;s own list of topic tags, those names are recognised too and listed above, and a topic is saved in LeetCode&rsquo;s spelling. For any other spelling you are asked before the goal is saved: use the nearest known name, or keep yours. A name you keep is marked &ldquo;custom&rdquo; and only counts if LeetCode&rsquo;s Skills list uses the same name.</p></div>
         </details>
         <div class="form-end"><button id="saveProfile" class="btn btn-primary btn-sm" type="submit">Save goal</button><span id="profileMsg" class="msg" role="status"></span></div>
         <p id="profileErr" class="err" role="alert"></p>

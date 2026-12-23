@@ -373,7 +373,18 @@ class SwitchedOffTest(unittest.TestCase):
 class TopicTagsTest(unittest.TestCase):
     def test_the_goal_form_says_that_leetcodes_tag_names_are_recognised(self):
         page, js = read("index.html"), read("app.js")
-        self.assertIn("The names of LeetCode&rsquo;s own topic tags that prepgap&rsquo;s server holds are recognised too, and saved in LeetCode&rsquo;s spelling.", page)
+        self.assertIn("Once prepgap&rsquo;s server holds LeetCode&rsquo;s own list of topic tags, those names are recognised too and listed above, "
+                      "and a topic is saved in LeetCode&rsquo;s spelling.", page)
+        # "Listed above" is kept: the report names them, and the page puts them under prepgap's own names as text.
+        self.assertIn('<p id="knownTopics"></p>', page)
+        self.assertIn('<p id="lcTopics" hidden></p>', page)
+        self.assertLess(page.index('id="knownTopics"'), page.index('id="lcTopics"'))
+        self.assertIn('const lcNames = lcTopicsWords(rep.lc_topic_names);\n  $("lcTopics").textContent = lcNames; $("lcTopics").hidden = !lcNames;', js)
+        self.assertIn('$("lcTopics").textContent = ""; $("lcTopics").hidden = true;', block(js, "function resetApp() {", "\n}"))
+        # After a save the box shows the spelling that was saved; the inputs themselves stay where they are.
+        save = block(js, 'onSubmit("goalForm", "saveProfile"', "\n});")
+        self.assertIn('const spelled = asSaved(typed, savedAs[name]).join(", ");\n    if (spelled !== typed.join(", ")) topicsIn.value = spelled;', save)
+        self.assertNotIn("fillProfile(", save)
         self.assertIn('" is not a topic name prepgap recognises, nor one of LeetCode\\u2019s topic tags it holds. "', js)
         # The page holds no list of tags of its own: the server decides what is a known name.
         self.assertNotIn("<datalist", page)

@@ -705,6 +705,19 @@ class TagsInTheGoalFormTest(ListBase):
     def test_with_the_seed_alone_nothing_changes(self):
         r = self.save(self.a, ["Monotonic Stack", "Grph", "dp"], keep_unknown=[])
         self.assertEqual((r["saved"], [c["topic"] for c in r["confirm"]]), (False, ["Grph", "Monotonic Stack"]))
+        self.assertEqual(self.a.get("/api/me/report").json()["lc_topic_names"], [])     # the seed adds no name: none is listed
+
+    def test_the_report_names_the_tags_the_form_recognises_beyond_prepgap_s_own(self):
+        self.cache_tags()
+        with FakeLeetCode() as lc:                             # read from the stored copy: nothing is asked
+            names = self.a.get("/api/me/report").json()["lc_topic_names"]
+            self.assertEqual(lc.count(), 0)
+        self.assertEqual(names, ["Made Up Topic", "Monotonic Stack"])                   # "Array", "Trie" ... are prepgap's own already
+        for name in names:                                     # each one listed is one the form then takes without asking
+            self.assertEqual(self.save(self.a, [name.lower()], keep_unknown=[])["profile"]["companies"], {"Acme": [name]})
+        # A row of the table that is not a tag is not listed.
+        self.store.cache_store("tags", {"tags": [{"name": "Ok Name", "slug": "ok-name"}, {"name": "<b>", "slug": "BAD SLUG"}, "x"]}, self.clock)
+        self.assertEqual(self.a.get("/api/me/report").json()["lc_topic_names"], ["Ok Name"])
 
     def test_a_leetcode_tag_is_not_asked_about_and_is_saved_in_leetcode_s_spelling(self):
         self.cache_tags()

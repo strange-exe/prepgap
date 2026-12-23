@@ -1473,6 +1473,12 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # "imported", "current"} or null. `current` is true while the
             # newest snapshot is the one that import stored.
             "leetcode_import": {"enabled": lc_import_on, "last": lc_last},
+            # The names of LeetCode's topic tags the goal form recognises
+            # beyond the preset labels, so that the page can SHOW them (the
+            # form says they are recognised). Empty until the server holds
+            # LeetCode's own list: the shipped seed adds no name. Read from
+            # the stored copy; LeetCode is not asked.
+            "lc_topic_names": [n for n in tags.names() if not is_known(n)] if tags.from_leetcode else [],
             "provisional": True,
         }
 
