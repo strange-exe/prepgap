@@ -1,7 +1,10 @@
 """Parse the LeetCode profile "Skills" panel as pasted by the user.
 
-Deliberately paste-based: LeetCode's terms forbid scraping, so the user
-copies their own data and we only parse text.
+This module only parses text: the user copies the panel from their own
+profile. It is the way in that always works. The import by username
+(leetcode.py) is the other one, and its counts are stored through
+as_pasted() below so both give the same snapshot. No LeetCode page is ever
+fetched or scraped.
 
 The parser works LINE BY LINE. An earlier version joined all lines with
 spaces first, which glued any stray line (a heading, "320 problems solved")

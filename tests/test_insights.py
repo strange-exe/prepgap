@@ -31,12 +31,20 @@ class InsightsTest(unittest.TestCase):
         self.assertIn("1 goal topic with weight 4 or 5 is not in your paste, so it is counted as 0: Graph. "
                       "If you have solved problems in it, expand", r["text"])
         self.assertNotIn("have 0 solved", r["text"])
+        # After an import by username the topic was left out of LeetCode's answer: there is no "Show more" to press.
+        got = one(insights({"Array": 50}, GOAL, None, {}, [], imported=True), "zero-core")
+        self.assertEqual(got["text"], "1 goal topic with weight 4 or 5 is not listed by LeetCode for that username, so it is counted as 0: Graph.")
+        self.assertEqual(got["evidence"], r["evidence"])
         # Sentences for people: real plurals, no "(s)" and no ">=".
         many = dict(GOAL, Heap=(5, 10), Tree=(4, 10))
         m = one(insights({"Array": 50, "Tree": 0}, many, None, {}, []), "zero-core")
         self.assertIn("2 goal topics with weight 4 or 5 are not in your paste, so they are counted as 0: Graph, Heap. "
                       "If you have solved any of them, expand", m["text"])
         self.assertIn("1 goal topic with weight 4 or 5 is listed with 0 solved: Tree.", m["text"])
+        im = one(insights({"Array": 50, "Tree": 0}, many, None, {}, [], imported=True), "zero-core")
+        self.assertEqual(im["text"], "2 goal topics with weight 4 or 5 are not listed by LeetCode for that username, so they are counted as 0: Graph, Heap. "
+                                     "1 goal topic with weight 4 or 5 is listed with 0 solved: Tree.")
+        self.assertNotRegex(im["text"], r"(?i)paste|show more")
         for text in (r["text"], m["text"]):
             self.assertNotRegex(text, r"\(s\)|>=")
         z = one(insights({"Array": 50, "Graph": 0}, GOAL, None, {}, []), "zero-core")

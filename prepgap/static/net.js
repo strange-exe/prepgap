@@ -78,6 +78,14 @@
     e.retryAfter = retryAfter(retryHeader);
     const fields = schemaFields(data);
     if (fields && fields.length) { e.schema = true; e.fields = fields; }
+    // Next to its sentence our server may name the reason for the page to branch on: {code}, and for a
+    // limit which one and how many seconds are left ({limit, retry_after}). Only our own JSON is read
+    // for this, and only values of the expected type are carried.
+    if (data && typeof data.code === "string") {
+      e.code = data.code;
+      if (typeof data.limit === "string") e.limit = data.limit;
+      if (typeof data.retry_after === "number" && isFinite(data.retry_after) && data.retry_after >= 0) e.wait = data.retry_after;
+    }
     return e;
   }
 

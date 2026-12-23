@@ -406,8 +406,18 @@ class ImportRouteTest(RouteBase):
         self.assertEqual(strip(self.store.skills_history(a_id)), strip(self.store.skills_history(b_id)))
         # The report, the history and the export read it like any snapshot.
         rep_a, rep_b = self.a.get("/api/me/report").json(), b.get("/api/me/report").json()
-        for key in ("has_skills", "difficulty", "gaps", "missing_goal_topics", "off_goal", "insights", "practice"):
+        for key in ("has_skills", "difficulty", "gaps", "missing_goal_topics", "off_goal", "practice"):
             self.assertEqual(rep_a[key], rep_b[key], key)
+        # The findings are the same too, with the same numbers behind them. Only the sentence about goal
+        # topics that are absent differs: after a paste a group may have been left closed, after an import
+        # LeetCode's answer did not hold them, and the report must not tell that person to press "Show more".
+        plain = lambda rep: [{k: v for k, v in i.items() if k != "text" or i["kind"] != "zero-core"} for i in rep["insights"]]
+        self.assertEqual(plain(rep_a), plain(rep_b))
+        for rep, words, never in ((rep_a, "not listed by LeetCode for that username", "paste"), (rep_b, "not in your paste", "not listed")):
+            texts = [i["text"] for i in rep["insights"] if i["kind"] == "zero-core"]
+            self.assertEqual(len(texts), 1)
+            self.assertIn(words, texts[0])
+            self.assertNotIn(never, texts[0])
         self.assertTrue(rep_a["has_skills"])
         self.assertEqual(len(self.a.get("/api/me/history").json()["points"]), 1)
         export = self.a.get("/api/me/export").json()

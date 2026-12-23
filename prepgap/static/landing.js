@@ -303,7 +303,7 @@ window.prepgapLanding = (function () {
     // read by the screenshot and measurement scripts; lite() forces the slow-frame fallback
     window.prepgapStage = { U: U, HOLD: HOLD, lite: goLite, poses: function () { return K; } };
 
-    /* load: the paste lands in the window, then everything read from it appears: bars fill, figures count up. Plays once. */
+    /* load: the import (a username and the counts read for it) lands in the window, then everything read from it appears: bars fill, figures count up. Plays once. */
     if (g.desk && window.scrollY < 40) {
       var ticks = $$('.obj [data-tick]', stage);
       ticks.forEach(function (t) { t.textContent = '\u2013'; });

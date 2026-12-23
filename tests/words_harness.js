@@ -44,9 +44,18 @@ const cases = [
     assert.equal(w.restOutside(1, 4), "And 1 more topic with 4 solved. ");
     assert.equal(w.restOutside(2, 5), "And 2 more topics with 5 solved between them. ");
   }],
-  ["a day whose paste missed goal topics", () => {
-    assert.equal(w.notInThisPaste(1), "1 goal topic was not in this paste and counts as 0.");
-    assert.equal(w.notInThisPaste(2), "2 goal topics were not in this paste and count as 0.");
+  ["a day whose counts missed goal topics, whether they were imported or pasted", () => {
+    assert.equal(w.notInThisPaste(1), "1 goal topic was missing from what was saved that day and counts as 0.");
+    assert.equal(w.notInThisPaste(2), "2 goal topics were missing from what was saved that day and count as 0.");
+  }],
+  ["after an import an absent topic is one LeetCode did not list, not one missing from a paste", () => {
+    const base = {covered: 209, total: 348, percent: 60, topics: 21, short: 4, met: 9, imported: true};
+    const many = w.covCaption(Object.assign({zero: 8, absent: 8}, base));
+    assert.match(many, /8 of 21 topics have nothing counted, 8 of them because LeetCode did not list them;/);
+    assert.match(w.covCaption(Object.assign({zero: 1, absent: 1}, base)), /1 of 21 topics has nothing counted, because LeetCode did not list it;/);
+    assert.match(w.covCaption(Object.assign({zero: 3, absent: 1}, base)), /3 of 21 topics have nothing counted, 1 of them because LeetCode did not list it;/);
+    assert.match(w.covCaption(Object.assign({zero: 3, absent: 0}, base)), /3 of 21 topics have nothing counted; 4 are under target/);
+    for (const c of [{zero: 8, absent: 8}, {zero: 1, absent: 1}, {zero: 3, absent: 1}]) assert.doesNotMatch(w.covCaption(Object.assign(c, base)), /paste/);
   }],
   ["the way to see more names what works", () => {
     assert.match(w.RAISE, /raise a target or add company topics/);

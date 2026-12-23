@@ -26,10 +26,15 @@ public issue.
    for any behaviour you change. Tests must not use the network.
 4. Follow the project rules:
    - Exactly one request to leetcode.com exists, in `prepgap/leetcode.py`
-     (the README's "The one request to LeetCode" lists its limits). Do not
-     add another, do not widen that one, and never send or store a LeetCode
-     login, cookie or token. Everything else is pasted by the user or linked
-     out. Never copy problem statements or official hints.
+     (the README's "The one request to LeetCode" lists its limits). It is
+     sent by the server, only when a signed-in user presses the Import or
+     Refresh button, for the username they typed. Do not add another, do
+     not widen that one, do not send it on a timer, on page load or in the
+     background, do not let the browser contact leetcode.com, and never
+     ask for, send or store a LeetCode login, cookie or token. A refusal
+     from LeetCode is shown as a refusal; nothing may try to get round it.
+     Everything else is pasted by the user or linked out. Never copy
+     problem statements or official hints.
    - Never commit secrets. Settings come from the environment
      (`.env.example` lists them).
    - No inline scripts or styles, no CDN files, no external fonts (the

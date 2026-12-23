@@ -12,7 +12,11 @@ const path = require("node:path");
 const source = fs.readFileSync(path.join(__dirname, "..", "prepgap", "static", "app.js"), "utf8");
 const from = source.indexOf("// guide:begin"), to = source.indexOf("// guide:end");
 assert.ok(from >= 0 && to > from, "app.js has no guide:begin / guide:end block");
-const NAMES = ["LC_HOME", "lcProfile", "FEW_TOPICS", "pasteDoubts", "LC_KEY", "lcRead", "lcWrite"];
+const NAMES = ["LC_HOME", "lcProfile", "FEW_TOPICS", "pasteDoubts", "LC_KEY", "lcRead", "lcWrite", "waitWords", "LC_STEPS", "LC_NEXT", "lcFailure"];
+// Every code prepgap/web.py can send with a failed import (LC_ERRORS and "limited"), and every kind of limit
+// (LC_LIMITED). tests/test_guide.py holds these two lists to the server's.
+const CODES = ["not_available", "bad_username", "unknown_user", "refused", "unavailable", "unexpected", "no_topics", "limited"];
+const LIMITS = ["cooldown", "daily", "address", "global"];
 const refuse = () => { throw new Error("the guide's rules must not use the network"); };
 const g = new Function("fetch", "XMLHttpRequest", `"use strict";\n${source.slice(from, to)}\nreturn {${NAMES.join(", ")}};`)(refuse, refuse);
 
@@ -212,6 +216,59 @@ const cases = [
     assert.match(d.text, /press every \u201CShow more\u201D \(step 3\) and select from the first group name to the last topic \(step 4\), then paste again\.$/);
     for (const [text, n] of [["Advanced\nTrie x2\nShow more", 1], ["Array x1", 1], [FULL.replace(/\n/g, " "), 6], [FULL, 2]])
       assert.doesNotMatch(g.pasteDoubts(text, n).text, /not saved|could not|failed/i);
+  }],
+  ["every failure code the server sends opens the paste by hand and its guide", () => {
+    for (const code of CODES) {
+      const f = g.lcFailure({message: "The server's sentence.", code, status: 502});
+      assert.equal(f.paste, true, code);
+      assert.equal(f.guide, true, code);
+      assert.equal(f.code, code);
+      assert.equal(f.reason, "The server's sentence.");
+      assert.ok(f.next.length > 20, code);
+      assert.equal(f.off, code === "not_available", code);
+      assert.equal(f.field, code === "bad_username" || code === "unknown_user", code);
+      assert.equal(f.link, f.field, code);
+      // Where the name is not what is wrong, the person is told the steps are open.
+      if (!f.field) assert.ok(f.next.endsWith(g.LC_STEPS), code);
+      assert.doesNotMatch(f.next, /password|sign in|log in|try harder|again and again/i, code);
+    }
+  }],
+  ["a code this page has never heard of is still a failed import", () => {
+    const f = g.lcFailure({message: "Something new.", code: "brand_new"});
+    assert.deepEqual(f, {code: "brand_new", reason: "Something new.", next: g.LC_STEPS, field: false, link: false, off: false, paste: true, guide: true});
+  }],
+  ["an answer without a code opens nothing", () => {
+    for (const e of [null, undefined, {}, {message: "The server did not answer."}, {code: ""}, {code: 404}, {code: null, status: 401}, new Error("x")])
+      assert.equal(g.lcFailure(e), null);
+  }],
+  ["a refusal says the person did nothing wrong, and offers no way round it", () => {
+    assert.equal(g.lcFailure({message: "m", code: "refused"}).next, "You did nothing wrong. The steps for pasting are open below.");
+    for (const code of ["refused", "unavailable", "unexpected"]) assert.equal(g.lcFailure({message: "m", code}).link, false);
+  }],
+  ["a wrong name says where the name is found", () => {
+    for (const code of ["bad_username", "unknown_user"])
+      assert.equal(g.lcFailure({message: "m", code}).next, "Your username is the last part of your profile address, leetcode.com/u/your-username/.");
+    assert.match(g.lcFailure({message: "m", code: "no_topics"}).next, /^If that is your username and you have solved problems there, paste your Skills panel instead\. /);
+  }],
+  ["a limit says how long to wait, for each kind of limit", () => {
+    for (const limit of LIMITS) {
+      assert.equal(g.lcFailure({message: "m", code: "limited", limit, wait: 58}).next, "You can import again in 58 seconds. The steps for pasting are open below.");
+      assert.equal(g.lcFailure({message: "m", code: "limited", limit}).next, "You can import again in a moment. The steps for pasting are open below.");
+    }
+    assert.match(g.lcFailure({message: "m", code: "limited", limit: "daily", wait: 40000}).next, /^You can import again in about 12 hours\. /);
+    assert.match(g.lcFailure({message: "m", code: "limited", limit: "address", wait: 600}).next, /^You can import again in about 10 minutes\. /);
+  }],
+  ["a wait is said in the unit a person would use, and never as less than it is", () => {
+    for (const [s, words] of [[0, "a moment"], [-5, "a moment"], [NaN, "a moment"], [undefined, "a moment"], [null, "a moment"], ["soon", "a moment"],
+                              [Infinity, "a moment"], [0.2, "1 second"], [1, "1 second"], [2, "2 seconds"], [59.1, "60 seconds"], [90, "90 seconds"],
+                              [91, "about 2 minutes"], [120, "about 2 minutes"], [121, "about 3 minutes"], [3600, "about 60 minutes"], [5399, "about 90 minutes"],
+                              [5400, "about 2 hours"], [3601 * 1, "about 61 minutes"], [7200, "about 2 hours"], [7201, "about 3 hours"], [86400, "about 24 hours"], ["30", "30 seconds"]])
+      assert.equal(g.waitWords(s), words, String(s));
+  }],
+  ["no hour is ever said in the singular wrongly", () => {
+    // "about 1 hour" cannot come out of the rule today (anything under 90 minutes is said in minutes); if the
+    // thresholds move, the wording must still agree in number.
+    for (let s = 1; s < 100000; s += 37) assert.doesNotMatch(g.waitWords(s), /\b1 (seconds|minutes|hours)\b/);
   }],
 ];
 

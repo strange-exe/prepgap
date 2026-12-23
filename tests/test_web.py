@@ -645,9 +645,9 @@ class WebTest(unittest.TestCase):
         # The page is not executed in tests; this guards the specific call sites
         # in the script file (it used to be inline in the page).
         js = self.c.get("/static/app.js").text
-        # save goal, save skills, status change, one target saved, all targets reset
-        self.assertEqual(js.count("loadReport({fillForm: false})"), 5)
-        self.assertEqual(js.count("loadReport("), 8)   # plus the definition, retry and the load after sign-in, which refill
+        # save goal, save skills, import by username, status change, one target saved, all targets reset
+        self.assertEqual(js.count("loadReport({fillForm: false})"), 6)
+        self.assertEqual(js.count("loadReport("), 9)   # plus the definition, retry and the load after sign-in, which refill
 
     def test_page_lets_a_target_be_edited_and_says_what_is_an_estimate(self):
         page = self.c.get("/").text
@@ -680,7 +680,7 @@ class WebTest(unittest.TestCase):
         js = self.c.get("/static/app.js").text
         self.assertEqual(js.count('api("/api/me/history")'), 1)
         self.assertIn("One day of data so far.", js)                        # one paste is not drawn as a trend
-        self.assertIn("Paste again after you have practised to see a trend.", js)
+        self.assertIn("Import or paste again after you have practised to see a trend.", js)
         self.assertIn("Show the numbers as a table", js)                    # the same numbers without the picture
         self.assertIn("your goal today (an estimate)", js)
         self.assertIn("if (rep.has_skills) loadHistory();", js)             # asked for again after every report
@@ -692,8 +692,9 @@ class WebTest(unittest.TestCase):
 
     def test_page_script_takes_the_user_from_the_session_only(self):
         js = self.c.get("/static/app.js").text
-        # report, history, export, profile, skills, progress, hint, codeforces, targets, targets/reset
-        self.assertEqual(js.count('"/api/me/'), 10)
+        # report, history, export, profile, skills, leetcode/import, progress, hint, codeforces, targets, targets/reset
+        self.assertEqual(js.count('"/api/me/'), 11)
+        self.assertEqual(js.count('"/api/me/leetcode/import"'), 1)
         self.assertNotIn("`/api/${", js)              # no URL is built from a name any more
         self.assertNotIn("prepgap-user", js)          # and no user name is kept in localStorage
         # Server and user text is never parsed as HTML, and the CSP forbids eval.

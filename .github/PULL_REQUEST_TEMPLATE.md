@@ -7,7 +7,7 @@
 - [ ] `python3 -m unittest discover -s tests` passes
 - [ ] I added or updated a test for the behaviour I changed
 - [ ] Interface changes: checked at 320 px and desktop, in the light and dark themes
-- [ ] No secrets, and no requests to leetcode.com from code
+- [ ] No secrets, and no request to leetcode.com other than the one in `prepgap/leetcode.py` (unchanged, and only on the user's click)
 
 Issue: #
 

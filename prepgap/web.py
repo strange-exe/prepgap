@@ -1120,6 +1120,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
                              "solved_here_count": sum(1 for s in done if s in by_slug and (
                                  by_slug[s]["primary"] == r["topic"] or r["topic"] in by_slug[s]["topics"])),
                              "problems": [problem_view(p, prog) for p in picks]})
+        # Whether the counts on screen came from an import and not from a paste:
+        # the insight about absent topics is worded for the one or the other.
+        lc_last = store.get_lc_import(user)
+        imported = bool(lc_last and lc_last["current"]) and solved != example_solved
         return {
             "profile": profile_to_dict(profile),
             # Without a paste every gap is 100%, which is not a finding. The
@@ -1139,7 +1143,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # can draw where the effort went from real counts. These are
             # TAG-COUNTS (one problem carries several tags), not problems.
             "off_goal": [{"topic": t, "solved": n} for t, n in off_goal(solved, goal)],
-            "insights": insights(solved, goal, difficulty, prog, catalog) if solved else [],
+            "insights": insights(solved, goal, difficulty, prog, catalog, imported=imported) if solved else [],
             "practice": practice,
             # Solved problems drop out of `practice`; list them separately so a
             # mis-click can be undone and the user sees what they tracked.
@@ -1152,7 +1156,7 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             # when not), and the last import of this account: {"username",
             # "imported", "current"} or null. `current` is true while the
             # newest snapshot is the one that import stored.
-            "leetcode_import": {"enabled": lc_import_on, "last": store.get_lc_import(user)},
+            "leetcode_import": {"enabled": lc_import_on, "last": lc_last},
             "provisional": True,
         }
 

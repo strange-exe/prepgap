@@ -179,7 +179,8 @@ class PageWordsTest(unittest.TestCase):
 
     def test_one_word_for_one_thing(self):
         gone = [
-            "LeetCode progress",            # the pasted data is "Skills panel" (on LeetCode) or "paste" (the saved copy)
+            "LeetCode progress",            # what is brought in is "LeetCode skills"; pasted, it is the "Skills panel" or the "paste"
+            "Update your LeetCode", "Sync from LeetCode", "Fetch from LeetCode", "Connect LeetCode",   # the action is "Import from LeetCode", later "Refresh from LeetCode"
             "Read the paste",               # the button saves: "Save paste"
             "Open the app",                 # the link opens the sign-in form: "Sign in"
             "of the gap<", " of the gap\"", # every number of the shortfall is "missing"
@@ -197,7 +198,8 @@ class PageWordsTest(unittest.TestCase):
         for phrase in gone:
             self.assertNotIn(phrase, self.page_text, phrase)
             self.assertNotIn(phrase, self.js_text, phrase)
-        for phrase in ("Save paste", "Paste your Skills panel", "Next problems", "Today\u2019s problem", "of what is missing",
+        for phrase in ("Save paste", "Paste your Skills panel", "Bring in your LeetCode skills", "Import from LeetCode", "Refresh from LeetCode",
+                       "Paste it by hand instead", "Next problems", "Today\u2019s problem", "of what is missing",
                        "Tag match is an estimate"):
             self.assertIn(phrase, self.page_text, phrase)
         self.assertNotIn("Today's", self.page_text)      # apostrophes in page text are curly
@@ -214,7 +216,7 @@ class PageWordsTest(unittest.TestCase):
         rep = c.get("/api/me/report").json()
         gaps = {g["topic"]: g for g in rep["gaps"]}
         in_goal = read["parsed"] - len(rep["off_goal"])
-        self.assertIn(f"<b>{read['parsed']} topics read.</b> {in_goal} of them are in your goal.", self.page)
+        self.assertIn(f"<b>{read['parsed']} topics read</b> for your_username. {in_goal} are in your goal.", self.page)
         first = rep["practice"][0]
         group = [first["topic"]] + first["also_counts_toward"]
         missing = sum(max(0, g["target"] - g["solved"]) for g in rep["gaps"])

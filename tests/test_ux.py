@@ -110,7 +110,7 @@ class FeedbackTest(unittest.TestCase):
     def test_marking_solved_offers_undo_and_says_once_that_coverage_does_not_move(self):
         body = block(self.js, "async function setStatus(", "\n}")
         self.assertIn('label: "Undo"', body)
-        self.assertIn("Coverage changes when you paste your Skills panel again.", body)
+        self.assertIn("Coverage changes when you import or paste your LeetCode skills again.", body)
         self.assertIn("saidCoverage = false", block(self.js, "function resetApp(", "\n}"))
 
     def test_a_second_status_choice_waits_for_the_first(self):

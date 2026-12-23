@@ -209,6 +209,30 @@ const cases = {
     const e = net.classify(502, {detail: refused}, null);    // our own 502 (Codeforces refused) keeps its detail
     assert.equal(e.kind, "http"); assert.equal(e.message, refused); assert.equal(e.retry, false);
   },
+  async "the reason our server names is carried to the page, and only from our own JSON"() {
+    const limited = {detail: "LeetCode was asked for this account a moment ago.", code: "limited", limit: "cooldown", retry_after: 42};
+    const w = world([{status: 429, json: limited, headers: {"Retry-After": "42"}}, {status: 200, json: {}}]);
+    const r = w.run("/api/me/leetcode/import", {body: {username: "asha_lc"}});
+    await w.advance(60000);
+    assert.equal(w.calls.length, 1);                       // a POST, and a 429: sent once
+    assert.equal(r.error.kind, "http"); assert.equal(r.error.message, limited.detail); assert.equal(r.error.status, 429);
+    assert.equal(r.error.code, "limited"); assert.equal(r.error.limit, "cooldown"); assert.equal(r.error.wait, 42);
+    // A failure of the lookup is a 502 with our sentence: it keeps its code and is not taken for a sleeping server.
+    const refused = net.classify(502, {detail: "LeetCode refused the request from this server.", code: "refused"}, null);
+    assert.equal(refused.kind, "http"); assert.equal(refused.code, "refused"); assert.equal(refused.retry, false);
+    assert.equal(refused.limit, undefined); assert.equal(refused.wait, undefined);
+    // No code, or values of the wrong type: nothing is carried.
+    for (const body of [null, {detail: "Not found."}, {detail: "x", code: 7}, {detail: "x", code: ["refused"]}, {code: null}]) {
+      const e = net.classify(404, body, null);
+      assert.equal(e.code, undefined); assert.equal(e.limit, undefined); assert.equal(e.wait, undefined);
+    }
+    for (const bad of ["42", -1, NaN, Infinity, null, {}])
+      assert.equal(net.classify(429, {detail: "x", code: "limited", limit: 3, retry_after: bad}, null).wait, undefined, String(bad));
+    assert.equal(net.classify(429, {detail: "x", code: "limited", limit: 3, retry_after: 5}, null).limit, undefined);
+    // A proxy page is not JSON, so it can name nothing: a 502 from it is still "waking".
+    const proxy = net.classify(502, null, null);
+    assert.equal(proxy.kind, "waking"); assert.equal(proxy.code, undefined);
+  },
   async "a 200 that is not JSON is not taken for an answer"() {
     const w = world([{status: 200, text: "<html>waking</html>"}, {status: 200, json: {ok: 1}}]);
     const r = w.run("/api/auth/me");

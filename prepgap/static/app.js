@@ -65,10 +65,13 @@ function titleLink(url, title) {
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // After "N of M" the noun stays plural ("1 of 21 goal topics"); only the verb follows the count.
 const findingTail = (n, nothing) => nothing ? ` goal topics ${n === 1 ? "has" : "have"} nothing counted yet.` : ` goal topics ${n === 1 ? "is" : "are"} still under target.`;
-// The text alternative of the coverage chart. c: {covered, total, percent, zero, topics, absent, short, met}.
+// The text alternative of the coverage chart. c: {covered, total, percent, zero, topics, absent, short, met, imported}.
+// `imported` is true when the counts came from an import by username: a topic that is absent was then left out
+// of LeetCode's answer, not out of a paste.
 function covCaption(c) {
   const missing = c.total - c.covered;
-  const why = !c.absent ? "" : c.zero === 1 ? ", because it is not in your paste"
+  const why = !c.absent ? "" : c.imported ? (c.zero === 1 ? ", because LeetCode did not list it" : `, ${c.absent} of them because LeetCode did not list ${c.absent === 1 ? "it" : "them"}`)
+    : c.zero === 1 ? ", because it is not in your paste"
     : `, ${c.absent} of them because ${c.absent === 1 ? "it is" : "they are"} not in your paste`;
   return `${c.covered} of ${c.total} target problems ${c.covered === 1 ? "is" : "are"} covered, ${c.percent} percent. ${missing} ${missing === 1 ? "is" : "are"} missing. `
     + `${c.zero} of ${c.topics} topics ${c.zero === 1 ? "has" : "have"} nothing counted${why}; ${c.short} ${c.short === 1 ? "is" : "are"} under target; `
@@ -76,14 +79,17 @@ function covCaption(c) {
 }
 const moreToTarget = (solved, target, left) => `You have ${solved} of ${target}: ${left} more ${left === 1 ? "reaches" : "reach"} the target.`;
 const restOutside = (topics, solved) => topics === 1 ? `And 1 more topic with ${solved} solved. ` : `And ${topics} more topics with ${solved} solved between them. `;
-const notInThisPaste = n => n === 1 ? "1 goal topic was not in this paste and counts as 0." : `${n} goal topics were not in this paste and count as 0.`;
+// A day in the history can rest on an import or on a paste, and the history does not say which: the sentence fits both.
+const notInThisPaste = n => n === 1 ? "1 goal topic was missing from what was saved that day and counts as 0." : `${n} goal topics were missing from what was saved that day and count as 0.`;
 // Where to go when every target is met. More weeks would not help: targets only shrink at 8 weeks or fewer.
 const RAISE = "To see more, raise a target or add company topics in Your plan.";
 // words:end
-// guide:begin -- the rules of the paste guide. Pure functions, no page: tests/guide_harness.js runs this block under node.
-// prepgap never asks LeetCode anything, so it cannot know which names exist. A username is only used to
-// build a link the person opens: letters, digits, "_" and "-", at most 40 characters. Both the set and the
-// length are our own cautious guess (PROVISIONAL); a name outside it is refused, never repaired.
+// guide:begin -- the rules of the skills card. Pure functions, no page: tests/guide_harness.js runs this block under node.
+// A LeetCode username is used for two things. The import: our own server asks LeetCode for that name's public
+// solved counts when the person presses the button (the page never contacts LeetCode itself). And the link
+// to the profile, which the person opens. A name is letters, digits, "_" and "-", at most 40 characters: both
+// the set and the length are our own cautious guess (PROVISIONAL), and the server holds the same rule
+// (leetcode.USERNAME_PATTERN; a test compares the two). A name outside it is refused, never repaired.
 const LC_HOME = "https://leetcode.com/";
 const LC_NAME = /^[A-Za-z0-9_-]{1,40}$/;
 // A pasted profile address: leetcode.com/u/<name>/, with or without https:// and www. The host is matched
@@ -102,7 +108,7 @@ function lcProfile(raw) {
   if (!own && /[\/:.]/.test(text))
     return {error: "That is not a LeetCode profile address, so it was not used. Type your username alone, or paste the address of your own profile: leetcode.com/u/your-username/."};
   if (!LC_NAME.test(name))
-    return {error: "A username here can have letters, digits, _ and - only, and at most 40 characters. If yours is different, leave this empty and use Open LeetCode, then the menu under your picture."};
+    return {error: "A username here can have letters, digits, _ and - only, and at most 40 characters. If yours is different, prepgap cannot look it up: paste your Skills panel by hand instead."};
   return {name, url: LC_HOME + "u/" + encodeURIComponent(name) + "/"};
 }
 // Where the username is kept: this browser's storage, next to the name of the prepgap account that typed it.
@@ -164,6 +170,38 @@ function pasteDoubts(text, parsed) {
   return {strong: false, step: few ? 3 : 4,
     text: `Worth a check: ${what.join("; ")}. It is saved as it is. ` + (fine.length ? `If ${fine.join(" or ")}, this is fine. ` : "")
       + `If ${when.join(", or ")}, ${fix.join(" and ")}, then paste again.`};
+}
+// How long a limit still lasts, in words. The server sends whole seconds (retry_after); anything else reads as "a moment".
+function waitWords(seconds) {
+  const s = Math.ceil(Number(seconds));
+  if (!Number.isFinite(s) || s <= 0) return "a moment";
+  if (s <= 90) return s === 1 ? "1 second" : `${s} seconds`;
+  if (s < 5400) return `about ${Math.ceil(s / 60)} minutes`;
+  const h = Math.ceil(s / 3600);
+  return h === 1 ? "about 1 hour" : `about ${h} hours`;
+}
+// What follows the server's own sentence when an import fails, by the code the server sends with it (web.py
+// LC_ERRORS). The server's sentence already says to paste instead; this says where the way to do that is.
+const LC_STEPS = "The steps for pasting are open below.";
+const LC_NEXT = {
+  bad_username: "Your username is the last part of your profile address, leetcode.com/u/your-username/.",
+  unknown_user: "Your username is the last part of your profile address, leetcode.com/u/your-username/.",
+  refused: "You did nothing wrong. " + LC_STEPS,
+  no_topics: "If that is your username and you have solved problems there, paste your Skills panel instead. " + LC_STEPS,
+};
+// lcFailure(the error net.js made of the server's answer) -> null when the server named no reason (it did not
+// answer at all, or the session ended: the paste would fail the same way), else what the card does:
+//   reason  the server's fixed sentence          next   what to do now
+//   field   the username is what is wrong: mark the box and keep the keyboard in it
+//   link    offer "Open LeetCode" next to the words
+//   off     the import is switched off on this server: the card stops offering it
+// Every failure with a code opens the paste by hand and its guide (paste, guide): that is the only time they
+// open by themselves. A code this page does not know yet is treated like any other.
+function lcFailure(e) {
+  if (!e || typeof e.code !== "string" || !e.code) return null;
+  const field = e.code === "unknown_user" || e.code === "bad_username";
+  const next = e.code === "limited" ? `You can import again in ${waitWords(e.wait)}. ${LC_STEPS}` : LC_NEXT[e.code] || LC_STEPS;
+  return {code: e.code, reason: String(e.message || ""), next, field, link: field, off: e.code === "not_available", paste: true, guide: true};
 }
 // guide:end
 const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -401,8 +439,8 @@ function fixLong(f, missing) {
     return `${m.topic} is usually practised together with ${list(others)}: one problem often counts for all of them, so they are ranked as one. `
       + `${f.miss} of the ${missing} missing problems are here.`;
   }
-  if (m.custom && !m.inPaste) return `A topic you typed under a company, with weight ${m.weight} of 5 and a target of ${m.target}. It is not in your paste and prepgap has no problems for it: it only counts if LeetCode\u2019s Skills panel uses exactly this name.`;
-  if (m.solved === 0) return `Weight ${m.weight} of 5 in your goal and nothing counted against a target of ${m.target}.` + (m.inPaste ? "" : " It is not in your paste, so it is counted as 0.");
+  if (m.custom && !m.inPaste) return `A topic you typed under a company, with weight ${m.weight} of 5 and a target of ${m.target}. It is ${notIn()} and prepgap has no problems for it: it only counts if LeetCode\u2019s Skills panel uses exactly this name.`;
+  if (m.solved === 0) return `Weight ${m.weight} of 5 in your goal and nothing counted against a target of ${m.target}.` + (m.inPaste ? "" : ` It is ${notIn()}, so it is counted as 0.`);
   return `Weight ${m.weight} of 5. ${moreToTarget(m.solved, m.target, m.left)}`;
 }
 
@@ -410,6 +448,12 @@ function fixLong(f, missing) {
 // `state` says which block the app shows: "loading", "error" or "ready".
 let view = null, state = "loading", current = "overview", focusTab = "fix", setupStep = 1;
 const hasReport = () => !!(view && view.rep.has_skills);
+// The import by LeetCode username, as the report describes it: {enabled, last: null | {username, imported, current}}.
+const lcInfo = () => (view && view.rep.leetcode_import) || {enabled: false, last: null};
+// True while the counts on screen are the ones an import stored. A topic that is absent was then left out of
+// LeetCode's answer, so the page must not say "not in your paste" or tell the person to press "Show more".
+const fromImport = () => { const last = lcInfo().last; return !!(last && last.current) && !(view && view.rep.example_data); };
+const notIn = () => fromImport() ? "not listed by LeetCode" : "not in your paste";
 
 // ---- pieces shared by the views ---------------------------------------------
 // The meter: one bar for the whole goal. The covered run in ink, then one accent
@@ -543,7 +587,7 @@ async function setStatus(p, v, text) {
       // Marking it here does not change the LeetCode counts the coverage is built from: say so once, where it happens.
       const first = !saidCoverage; saidCoverage = true;
       const back = was === "solved" ? "todo" : was;
-      toast(`Marked ${p.title} as Solved.` + (first ? " Coverage changes when you paste your Skills panel again." : ""),
+      toast(`Marked ${p.title} as Solved.` + (first ? " Coverage changes when you import or paste your LeetCode skills again." : ""),
         {action: {label: "Undo", name: `Undo: mark ${p.title} as not solved`, run: () => setStatus(p, back, STATUS.find(s => s[0] === back)[1])}});
     } else toast(`Marked ${p.title} as ${text}.`);
     // The control that was used may be gone (a solved problem moves to "Solved here"): follow it there.
@@ -582,13 +626,21 @@ function renderOverview() {
   const total = sum(rows, r => r.target), covered = sum(rows, r => r.cov), missing = total - covered;
   const read = rows.filter(r => r.inPaste).length + (rep.off_goal || []).length;
   const pasted = String(rep.skills_saved || "").slice(0, 10), age = pasted ? daysSince(pasted) : null;
+  const lc = lcInfo(), imported = fromImport(), when = pasted ? `, ${dayLabel(pasted, true)}` : "";
+  // Where the counts came from and when: the last import (and for which username) or the last paste.
   $("pasteMeta").textContent = rep.example_data ? `Example data: ${plural(read, "topic", "topics")} read`
-    : `From your last paste${pasted ? `, ${dayLabel(pasted, true)}` : ""}: ${plural(read, "topic", "topics")} read`;
+    : imported ? `Imported for ${lc.last.username}${when}: ${plural(read, "topic", "topics")} read`
+    : `From your last paste${when}: ${plural(read, "topic", "topics")} read`;
+  // Where the import is on, one press reads the counts again (never by itself). Where it is off, the way is the card.
+  $("ovRefresh").hidden = !lc.enabled; $("ovUpdate").hidden = !!lc.enabled;
   // Two things the whole report rests on and nothing else on the page says: the numbers are the example's, or they are old.
-  const again = () => el("a", {href: "#plan", "data-go": "plan", "data-anchor": "skills"}, rep.example_data ? "Paste your own Skills panel" : "Paste your Skills panel again");
-  if (rep.example_data) $("ovNote").replaceChildren(el("span", null, el("b", null, "This is the example data, not your own counts. "), again(), " to see your own report."));
-  else if (age !== null && age >= STALE_DAYS) $("ovNote").replaceChildren(el("span", null, `Your Skills panel was pasted ${age} days ago, so problems solved since then are not counted. `, again(), " to bring the report up to date."));
-  else $("ovNote").replaceChildren();
+  const again = text => el("a", {href: "#plan", "data-go": "plan", "data-anchor": lc.enabled ? "lcUser" : "skills"}, text);
+  const old = "so problems solved since then are not counted.";
+  if (rep.example_data) $("ovNote").replaceChildren(el("span", null, el("b", null, "This is the example data, not your own counts. "), again(lc.enabled ? "Bring in your own LeetCode skills" : "Paste your own Skills panel"), " to see your own report."));
+  else if (age === null || age < STALE_DAYS) $("ovNote").replaceChildren();
+  else if (imported && lc.enabled) $("ovNote").replaceChildren(el("span", null, `Your LeetCode counts were imported ${age} days ago, ${old} Press Refresh from LeetCode, above, to bring the report up to date.`));
+  else if (imported) $("ovNote").replaceChildren(el("span", null, `Your LeetCode counts were imported ${age} days ago, ${old} `, again("Paste your Skills panel"), " to bring the report up to date."));
+  else $("ovNote").replaceChildren(el("span", null, `Your Skills panel was pasted ${age} days ago, ${old} `, again(lc.enabled ? "Import or paste your skills again" : "Paste your Skills panel again"), " to bring the report up to date."));
   $("ovNote").hidden = !$("ovNote").firstChild;
 
   // The page opens with the finding, in words, before any picture.
@@ -612,18 +664,18 @@ function renderOverview() {
   $("covN").textContent = covered; $("missN").textContent = missing; $("totN").textContent = total;
   drawMeter($("covMeter"), rows);
   const absent = k.gaps.filter(r => !r.inPaste), measured = k.gaps.filter(r => r.inPaste), axis = axisFor(rows);
-  $("covCap").textContent = covCaption({covered, total, percent: share(covered, total), zero, topics: N, absent: absent.length, short, met: k.met.length});
+  $("covCap").textContent = covCaption({covered, total, percent: share(covered, total), zero, topics: N, absent: absent.length, short, met: k.met.length, imported});
   const head = (text, n, cls) => el("li", {class: "cov-g " + cls}, el("span", null, text), el("span", {class: "num"}, String(n)));
   const row = r => el("li", {class: `cov-row is-${r.kind}`}, el("span", {class: "nm", title: r.topic}, r.topic), topicBar(r, axis), el("span", {class: "ct"}, `${r.solved} / ${r.target}`));
   const left = el("ul"), right = el("ul");
-  // A topic that is missing from the paste was not measured as 0: it gets its own heading and a dashed outline.
-  if (absent.length) left.append(head("Not in your paste, counted as 0", absent.length, "g-gap"), ...absent.map(row));
+  // A topic that is missing from the paste (or from LeetCode's answer) was not measured as 0: it gets its own heading and a dashed outline.
+  if (absent.length) left.append(head(imported ? "Not listed by LeetCode, counted as 0" : "Not in your paste, counted as 0", absent.length, "g-gap"), ...absent.map(row));
   if (measured.length) left.append(head("Nothing counted", measured.length, "g-gap"), ...measured.map(row));
   if (k.part.length) left.append(head("Under target", k.part.length, "g-part"), ...k.part.map(row));
   if (k.met.length) right.append(head("Target met", k.met.length, "g-met"), ...k.met.map(row));
   const key = (cls, text, mark) => el("li", {class: "cov-key"}, el("i", {class: cls}), mark ? el("i", {class: "k-mark"}) : null, text);
   const keys = el("ul", {class: "cov-keys"}, el("li", {class: "cov-g"}, el("span", null, "Key"), el("span", null, `every bar runs 0 to ${axis}`)),
-    key("k-gap", "target", true), absent.length ? key("k-absent", "target, topic not in your paste") : null,
+    key("k-gap", "target", true), absent.length ? key("k-absent", "target, topic " + notIn()) : null,
     key("k-part", "solved, under target"), key("k-met", "solved, target met"),
     rows.some(r => r.solved > axis) ? key("k-met k-over", `more than ${axis} solved`) : null);
   $("covGrid").replaceChildren(left, el("div", {class: "cov-col"}, right, keys));
@@ -657,10 +709,10 @@ function renderOverview() {
       el("figcaption", {class: "vh"}, `Easy ${d.Easy}, Medium ${d.Medium}, Hard ${d.Hard}. Medium and Hard together are ${pct(d.Medium + d.Hard, all)} percent.`), bar,
       el("div", {class: "emh-keys"}, ...parts.map(([cls, n, name]) => el("div", {class: "emh-k " + cls}, el("b", null, String(n)), el("span", null, el("i"), name))))),
       el("p", {class: "note cov-foot2"}, "Medium and Hard together: ", el("b", {class: "num"}, pct(d.Medium + d.Hard, all) + "%"), ` (${d.Medium + d.Hard} of ${all}).`));
-  } else $("emhBody").replaceChildren(el("p", {class: "note"}, "No difficulty counts saved. Add your Easy, Medium and Hard counts under \u201CPaste your Skills panel\u201D in ",
-    el("a", {href: "#plan", "data-go": "plan", "data-anchor": "plan-progress"}, "Your plan"), " to see this."));
+  } else $("emhBody").replaceChildren(el("p", {class: "note"}, "No difficulty counts saved. An import from LeetCode brings them. For a paste, type your Easy, Medium and Hard counts under \u201CSolved by difficulty\u201D in ",
+    el("a", {href: "#plan", "data-go": "plan", "data-anchor": "easy"}, "Your plan"), " to see this."));
 
-  // Solved outside your goal: what the paste holds that this goal does not ask for.
+  // Solved outside your goal: what the saved counts hold that this goal does not ask for.
   const off = rep.off_goal || [];
   if (off.length) {
     const top = off.slice(0, 5), rest = off.slice(5), max = Math.max(1, ...off.map(o => o.solved));
@@ -670,7 +722,7 @@ function renderOverview() {
     $("outBody").replaceChildren(el("ul", null, ...top.map(o => line(o.topic, o.solved))),
       el("p", {class: "note cov-foot"}, rest.length ? restOutside(rest.length, sum(rest, o => o.solved)) : "",
         "Counted by LeetCode, not part of this goal. One problem can count for several topics."));
-  } else $("outBody").replaceChildren(el("p", {class: "note"}, "Nothing in your paste is outside this goal."));
+  } else $("outBody").replaceChildren(el("p", {class: "note"}, "Nothing in your LeetCode counts is outside this goal."));
 
   // Progress over time has its own request (loadHistory); here it is only drawn if this view was hidden when the reply came.
   if (!$("trendBody").firstChild) renderTrend(); else if (!trendW) drawTrend();
@@ -695,7 +747,7 @@ function pointText(p, year) {
   return `${dayLabel(p.day, year)}: ${p.covered} of ${hist.target_total} target problems covered (${share(p.covered, hist.target_total)}%), `
     + `${p.topics_met} of ${plural(hist.goal_topics, "topic", "topics")} at target.`
     + (p.missing_goal_topics ? " " + notInThisPaste(p.missing_goal_topics) : "")
-    + (p.pastes > 1 ? ` The last of ${p.pastes} pastes that day.` : "");
+    + (p.pastes > 1 ? ` The last of ${p.pastes} saves that day.` : "");
 }
 // The answer in words, built from the change between the first and the last day shown.
 function trendWords(c, first, last, year) {
@@ -707,13 +759,13 @@ function trendWords(c, first, last, year) {
   if (c.tag_counts > 0 && c.closing >= 0 && c.past_target >= 0 && c.off_goal >= 0)
     rest = `Of ${plural(c.tag_counts, "topic count", "topic counts")} added, ${c.closing} closed the gap, ${c.past_target} went to topics already past target and ${c.off_goal} to topics outside your goal.`;
   else if (c.tag_counts || c.closing || c.past_target || c.off_goal)
-    rest = `Topic counts in your pastes changed by ${signed(c.tag_counts)}: ${signed(c.closing)} in topics under target, ${signed(c.past_target)} in topics already past target and ${signed(c.off_goal)} in topics outside your goal.`;
-  else rest = "The counts in your first and last paste are the same.";
+    rest = `Your saved topic counts changed by ${signed(c.tag_counts)}: ${signed(c.closing)} in topics under target, ${signed(c.past_target)} in topics already past target and ${signed(c.off_goal)} in topics outside your goal.`;
+  else rest = "The counts saved on the first and the last day are the same.";
   const notes = [];
-  if (!c.comparable) notes.push(c.covered >= 0 ? "Part of this change may be a fuller paste, not newly solved problems: the two pastes did not include the same goal topics."
-    : "The two pastes did not include the same goal topics, so part of this drop may be a shorter paste, not lost work.");
-  if (hist.truncated) notes.push(`Only the newest ${hist.max_points} days with a paste are shown.`);
-  else if (hist.snapshots >= hist.max_snapshots) notes.push(`Only your newest ${hist.max_snapshots} pastes are kept, so this starts at the oldest one still stored.`);
+  if (!c.comparable) notes.push(c.covered >= 0 ? "Part of this change may be a fuller set of counts, not newly solved problems: the first and the last save did not include the same goal topics. A paste with a group left closed holds fewer topics than an import."
+    : "The first and the last save did not include the same goal topics, so part of this drop may be a shorter paste, not lost work.");
+  if (hist.truncated) notes.push(`Only the newest ${hist.max_points} days with saved counts are shown.`);
+  else if (hist.snapshots >= hist.max_snapshots) notes.push(`Only your newest ${hist.max_snapshots} saves are kept, so this starts at the oldest one still stored.`);
   return {head, rest, notes};
 }
 // A step for the grid lines that gives at most four of them below the goal line.
@@ -817,8 +869,8 @@ function renderTrend() {
     return;
   }
   const pts = hist.points, n = pts.length, T = hist.target_total;
-  meta.textContent = !n ? "" : hist.truncated ? `${plural(hist.snapshots, "paste", "pastes")}, newest ${n} days shown` : `${plural(hist.snapshots, "paste", "pastes")} on ${plural(n, "day", "days")}`;
-  if (!n) { body.replaceChildren(el("p", {class: "note tr-state"}, "Paste your Skills panel to start a history.")); return; }
+  meta.textContent = !n ? "" : hist.truncated ? `${plural(hist.snapshots, "save", "saves")}, newest ${n} days shown` : `${plural(hist.snapshots, "save", "saves")} on ${plural(n, "day", "days")}`;
+  if (!n) { body.replaceChildren(el("p", {class: "note tr-state"}, "Bring in your LeetCode skills to start a history.")); return; }
   const year = pts[0].day.slice(0, 4) !== pts[n - 1].day.slice(0, 4), first = pts[0], last = pts[n - 1], c = hist.change;
   const words = c ? trendWords(c, first, last, year) : null;
   const hollow = pts.some(p => p.missing_goal_topics > 0);
@@ -826,15 +878,15 @@ function renderTrend() {
   const fig = el("figure", {class: "tr-fig"},
     el("figcaption", {class: "vh", id: "trendCap"}, c ? `${words.head} ${words.rest}` : `${pointText(last, year)} One day of data so far, so there is no trend yet.`),
     el("div", {class: "tr-plot", id: "trendPlot", tabindex: "0", role: "group", "aria-describedby": "trendCap",
-      "aria-label": n > 1 ? "Chart: target problems covered on each day with a paste. The left and right arrow keys read one day at a time. The same numbers are in the table below."
-        : "Chart: target problems covered on the one day with a paste. The same numbers are in the table below."}),
+      "aria-label": n > 1 ? "Chart: target problems covered on each day with saved counts. The left and right arrow keys read one day at a time. The same numbers are in the table below."
+        : "Chart: target problems covered on the one day with saved counts. The same numbers are in the table below."}),
     el("p", {class: "tr-read", id: "trendRead", "aria-live": "polite"}),
     el("ul", {class: "tr-keys"}, key("k-part", "target problems covered"), n > 1 ? key("k-gap", "still missing") : null, key("tk-goal", "your goal today (an estimate)"),
-      hollow ? key("tk-hollow", "the paste did not include every goal topic; topics not in it count as 0") : null));
+      hollow ? key("tk-hollow", "that day\u2019s counts did not include every goal topic; topics not in them count as 0") : null));
   const side = el("div", {class: "tr-side"});
   if (!c) {
-    side.append(el("p", {class: "tr-say"}, el("b", null, "One day of data so far."), " Paste again after you have practised to see a trend. Each day you paste on becomes one point."),
-      el("p", {class: "note"}, el("a", {href: "#plan", "data-go": "plan", "data-anchor": "plan-progress"}, "Paste your Skills panel")));
+    side.append(el("p", {class: "tr-say"}, el("b", null, "One day of data so far."), " Import or paste again after you have practised to see a trend. Each day you do becomes one point."),
+      el("p", {class: "note"}, el("a", {href: "#plan", "data-go": "plan", "data-anchor": "plan-progress"}, "Bring in your LeetCode skills")));
   } else {
     side.append(el("p", {class: "tr-say"}, el("b", null, words.head), " " + words.rest), ...words.notes.map(t => el("p", {class: "note tr-warn"}, t)));
     const axis = axisFor(view ? view.rows : []), shown = hist.topics.slice(0, 6), more = hist.topics.length - shown.length + hist.topics_more;
@@ -845,14 +897,14 @@ function renderTrend() {
     };
     if (shown.length) side.append(el("ul", {class: "tr-list"}, el("li", {class: "cov-g"}, el("span", null, "Goal topics that changed"), el("span", null, "first \u2192 last / target")), ...shown.map(row)),
       more > 0 ? el("p", {class: "note"}, `And ${plural(more, "more goal topic", "more goal topics")} changed.`) : "");   // "" and not null: append() would print the word "null"
-    else side.append(el("p", {class: "note"}, "No goal topic has a different count in the first and the last paste."));
+    else side.append(el("p", {class: "note"}, "No goal topic has a different count on the first and the last day."));
   }
   const cell = (text, cls) => el("td", {class: cls || "num"}, text);
   const table = el("details", {class: "tr-data", open}, el("summary", {id: "trendSum"}, "Show the numbers as a table"),
     el("div", {class: "tr-scroll", id: "trendScroll", tabindex: "0", role: "region", "aria-label": "Progress over time, as a table"},
-      el("table", {class: "tr-tbl"}, el("caption", {class: "vh"}, `Target problems covered on each day with a paste, scored against today's goal of ${T}.`),
+      el("table", {class: "tr-tbl"}, el("caption", {class: "vh"}, `Target problems covered on each day with saved counts, scored against today's goal of ${T}.`),
         el("thead", null, el("tr", null, el("th", {scope: "col"}, "Day"), el("th", {scope: "col", class: "num"}, "Covered"), el("th", {scope: "col", class: "num"}, `Of ${T}`),
-          el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Topics "), "At target"), el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Goal topics "), "Not in your paste"))),
+          el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Topics "), "At target"), el("th", {scope: "col", class: "num"}, el("span", {class: "vh"}, "Goal topics "), "Not in the counts"))),
         el("tbody", null, ...pts.map(p => el("tr", null, el("th", {scope: "row"}, dayLabel(p.day, true)), cell(String(p.covered)), cell(share(p.covered, T) + "%"),
           cell(`${p.topics_met} of ${hist.goal_topics}`), cell(String(p.missing_goal_topics))))))));
   body.replaceChildren(el("div", {class: "tr" + (c ? "" : " is-one")}, fig, side), table);
@@ -905,13 +957,16 @@ let sortKey = "priority", sortDir = "descending";
 function renderGaps() {
   const {rep, rows} = view, miss = rep.missing_goal_topics || [], axis = axisFor(rows);
   const note = $("gapsNote"); note.replaceChildren(); note.hidden = !miss.length;
-  if (miss.length) note.append(el("span", null, `${plural(miss.length, "goal topic is", "goal topics are")} not in your paste and counted as 0. The Skills panel hides topics behind \u201CShow more\u201D: expand it and paste again if you have solved any.`));
+  // After a paste the likely reason is a group left closed. After an import LeetCode's answer simply did not hold them.
+  if (miss.length) note.append(el("span", null, `${plural(miss.length, "goal topic is", "goal topics are")} ${notIn()} and counted as 0. ` + (fromImport()
+    ? "The import reads every topic LeetCode lists for the username, so nothing is counted for these there."
+    : "The Skills panel hides topics behind \u201CShow more\u201D: expand it and paste again if you have solved any.")));
   $("topicsNote").textContent = `Solved against target for ${rows.length === 1 ? "the one goal topic" : `all ${rows.length} goal topics`}. Sort by any column.`;
   const sorted = [...rows].sort((a, b) => {
     const d = sortKey === "topic" ? a.topic.localeCompare(b.topic) : sortKey === "cov" ? a.solved / a.target - b.solved / b.target : a[sortKey] - b[sortKey];
     return (sortDir === "ascending" ? d : -d) || a.rank - b.rank;
   });
-  const status = r => !r.inPaste ? el("span", {class: "st st-absent"}, "Not in your paste")
+  const status = r => !r.inPaste ? el("span", {class: "st st-absent"}, fromImport() ? "Not listed by LeetCode" : "Not in your paste")
     : r.kind === "gap" ? el("span", {class: "st st-gap"}, "Nothing counted")
     : r.kind === "part" ? el("span", {class: "st st-part"}, `${r.left} missing`) : el("span", {class: "st"}, r.past ? `Target met, +${r.past}` : "Target met");
   // Explicit roles: the phone layout sets display:grid on rows, which would otherwise strip the table semantics in some browsers.
@@ -987,7 +1042,7 @@ function renderPractice() {
   rep.practice.forEach((t, i) => {
     const g = by.get(t.topic);
     box.append(el("div", {class: "pq-g", id: "pq-" + i, tabindex: "-1"},
-      el("span", null, el("b", null, t.topic), g.custom ? customTag() : null, g.custom ? " " : null, el("span", {class: "num"}, `${g.solved} / ${g.target} solved \u00B7 weight ${g.weight} of 5` + (g.inPaste ? "" : " \u00B7 not in your paste")
+      el("span", null, el("b", null, t.topic), g.custom ? customTag() : null, g.custom ? " " : null, el("span", {class: "num"}, `${g.solved} / ${g.target} solved \u00B7 weight ${g.weight} of 5` + (g.inPaste ? "" : " \u00B7 " + notIn())
         + (t.solved_here_count ? ` \u00B7 ${t.solved_here_count} solved here` : ""))),
       // No link for a typed topic: its tag page on LeetCode is a guess.
       g.custom ? null : ext(t.topic_url, null, el("span", {class: "vh"}, `${t.topic}: `), "All on LeetCode", ico("ext"))));
@@ -1031,6 +1086,8 @@ function renderPlan() {
   if (setupStep === 1) { $("setupStep1").setAttribute("aria-current", "step"); $("setupStep2").removeAttribute("aria-current"); }
   else { $("setupStep2").setAttribute("aria-current", "step"); $("setupStep1").removeAttribute("aria-current"); }
   if (!isBusy($("saveProfile"))) $("saveProfile").textContent = has ? "Save goal" : "Save goal and continue";
+  // With counts of your own already saved, the same button reads them again.
+  if (!isBusy($("lcImport"))) $("lcImport").textContent = has && view && !view.rep.example_data ? "Refresh from LeetCode" : "Import from LeetCode";
   $("setupBack").hidden = has;
   $("acctName").textContent = me ? me.username : "";
   if (!view) return;
@@ -1221,6 +1278,7 @@ function go(id, opt = {}) {
   if (location.hash !== "#" + id) { if (opt.push && changed) history.pushState(null, "", "#" + id); else history.replaceState(null, "", "#" + id); }
   redraw();
   const target = opt.anchor && $(opt.anchor);
+  if (target && $("pasteBox").contains(target)) showPaste(true);   // a link to a box of the paste by hand opens it first
   if (target && target.offsetParent !== null) {
     target.scrollIntoView({block: "start", behavior: "auto"});
     const h = target.matches("[tabindex], input, textarea, select") ? target : target.parentElement.querySelector("[tabindex='-1']");
@@ -1237,20 +1295,23 @@ document.addEventListener("click", ev => {
 addEventListener("hashchange", () => { if (me && location.hash.slice(1) !== current) go(fromHash(), {focus: true}); });
 
 // ---- loading the report -----------------------------------------------------
-// The saved paste is not sent back, so the empty box says so in words.
+// The saved counts are not sent back into the paste box, so one line at the top of the card says what is saved,
+// where it came from (an import, and for which username, or a paste) and when.
 // It is hidden while a draft is in the box: "saved" next to text that is not saved yet reads as if the draft were.
 let skillsDraft = false;   // true while the box holds text that has not been saved
 function savedNote(text) { $("skillsSaved").textContent = text || ""; $("skillsSaved").hidden = !text || skillsDraft; }
 function skillsNote(rep) {
   if (!rep.has_skills) return "";
   const day = String(rep.skills_saved || "").slice(0, 10), when = day ? ` on ${dayLabel(day, true)}` : "";
-  return rep.example_data ? `The example data is saved${when}, not your own counts. Paste your Skills panel to replace it.`
-    : `Your Skills panel is saved${when}. Paste again to replace it.`;
+  const lc = rep.leetcode_import || {}, on = !!lc.enabled;
+  if (rep.example_data) return `The example data is saved${when}, not your own counts. ` + (on ? "Import your own, or paste them by hand, to replace it." : "Paste your Skills panel to replace it.");
+  if (lc.last && lc.last.current) return `Imported from LeetCode for ${lc.last.username}${when}. ` + (on ? "Refresh from LeetCode reads the counts again." : "Paste your Skills panel to replace these counts.");
+  return `Your Skills panel was pasted${when}. ` + (on ? "Import or paste again to replace it." : "Paste again to replace it.");
 }
 // While the report could not be loaded the forms are paused, so their defaults cannot be saved over what is stored.
 function pauseSetup(on) {
   $("railNote").hidden = !on;
-  for (const id of ["goalForm", "skillsForm", "cfForm"]) $(id).inert = on;
+  for (const id of ["goalForm", "skillsCard", "cfForm"]) $(id).inert = on;
 }
 // fillForm: overwrite the goal form (and the difficulty boxes) with what is
 // saved. True only for the first load after sign-in and for "Try again".
@@ -1301,7 +1362,7 @@ async function loadReport({fillForm = true} = {}) {
     setErr("diffErr", ""); for (const [id] of DIFF) $(id).removeAttribute("aria-invalid");
     setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("targetsMsg", ""); setErr("targetsErr", "");
     savedNote(skillsNote(rep));
-    showGuide(rep); showPasteCheck(null);
+    paintCard(rep); showPasteCheck(null);
     $("handle").value = rep.cf_handle || "";
     setErr("cfErr", "", "handle"); setMsg("cfMsg", "");
     // The last sync is stored with the account: show it again instead of asking for another 8-second sync.
@@ -1388,7 +1449,7 @@ function onSubmit(formId, btnId, opts, fn) {
     } catch (e) { quiet(); showError(e, opts.err); }
     busy(btn, false);
     if (opts.auth) authLock(null);
-    if (formId === "goalForm") renderPlan();   // the button's label depends on the step
+    if (formId === "goalForm" || formId === "lcForm") renderPlan();   // the button's label depends on the step, or on whether counts are saved
   });
 }
 onSubmit("goalForm", "saveProfile", {err: "profileErr", clear: [["profileErr"], ["weeksErr", "weeks"], ["companiesErr"]], msg: "profileMsg", working: "Saving"}, async () => {
@@ -1415,8 +1476,8 @@ onSubmit("goalForm", "saveProfile", {err: "profileErr", clear: [["profileErr"], 
     + (merged.length ? ` Listed twice, topics merged: ${merged.join(", ")}.` : "")
     + (r.unknown_topics.length ? ` Kept as you typed ${r.unknown_topics.length === 1 ? "it" : "them"}: ${r.unknown_topics.join(", ")}.` : "")
     + ((r.dropped_targets || []).length ? ` Edited targets removed with their topics: ${r.dropped_targets.join(", ")}.` : "");
-  // First run: the goal is step 1; the paste is next.
-  if (!hasReport()) { setStep(2, true); setMsg("skillsMsg", done + " Now paste your Skills panel.", true); return ""; }
+  // First run: the goal is step 1; the skills are next. The line goes where the open half of the card can show it.
+  if (!hasReport()) { setStep(2, true); setMsg(lcInfo().enabled ? "lcMsg" : "skillsMsg", done + (lcInfo().enabled ? " Now bring in your LeetCode skills." : " Now paste your Skills panel."), true); return ""; }
   return done;
 });
 const DIFF = [["easy", "Easy"], ["medium", "Medium"], ["hard", "Hard"]];
@@ -1448,7 +1509,8 @@ onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "s
   $("exampleTag").hidden = true;
   // What is in the box is now what is saved: say so, and stop treating it as a draft.
   skillsDraft = false;
-  savedNote(view && view.rep.example_data ? skillsNote(view.rep) : `${plural(r.parsed, "topic", "topics")} saved. Paste again to replace them.`);
+  savedNote(view ? skillsNote(view.rep) : "");
+  clearImportFailure();   // the paste did what the failed import could not
   // Does the text look incomplete? The save has already happened; this only says so and points at the step that fixes it.
   // Only a paste that still holds the words "Show more" (doubt.strong) reopens the guide and is named in the message:
   // a small honest profile gets the quiet note under the box and nothing else.
@@ -1462,7 +1524,7 @@ onSubmit("skillsForm", "saveSkills", {err: "skillsErr", clear: [["skillsErr", "s
   if (firstRun) {
     go("overview", {focus: true});
     toast(done + (loud ? " The paste may be cut short." : ""), loud ? {action: {label: "See why", name: "See why the paste may be cut short", run: () => {
-      go("plan", {push: true, focus: false});
+      go("plan", {push: true, focus: false}); showPaste(true);
       $("pasteCheck").scrollIntoView({block: "center", behavior: "auto"}); $("pasteCheckGo").focus({preventScroll: true});
     }}} : {});
     return "";
@@ -1517,6 +1579,7 @@ const EXAMPLE = ["Advanced", "Dynamic Programming x17", "Divide and Conquer x8",
   "Bit Manipulation x27", "Binary Search x26", "Greedy x22", "Recursion x12", "Sliding Window x7", "Fundamental", "Array x121",
   "String x94", "Two Pointers x44", "Sorting x32", "Simulation x27", "Linked List x17", "Stack x16", "Enumeration x7"].join("\n");
 $("example").addEventListener("click", () => {
+  showPaste(true);   // the example goes into the paste box, so that is opened first
   $("skills").value = EXAMPLE; $("easy").value = 222; $("medium").value = 98; $("hard").value = 8;
   $("exampleTag").hidden = false; setErr("skillsErr", "", "skills"); setErr("diffErr", "");
   skillsDraft = true; savedNote($("skillsSaved").textContent);
@@ -1525,11 +1588,18 @@ $("example").addEventListener("click", () => {
   $("saveSkills").focus();
 });
 
-// ---- the paste guide ----------------------------------------------------------
-// "Where do I find this?" is a <details>: open for someone who has not pasted their own panel yet,
-// closed for someone who has, so a returning user's paste box stays near the top of a phone screen.
-// The username lives in this browser only, next to the name of the prepgap account that typed it, so
-// a second person who signs in on the same computer is not shown it. It is never sent to the server.
+// ---- the skills card: import by username first, paste by hand second -----------
+// One card, two ways in. The import is first: a username, one button. The paste by hand is a region under
+// it that stays shut until the person asks for it ("Paste it by hand instead") or an import fails. The six
+// steps and the screenshot ("Show me where to find it", a <details>) are shut everywhere by default: they
+// open by themselves only when an import has failed, or when the note about a cut-short paste points at a step.
+//
+// The page never contacts LeetCode. The import is a POST to our own server (/api/me/leetcode/import), sent
+// once per press of a button and never by itself: nothing here runs on a timer, on load or on a refresh.
+//
+// The username is kept in this browser, next to the name of the prepgap account that typed it, so a second
+// person who signs in on the same computer is not shown it. The server also notes, with the account, which
+// username the last import was for (the report sends it back as leetcode_import.last).
 // The rules are lcRead and lcWrite in the guide block above; these two only hand them this browser's storage and
 // the signed-in account. Reaching for localStorage can itself be refused, so that sits inside the try as well.
 function lcSaved() {
@@ -1537,7 +1607,15 @@ function lcSaved() {
 }
 function lcStore(name) {
   try { return lcWrite(localStorage, me && me.username, name); }
-  catch (e) { return false; }   // private mode: the link works for this visit only
+  catch (e) { return false; }   // private mode: the name lasts for this visit only
+}
+// The username a Refresh uses without asking: the one this browser kept, else the one the account's last
+// import was for (another browser, or storage that was cleared). Checked again either way.
+function lcKnown() {
+  const kept = lcSaved();
+  if (kept) return kept;
+  const last = lcInfo().last;
+  return last && typeof last.username === "string" ? lcProfile(last.username).name || "" : "";
 }
 // The one outbound link of the card. It is an ordinary link the person opens: nothing here requests it.
 function paintLc(name) {
@@ -1547,26 +1625,112 @@ function paintLc(name) {
   $("lcOpenNote").textContent = mine ? `Goes to leetcode.com/u/${p.name}/. Look for the heading Skills on that page.`
     : "Then open the menu under your picture at the top right and go to your profile.";
 }
-function setLcUser() {
-  const p = lcProfile($("lcUser").value);
-  setMsg("lcUserMsg", "");
-  if (p.error) { setErr("lcUserErr", p.error, "lcUser"); $("lcUser").focus(); return; }
-  setErr("lcUserErr", "", "lcUser");
-  $("lcUser").value = p.name;   // a pasted profile address is replaced by the username taken from it
-  const kept = lcStore(p.name);
-  paintLc(p.name);
-  setMsg("lcUserMsg", !p.name ? "No username is kept in this browser. The button above opens LeetCode\u2019s front page."
-    : "The button above now opens your profile." + (kept ? " This browser will remember it." : " This browser did not let prepgap remember it, so it lasts for this visit."), !!p.name);
+// The paste by hand: a region its button shows and hides. aria-expanded on the button says which.
+function showPaste(on) {
+  $("pasteBox").hidden = !on;
+  $("pasteToggle").setAttribute("aria-expanded", String(!!on));
 }
-$("lcUserSet").addEventListener("click", setLcUser);
-// Enter in this box must not save the paste (the box sits inside the paste form).
-$("lcUser").addEventListener("keydown", ev => { if (ev.key === "Enter") { ev.preventDefault(); setLcUser(); } });
-$("lcUser").addEventListener("input", () => { setMsg("lcUserMsg", ""); if ($("lcUser").hasAttribute("aria-invalid")) setErr("lcUserErr", "", "lcUser"); });
-function showGuide(rep) {
-  $("findGuide").open = !rep.has_skills || !!rep.example_data;
-  const name = lcSaved();
+$("pasteToggle").addEventListener("click", () => showPaste($("pasteBox").hidden));
+function clearImportFailure() { $("lcFail").replaceChildren(); }
+// An import failed, and the server said why (f comes from lcFailure). The reason and what to do next are
+// written into the alert, the paste by hand and its guide are opened, and the keyboard goes to where the
+// person acts next: the username box when the name is what is wrong, otherwise the top of the paste.
+function showImportFailure(f, name) {
+  if (current !== "plan") go("plan", {push: true, focus: false});
+  if (f.off && view) { view.rep.leetcode_import = {enabled: false, last: lcInfo().last}; paintCard(view.rep); if (hasReport()) renderOverview(); }
+  // The name stays in the box to be corrected. A name LeetCode did not accept is not made into a profile link.
+  if (!f.off) { $("lcUser").value = name; paintLc(f.field ? "" : name); }
+  $("lcFail").replaceChildren(el("p", {class: "lc-fail-t"}, f.reason),
+    el("p", null, f.next, f.link ? " " : null, f.link ? ext(LC_HOME, null, "Open LeetCode to look it ", el("span", {class: "nb"}, "up", ico("ext"))) : null));
+  showPaste(f.paste); $("findGuide").open = f.guide;
+  if (f.field) $("lcUser").setAttribute("aria-invalid", "true");
+  const to = f.field ? $("lcUser") : f.off ? $("h-paste") : $("pasteToggle");
+  $("lcFail").scrollIntoView({block: "center", behavior: "auto"});
+  to.focus({preventScroll: true});
+}
+// What a wait for the import is called once it has lasted a few seconds (net.js decides when). Two things can
+// be slow here and the page cannot tell which, so it names both.
+const LC_SLOW = "Still waiting for the import. LeetCode may be slow to answer, or prepgap\u2019s server may be waking up, which can take up to a minute.";
+// Ask our server to import the public counts of `name`. Called from a press of a button and from nowhere else.
+// `say` shows a line while it runs (the slow notice) and is cleared with "". Returns the sentence for a
+// success; a failure the server explained is shown in the card and thrown as already shown.
+let lcRunning = false;
+async function importSkills(name, say) {
+  if (lcRunning) { const e = new Error("An import is already running."); e.shown = true; throw e; }
+  lcRunning = true;
+  const asked = epoch, firstRun = !hasReport();
+  clearImportFailure();
+  lcStore(name); paintLc(name);
+  let r;
+  try { r = await api("/api/me/leetcode/import", {username: name}, {slow: () => { if (asked === epoch) say(LC_SLOW); }}); }
+  catch (e) {
+    lcRunning = false;
+    if (asked !== epoch) e.shown = true;
+    if (e.shown) throw e;
+    say("");
+    const f = lcFailure(e);
+    if (f) {
+      if (f.code === "unknown_user") lcStore("");   // a name LeetCode does not know is not worth remembering
+      showImportFailure(f, name); e.shown = true; throw e;
+    }
+    // No reason from our server: it did not answer, or the connection is gone. Whether the import ran is not known.
+    if (unsure(e)) e.message = "We could not confirm that the import ran: the server did not answer. Try again in a minute.";
+    throw e;
+  }
+  lcRunning = false;
+  if (asked !== epoch) { const e = new Error("Signed out."); e.shown = true; throw e; }
+  say("");
+  await loadReport({fillForm: false});
+  // The answer carries the Easy, Medium and Hard totals: the boxes of the paste by hand show what is now saved.
+  for (const [id, key] of DIFF) if (r.difficulty) { $(id).value = r.difficulty[key]; $(id).removeAttribute("aria-invalid"); }
+  setErr("diffErr", "");
+  $("lcUser").value = r.username; $("lcUser").removeAttribute("aria-invalid"); paintLc(r.username);
+  // The cut-short check is about a paste. An import lists every topic, so the note is taken away and never shown for one.
+  showPasteCheck(null); $("findGuide").open = false;
+  if (!skillsDraft) showPaste(!lcInfo().enabled);   // a paste someone is in the middle of stays where it is
+  savedNote(view ? skillsNote(view.rep) : "");
+  const miss = r.missing_goal_topics.length;
+  const done = `${plural(r.parsed, "topic", "topics")} read from LeetCode for ${r.username}.`
+    + (miss ? ` ${plural(miss, "goal topic", "goal topics")} not listed by LeetCode, counted as 0.` : "")
+    + (r.difficulty_carried_forward ? " LeetCode sent no Easy, Medium and Hard totals, so the ones you saved last are kept." : "");
+  // First run: the report now exists, so go and show it.
+  if (firstRun) { go("overview", {focus: true}); toast(done); return ""; }
+  return done;
+}
+onSubmit("lcForm", "lcImport", {err: "lcUserErr", clear: [["lcUserErr", "lcUser"]], msg: "lcMsg", ownWait: true, working: "Importing"}, async () => {
+  const p = lcProfile($("lcUser").value);
+  if (p.error) throw fieldError(p.error, "lcUserErr", "lcUser");
+  if (!p.name) throw fieldError("Type your LeetCode username first. It is the name at the end of your profile address, leetcode.com/u/your-username/.", "lcUserErr", "lcUser");
+  $("lcUser").value = p.name;   // a pasted profile address is replaced by the username taken from it
+  return importSkills(p.name, text => setMsg("lcMsg", text));
+});
+// Refresh from LeetCode, on Overview: one press, with the username that is already known. Without one it
+// leads to the card. A failure is shown in the card, where the paste by hand is.
+$("ovRefresh").addEventListener("click", async () => {
+  const btn = $("ovRefresh"), name = lcKnown();
+  if (isBusy(btn)) return;
+  if (!name) {
+    go("plan", {anchor: "lcUser", focus: true, push: true});
+    setMsg("lcMsg", "Type your LeetCode username, then press the button next to it.");
+    return;
+  }
+  busy(btn, true, "Refreshing");
+  try { const done = await importSkills(name, text => { if (text) toast(text); }); if (done) toast(done); }
+  catch (e) { if (!e.shown) toast(e.message); }
+  busy(btn, false);
+});
+// The link to the profile follows the box, and a mark from a failed import leaves when the name is edited.
+$("lcUser").addEventListener("input", () => { setMsg("lcMsg", ""); if ($("lcUser").hasAttribute("aria-invalid")) setErr("lcUserErr", "", "lcUser"); });
+$("lcUser").addEventListener("change", () => { const p = lcProfile($("lcUser").value); paintLc(p.error ? "" : p.name); });
+// What the card shows when a report arrives: the import where the server has it on, the paste alone where it is
+// off. The paste by hand is shut (open where it is the only way) and the guide is shut, whoever the person is.
+function paintCard(rep) {
+  const on = !!(rep.leetcode_import && rep.leetcode_import.enabled);
+  $("lcForm").hidden = !on; $("lcIntro").hidden = !on; $("lcLimits").hidden = !on; $("lcOff").hidden = on; $("pasteToggle").hidden = !on;
+  showPaste(!on); $("findGuide").open = false; clearImportFailure();
+  const name = on ? lcKnown() : "";
   $("lcUser").value = name; paintLc(name);
-  setErr("lcUserErr", "", "lcUser"); setMsg("lcUserMsg", "");
+  setErr("lcUserErr", "", "lcUser"); setMsg("lcMsg", "");
 }
 // After a save: why the paste may be cut short, and a button to the step that fixes it. A note, never a refusal.
 let doubtStep = 3;
@@ -1576,7 +1740,7 @@ function showPasteCheck(doubt) {
   if (doubt) doubtStep = doubt.step;
 }
 function showFindStep(n) {
-  $("findGuide").open = true;
+  showPaste(true); $("findGuide").open = true;
   const step = $("findStep" + n);
   step.scrollIntoView({block: "center", behavior: "auto"});
   step.focus({preventScroll: true});
@@ -1675,8 +1839,10 @@ function resetApp() {
   setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("cfMsg", ""); setMsg("acctMsg", ""); setErr("acctErr", "");
   fillProfile({role: "sde-general", weeks: 12, companies: {}});
   skillsDraft = false; savedNote(""); $("exampleTag").hidden = true; $("cfEmpty").hidden = false;
-  // The paste guide: the username leaves the page (it stays in this browser's storage unless the person signed out or deleted the account).
-  paintLc(""); showPasteCheck(null); $("findGuide").open = false; setErr("lcUserErr", ""); setMsg("lcUserMsg", "");
+  // The skills card: the username leaves the page (it stays in this browser's storage unless the person signed out or deleted the account).
+  paintLc(""); showPasteCheck(null); $("findGuide").open = false; setErr("lcUserErr", ""); setMsg("lcMsg", "");
+  clearImportFailure(); showPaste(false); $("lcForm").hidden = false; $("lcIntro").hidden = false; $("lcLimits").hidden = false; $("lcOff").hidden = true; $("pasteToggle").hidden = false;
+  $("ovRefresh").hidden = false; $("ovUpdate").hidden = true; lcRunning = false;
   closeMenu();
   if ($("deleteDialog").open) $("deleteDialog").close();
 }

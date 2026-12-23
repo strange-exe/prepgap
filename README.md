@@ -2,10 +2,10 @@
 
 [![CI](https://github.com/strange-exe/prepgap/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/strange-exe/prepgap/actions/workflows/ci.yml)
 
-A small interview-preparation tool: you say what you are preparing for, paste
-your LeetCode Skills panel, and it shows which topics are under-practised
-relative to that goal, with a short list of problems and stepwise hints for
-each.
+A small interview-preparation tool: you say what you are preparing for, type
+your LeetCode username (or paste your Skills panel by hand), and it shows
+which topics are under-practised relative to that goal, with a short list of
+problems and stepwise hints for each.
 
 It runs at https://prepgap.abhinesh.codes.
 
@@ -16,17 +16,19 @@ It runs at https://prepgap.abhinesh.codes.
    is not saved silently: the page asks whether you meant a close known name
    (a spelling match, cut-off 0.75, an estimate) or want it kept as typed. A
    kept name is marked "custom" and has no LeetCode topic link.
-2. **Skills.** Paste the Skills panel from your own LeetCode profile
-   (`Dynamic Programming x17 ...`), optionally with your Easy/Medium/Hard counts.
-   The paste card shows where the panel is and links to your profile (see
-   "Finding the Skills panel").
+2. **Skills.** Type your LeetCode username and press "Import from LeetCode":
+   prepgap asks LeetCode once for the public solved counts of that username,
+   by topic and by difficulty (see "The one request to LeetCode"). If the
+   import fails, is switched off, or you would rather not use it, paste the
+   Skills panel from your own profile by hand (`Dynamic Programming x17 ...`),
+   optionally with your Easy/Medium/Hard counts (see "The skills card").
 3. **Report.** A gap table, rule-based insights that state their numbers, and
    for the largest gaps (six topics at most) up to three problems each: a
    direct LeetCode link, a status selector and a three-step hint ladder
    (nudge, approach, key step). The insights are simple rules: most have a
    minimum sample (for example 20 problems before a difficulty share is
-   reported), and a "thin data" caveat is shown first when the paste is small.
-   Paste again on a later day and the Overview also shows whether the gap is
+   reported), and a "thin data" caveat is shown first when few counts are
+   saved. Import or paste again on a later day and the Overview also shows whether the gap is
    closing (see "Progress over time").
 4. **Codeforces (optional).** Give a public handle; the official API is used to
    show the median rating of the problems you solved (not your Codeforces
@@ -36,14 +38,24 @@ It runs at https://prepgap.abhinesh.codes.
    Your plan) saves one JSON file with everything stored under the account:
    `GET /api/me/export`. It holds no password hash and no session token.
 
-The Overview says when the paste was saved, marks a report built on the
-example data, and suggests pasting again once the paste is 14 days old (an
+The Overview says where the counts came from (an import, and for which
+username, or a paste) and when, marks a report built on the example data,
+has a "Refresh from LeetCode" button that reads the counts again on one press
+(never by itself), and says so once the counts are 14 days old (an
 estimate, `STALE_DAYS` in `app.js`).
 
-## Why LeetCode is paste-and-link only
+## How prepgap uses LeetCode
 
-It was paste-and-link only until the owner decided otherwise; one request is
-now made, and the rest of this section's title still holds.
+In short: prepgap asks LeetCode for the public solved counts of the username
+you type, when you press Import or Refresh. It never asks for your LeetCode
+password, never signs in as you, reads nothing private and does nothing in
+the background. LeetCode does not document or guarantee this, so it can stop
+working, and pasting your Skills panel by hand always works. Problems are
+links you open yourself; no problem text is copied. prepgap is not affiliated
+with LeetCode.
+
+Until this import existed the app was paste-and-link only and never requested
+leetcode.com at all. One request is now made; nothing else changed.
 
 ### The one request to LeetCode
 
@@ -87,37 +99,55 @@ fallback for all three. Nobody has checked whether LeetCode answers the
 production host. An unknown username is assumed to come back as
 `"matchedUser": null`; that shape was not checked either.
 
-Everything else is still text you paste and links you open yourself. The
+Everything else is text you paste and links you open yourself. The
 phrase "the no-request rule" further down means that: no LeetCode page or
 problem data is ever requested, so nothing written here about LeetCode's
 pages, problems or colours was checked against the site by this project.
 
-### Finding the Skills panel
+### The skills card
 
-Some people never get past the paste because they cannot find the panel. The
-paste card ("Paste your Skills panel" in Your plan) therefore has:
+The card "Bring in your LeetCode skills" in Your plan has two ways in, in this
+order:
 
-- **"Where do I find this?"**: six numbered steps (open your profile, look for
-  the heading Skills, press every "Show more", select all three groups, copy,
-  paste), with the phone case, and a cropped screenshot of the Skills panel
-  with numbered markers.
-  It is open until you have saved a paste of your own and closed after that.
+- **Import by username, first.** One field, "Your LeetCode username", and one
+  button, "Import from LeetCode" ("Refresh from LeetCode" once counts of your
+  own are saved). A pasted `leetcode.com/u/<name>/` address is reduced to the
+  username; any other address is refused. The button shows that it is working,
+  says so if the wait gets long, and then says how many topics were read and
+  for which username. The Easy, Medium and Hard totals come with the answer.
+  The username is not a password. It is sent to prepgap's server, which sends
+  it to LeetCode; after an import that worked the server keeps it with the
+  account as "the username of the last import" (it is in "Download your data"
+  and is deleted with the account). This browser also keeps it in
+  `localStorage` (`prepgap-lc-user`) next to the name of the prepgap account
+  that typed it, shown to that account only, and removed on sign-out, on
+  account deletion, and as soon as a different prepgap account signs in on
+  the same browser. If a session ends without a sign-out (the tab is closed,
+  the session runs out), the entry, account name included, stays in the
+  browser's storage until one of those happens.
+- **Paste by hand, second.** "Paste it by hand instead" opens the paste box,
+  the optional Easy / Medium / Hard boxes and "Save paste". It is closed by
+  default. Where the server has the import switched off, the import is not
+  shown and the paste is open from the start.
+- **The steps appear when an import fails.** The six numbered steps (open your
+  profile, look for the heading Skills, press every "Show more", select all
+  three groups, copy, paste), the phone case and the cropped screenshot of the
+  Skills panel sit behind "Show me where to find it" and are closed by
+  default for everyone. When an import fails the card shows the server's
+  reason and what to do next (an unknown username: check the spelling, with a
+  link to LeetCode; refused, no answer or an answer the app cannot read: the
+  steps for pasting; a limit: how long until the next import), opens the paste
+  by hand and the steps, and moves the keyboard there. A person who opens the
+  paste by hand on their own can open the steps too; that is their choice.
   The screenshot shows the owner's own LeetCode profile; prepgap is not
   affiliated with LeetCode.
-- **A link out.** "Open LeetCode" goes to `https://leetcode.com/`. Type your
-  LeetCode username (optional) and it becomes "Open my LeetCode profile",
+- **A link out.** "Open LeetCode" goes to `https://leetcode.com/`; with a
+  username in the box it becomes "Open my LeetCode profile",
   `https://leetcode.com/u/<username>/`. It is an ordinary link you open in a
-  new tab; prepgap requests nothing. The username is not a password, is not
-  sent to prepgap's server and is not part of "Download your data": it is kept
-  in this browser's `localStorage` (`prepgap-lc-user`) next to the name of
-  the prepgap account that typed it, shown to that account only, and removed
-  on sign-out, on account deletion, and as soon as a different prepgap
-  account signs in on the same browser. If a session ends without a sign-out
-  (the tab is closed, the session runs out), the entry, account name
-  included, stays in the browser's storage until one of those happens. A
-  pasted `leetcode.com/u/<name>/` address is reduced to the username; any
-  other address is refused.
-- **A note after a paste that may be incomplete.** The paste is always saved
+  new tab; the page itself never contacts leetcode.com.
+- **A note after a paste that may be incomplete.** This is about pastes only:
+  an import lists every topic LeetCode has for the username, so the note is
+  never shown after one. The paste is always saved
   as it is first. If the text still contains the words "Show more", a group
   was probably not expanded: the note says so, the guide opens again and the
   confirmation mentions it. If it only lacks one of the three group names, or
@@ -129,7 +159,7 @@ paste card ("Paste your Skills panel" in Your plan) therefore has:
   a topic with the group name in front of it.
 
 What this rests on: the steps come from a description of the profile page by
-someone who uses it. By the no-request rule nobody checked them against
+someone who uses it. No LeetCode page is ever requested, so nobody checked them against
 leetcode.com from this project, so they are worded loosely on purpose ("look
 for the heading Skills") and may go stale if LeetCode changes its page. The
 username rule (letters, digits, `_` and `-`, at most 40 characters) and the
@@ -184,7 +214,7 @@ priority = weight * gap
 ```
 
 `weight` (1-5) and `target` come from the goal (`prepgap/goals.py`); `solved`
-comes from your paste. Topics are sorted by priority.
+comes from your last import or paste. Topics are sorted by priority.
 
 **What this cannot tell you.** The Skills panel counts accepted problems only,
 so "weak" here means *under-practised relative to the goal*, not "fails often".
@@ -215,7 +245,7 @@ All of the following are hand-written starting points, not measured data:
   median up to 200 above it);
 - the LeetCode-topic to Codeforces-tag mapping, which is approximate;
 - the paste guide's steps, its username rule and its "few topics" limit
-  (see "Finding the Skills panel");
+  (see "The skills card");
 - catalog slugs and difficulty labels, written from memory and never checked
   against leetcode.com (by the no-request rule). Click through before relying on them.
 
@@ -259,7 +289,8 @@ of 0 is refused).
 
 ### Progress over time
 
-Every paste is kept (the newest 200 per account), and the Overview card "Am I
+Every import and every paste is kept as one saved set of counts (the newest
+200 per account; "paste" below means either), and the Overview card "Am I
 closing the gap?" draws them: one point per day that has a paste, showing how
 many target problems were covered, against a line at the goal's total.
 
@@ -740,7 +771,10 @@ through PgBouncer.
 - **A topic missing from your paste is scored as 0.** The Skills panel hides
   topics behind "Show more", so "missing" is not "never solved". The gap table
   marks such rows and the insight says they "are not in your paste, so they
-  are counted as 0", but the gap and priority numbers still use 0.
+  are counted as 0", but the gap and priority numbers still use 0. After an
+  import the same rows read "not listed by LeetCode": the answer did not hold
+  that topic, and whether LeetCode leaves out topics with nothing solved was
+  not checked.
 - **Topic rows overlap.** One binary-tree problem counts toward Tree, Binary
   Tree and DFS or BFS, so those rows rise and fall together and the table
   overstates how much separate work is outstanding. The practice list gives

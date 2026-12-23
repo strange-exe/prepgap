@@ -178,7 +178,7 @@
 .hl-cap b { color: var(--ink); font-weight: 600; }
 .hl-vis { position: absolute; left: 41%; top: var(--hp); right: -24px; bottom: -24px; transition: opacity 700ms ease; }
 @media (min-width: 735px) {
-  /* 1 paste: type-led. The pasted lines, set large, fill the right of the slide; caption top left, result lower left. */
+  /* 1 import: type-led. The counts that were read, set large, fill the right of the slide; caption top left, result lower left. */
   .hl-paste .hl-vis { left: 0; top: 0; right: 0; bottom: 0; }
   .hl-paste .v-type { left: 44%; }
   .hl-paste .v-read { right: auto; left: var(--hp); bottom: var(--hp); max-width: calc(44% - var(--hp) - 20px); height: auto; min-height: 52px; padding-top: 8px; padding-bottom: 8px; line-height: 1.25; white-space: normal; }   /* the pill keeps to the caption's column: it wraps before it reaches the type */
@@ -543,7 +543,7 @@ html.motion .cta-stage:not(.in) .pobj { transform: rotateY(-34deg) rotateX(12deg
   html.motion .seq-cap[data-step="1"] .cap-steps li:nth-child(1)::before { background: var(--acc-bar); transform: scale(1.5); }
   html.motion .seq-cap[data-step="2"] .cap-steps li:nth-child(2)::before, html.motion .seq-cap[data-step="3"] .cap-steps li:nth-child(3)::before { background: var(--ink); transform: scale(1.5); }
 
-  /* load: the object is there from the first frame; the paste lands, then everything read from it appears: bars fill, figures count up */
+  /* load: the object is there from the first frame; the import lands, then everything read from it appears: bars fill, figures count up */
   html.motion .stage .obj-wrap { animation: obj-in 900ms ease-out backwards; }
   html.motion .stage:not(.pasted) .obj :is(.find, .cov-ends, .fix-row, .cov-row .ct, .fig-s, .hint-meta, .hint-t, .ladder) { transition: opacity 600ms ease-out 250ms, transform 800ms var(--ease-out) 250ms; }
   html.motion .stage:not(.filled) .obj .find { opacity: 0.25; transform: translateY(8px); }
@@ -604,6 +604,9 @@ html.motion .cta-stage:not(.in) .pobj { transform: rotateY(-34deg) rotateX(12deg
 @keyframes obj-in { from { opacity: 0.62; } }
 .paste-in { width: 380px; padding: 22px 26px 24px; border-radius: 18px; background: var(--o-raise); box-shadow: var(--shadow-lift), 0 60px 120px -20px var(--cast); opacity: 0; transform: translateY(20px) scale(0.96); transition: opacity 420ms ease-out, transform 620ms var(--ease-out); }
 .paste-t { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; margin-bottom: 12px; color: var(--ink); }
+.paste-u { display: flex; align-items: center; gap: 8px; margin-bottom: 14px; }
+.paste-name { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; height: 34px; padding: 0 12px; border-radius: 10px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair-2); font-size: 13.5px; color: var(--ink); }
+.paste-btn { flex: none; display: inline-flex; align-items: center; height: 34px; padding: 0 14px; border-radius: 17px; background: var(--acc-fill); color: var(--on-acc); font-size: 13px; font-weight: 600; }
 .paste-pre { margin: 0; font-family: var(--mono); font-size: 13.5px; line-height: 1.75; color: var(--ink); letter-spacing: 0; }
 .paste-pre span { display: block; height: 24px; opacity: 0; transform: translateY(6px); transition: opacity 260ms ease-out, transform 300ms var(--ease-out); }
 .s-paste .paste-in { opacity: 1; transform: none; }

@@ -355,6 +355,9 @@ html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 .more summary::-webkit-details-marker { display: none; }
 .more summary::before { content: ""; width: 6px; height: 6px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--t-ui) ease; margin-right: 2px; }
 .more[open] summary::before { transform: rotate(45deg); }
+/* The button that opens the paste by hand carries the same mark: it points down while its region is open. */
+#pasteToggle::before { content: ""; width: 6px; height: 6px; margin-right: 4px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform var(--t-ui) ease; }
+#pasteToggle[aria-expanded="true"]::before { transform: rotate(45deg); }
 .more > div { display: grid; gap: 8px; padding: 6px 0 4px 14px; line-height: 1.5; max-width: 68ch; }
 .more b { color: var(--ink); font-weight: 600; }
 .card > .more { margin-top: 12px; }
@@ -481,7 +484,7 @@ html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 .plan.is-setup { grid-template-columns: minmax(0, 720px); }
 .plan.is-setup .plan-steps { display: none; }
 .plan.is-setup .plan-forms { grid-column: 1; }
-.plan.is-setup[data-step="1"] #skillsForm, .plan.is-setup[data-step="2"] #goalForm { display: none; }
+.plan.is-setup[data-step="1"] #skillsCard, .plan.is-setup[data-step="2"] #goalForm { display: none; }
 
 /* theme change: a circular wipe from the toggle (View Transitions). Nothing else animates while it runs. */
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
@@ -607,18 +610,34 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 @media (max-width: 960px) { .tr { grid-template-columns: minmax(0, 1fr); } }
 @media (max-width: 420px) { .tr-tbl { font-size: 12px; } .tr-tbl th, .tr-tbl td { padding: 6px 4px; } .tr-tbl thead th { font-size: 11.5px; } }
 
-/* The paste guide: the link out, "Where do I find this?", the sketch, and the note after a paste that looks cut short. */
+/* The paste guide and the rest of the skills card: the import by username, what is shown when it fails, the paste by
+   hand under it, the link out, "Show me where to find it", the screenshot, and the note after a paste that looks cut short. */
+.lc-form { display: grid; gap: 10px; min-width: 0; }
+.lc-row .btn { flex: none; max-width: 100%; }
+.lc-fail { display: grid; gap: 6px; max-width: 66ch; padding: 12px 14px; border-radius: 12px; background: var(--well); box-shadow: inset 0 0 0 1px var(--hair-2), inset 3px 0 0 var(--danger); color: var(--ink-2); font-size: 13px; line-height: 1.5; overflow-wrap: break-word; }
+.lc-fail:empty { display: none; }
+.lc-fail-t { color: var(--ink); font-weight: 600; }
+.lc-fail a { color: var(--ink); font-weight: 550; text-decoration: underline; text-decoration-color: var(--hair-2); text-underline-offset: 3px; white-space: nowrap; }
+.lc-fail a .ico { width: 13px; height: 13px; margin-left: 3px; vertical-align: -2px; }
+.lc-limits { max-width: 66ch; line-height: 1.5; }
+.lc-alt { gap: 8px 10px; }
+.paste-box { min-width: 0; padding-top: 18px; border-top: 1px solid var(--hair); }
+.paste-form { display: grid; gap: 16px; min-width: 0; }
+.paste-form > .help { margin-top: -10px; max-width: 62ch; font-size: 13px; line-height: 1.5; }
+.lc-sub { font-size: 14px; font-weight: 600; letter-spacing: -0.014em; color: var(--ink); }
+.lc-sub:focus { outline: none; }
+.lc-sub:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; border-radius: 4px; }
 .lc-go { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; margin-top: -4px; }
 .lc-go .btn { flex: none; max-width: 100%; }
 .lc-go .btn .ico { width: 14px; height: 14px; }
 .lc-note { flex: 1 1 200px; min-width: 0; font-size: 12.5px; line-height: 1.45; color: var(--ink-2); overflow-wrap: anywhere; }
-.card > .more.find { margin-top: -4px; min-width: 0; }
-/* The sketch follows the steps, before the username box. During setup the card is wide, so there it sits beside them. */
+.paste-form > .more.find { margin-top: -4px; min-width: 0; }
+/* The screenshot follows the steps. During setup the card is wide, so there it sits beside them. */
 .find > .find-in { grid-template-columns: minmax(0, 1fr); gap: 16px 28px; align-items: start; max-width: none; padding: 10px 0 4px; }
 @media (min-width: 961px) {
-  .plan.is-setup .find > .find-in { grid-template-columns: minmax(0, 1fr) minmax(0, 280px); grid-template-rows: auto 1fr; }
-  .plan.is-setup .find-steps, .plan.is-setup .lc-user { grid-column: 1; }
-  .plan.is-setup .find-fig { grid-column: 2; grid-row: 1 / span 2; }
+  .plan.is-setup .find > .find-in { grid-template-columns: minmax(0, 1fr) minmax(0, 280px); }
+  .plan.is-setup .find-steps { grid-column: 1; }
+  .plan.is-setup .find-fig { grid-column: 2; grid-row: 1; }
 }
 /* The step number is drawn inside the step's own box (a counter, not the list marker, which sits outside it), so the
    tint and the focus ring go round the number and the words together. The <ol> says role="list" in the page because
@@ -631,7 +650,7 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .find-steps li:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
 .lc-user { max-width: 66ch; grid-template-columns: minmax(0, 1fr); }
 .lc-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
-.lc-row .input { flex: 1 1 120px; width: auto; min-width: 0; max-width: 300px; }
+.lc-row .input { flex: 1 1 160px; width: auto; min-width: 0; max-width: 320px; }
 .find-fig { display: grid; gap: 8px; margin: 0; min-width: 0; }
 .find-fig img { display: block; width: 100%; max-width: 250px; height: auto; border-radius: 10px; border: 1px solid var(--hair-2); }
 .find-fig figcaption { max-width: 44ch; font-size: 12px; line-height: 1.45; color: var(--ink-3); }

@@ -44,11 +44,14 @@ def _pct(x: float) -> str:
     return f"{round(100 * x)}%"
 
 
-def _zero_core(solved: dict, goal: Goal) -> list[dict]:
+def _zero_core(solved: dict, goal: Goal, imported: bool = False) -> list[dict]:
     # Two different situations that both score as 0, kept apart in `evidence`:
     #   missing       - the topic is not in the paste at all. The Skills panel
     #                   hides topics behind "Show more", so this is missing
     #                   input, not a measured zero.
+    #                   After an import by username (`imported`) the topic was
+    #                   left out of LeetCode's answer instead: there is no
+    #                   "Show more" to press, so the sentence does not say so.
     #   explicit_zero - the paste itself says "x0".
     core = sorted(t for t, (w, _) in goal.items() if w >= CORE_WEIGHT)
     missing = [t for t in core if t not in solved]
@@ -59,7 +62,12 @@ def _zero_core(solved: dict, goal: Goal) -> list[dict]:
     # "with weight 4 or 5": the weights themselves, not an operator.
     weights = [str(w) for w in range(CORE_WEIGHT, MAX_WEIGHT + 1)]
     core_words = "with weight " + (", ".join(weights[:-1]) + " or " + weights[-1] if len(weights) > 1 else weights[0])
-    if missing:
+    if missing and imported:
+        parts.append(f"1 goal topic {core_words} is not listed by LeetCode for that username, so it is counted as 0: "
+                     f"{missing[0]}." if len(missing) == 1
+                     else f"{len(missing)} goal topics {core_words} are not listed by LeetCode for that username, "
+                          f"so they are counted as 0: {', '.join(missing)}.")
+    elif missing:
         parts.append((f"1 goal topic {core_words} is not in your paste, so it is counted as 0: "
                       f"{missing[0]}. If you have solved problems in it, " if len(missing) == 1
                       else f"{len(missing)} goal topics {core_words} are not in your paste, so they are counted as 0: "
@@ -155,7 +163,7 @@ def _thin_data(solved: dict, goal: Goal) -> list[dict]:
 
 
 def insights(solved: dict[str, int], goal: Goal, difficulty: dict | None,
-             progress: dict[str, dict], catalog: list[dict]) -> list[dict]:
+             progress: dict[str, dict], catalog: list[dict], imported: bool = False) -> list[dict]:
     """Return insights: the thin-data caveat first (if it fires), then
     high -> medium -> info.
 
@@ -163,9 +171,12 @@ def insights(solved: dict[str, int], goal: Goal, difficulty: dict | None,
     weakens everything after it; a reader must meet it before the findings,
     not below them. When it fires, the share-based findings are also capped
     at "info" (see _SHARE_KINDS).
+
+    `imported` says the counts came from an import by LeetCode username, not
+    from a paste: only the wording about topics that are absent changes.
     """
     thin = _thin_data(solved, goal)
-    found = (_zero_core(solved, goal) + _difficulty_mix(difficulty)
+    found = (_zero_core(solved, goal, imported) + _difficulty_mix(difficulty)
              + _off_goal(solved, goal) + _hint_dependence(progress, catalog))
     if thin:
         for i in found:

@@ -37,7 +37,7 @@ class NetRulesTest(unittest.TestCase):
         done = subprocess.run([NODE, str(HARNESS)], capture_output=True, text=True, timeout=120)
         self.assertEqual(done.returncode, 0, done.stderr)
         results = json.loads(done.stdout)
-        self.assertGreaterEqual(len(results), 20)
+        self.assertGreaterEqual(len(results), 21)
         for case in results:
             with self.subTest(case["name"]):
                 self.assertTrue(case["ok"], case.get("error"))

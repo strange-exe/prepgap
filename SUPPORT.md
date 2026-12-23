@@ -9,7 +9,11 @@
   [SECURITY.md](SECURITY.md).
 
 Never post passwords, tokens, session cookies or other people's data in an
-issue. prepgap never asks for your LeetCode or Codeforces password.
+issue. prepgap never asks for your LeetCode or Codeforces password. It reads
+the public solved counts of the LeetCode username you type, when you press
+Import, and nothing else from LeetCode. If the import stops working, pasting
+your Skills panel by hand still works; say which message you saw when you
+report it.
 
 This project is maintained by one person in their spare time, so replies can
 take a few days.
