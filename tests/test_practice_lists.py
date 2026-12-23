@@ -280,6 +280,15 @@ class ImportMarksTest(unittest.TestCase):
         self.assertEqual(self.js.count("undoMarks("), 3)
         self.assertNotRegex(self.js, r'\$\("lcRecentUndo"\)\.(click|dispatchEvent)\(')
 
+    def test_the_undo_in_the_toast_does_not_leave_the_keyboard_nowhere(self):
+        # The pressed button is removed with the toast (close(true) keeps the usual return to #main out of the
+        # way of an action); the Undo then says where the keyboard goes, before anything is awaited.
+        self.assertIn("onclick: () => { close(true); opt.action.run(); }", block(self.js, "function toast(text, opt = {}) {", "\n}"))
+        self.assertTrue(self.undo.startswith("async function undoMarks(viaToast) {\n  if (viaToast) focusAfterToast();\n"))
+        focus = block(self.js, "function focusAfterToast() {", "\n}")
+        self.assertIn("if (!me || (document.activeElement && document.activeElement !== document.body)) return;", focus)
+        self.assertIn('(refresh.offsetParent !== null ? refresh : $("main")).focus({preventScroll: true});', focus)
+
     def test_a_new_import_or_a_reset_forgets_the_old_undo(self):
         self.assertIn('paintRecent("", false);', self.run)
         self.assertLess(self.run.index('paintRecent("", false);'), self.run.index('api("/api/me/leetcode/import"'))

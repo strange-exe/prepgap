@@ -2042,7 +2042,15 @@ function toastImport(done, marks) {
 // The one Undo: every problem the last import marked goes back to what it was, one ordinary status change each
 // (undoPlan says which and to what). Nothing else is touched. `viaToast`: pressed in the toast, so the result is a toast too.
 let undoing = false;
+// The toast's own button is removed the moment it is pressed, and the keyboard with it. Put it on the button the
+// toast answered (Refresh on Overview) when that is on screen, otherwise on the page, as a dismissed toast does.
+function focusAfterToast() {
+  if (!me || (document.activeElement && document.activeElement !== document.body)) return;
+  const refresh = $("ovRefresh");
+  (refresh.offsetParent !== null ? refresh : $("main")).focus({preventScroll: true});
+}
 async function undoMarks(viaToast) {
+  if (viaToast) focusAfterToast();
   if (!lastMarks || undoing || !view) return;
   const asked = epoch, btn = $("lcRecentUndo"), plan = undoPlan(lastMarks.slugs, view.rep.solved_here, lastMarks.before);
   undoing = true; busy(btn, true, "Undoing");
