@@ -218,25 +218,30 @@ class Store:
                        'ON CONFLICT("user", slug) DO UPDATE SET status = excluded.status, updated = excluded.updated',
                        (user, slug, status, ts))
             # The status is the user's own from here on, whatever it was
-            # before: the note that an import set it goes in the same step.
-            tx.execute('DELETE FROM lc_marked WHERE "user" = ? AND slug = ?', (user, slug))
+            # before. The note that an import set it is not removed but
+            # flagged, in the same step: it still says WHICH submission was
+            # acted on, so that the same one does not mark the problem again.
+            tx.execute('UPDATE lc_marked SET undone = 1 WHERE "user" = ? AND slug = ?', (user, slug))
         self._db.run(save)
 
-    def mark_solved_from_import(self, user: str, accepted: dict[str, int]) -> list[str]:
+    def mark_solved_from_import(self, user: str, accepted: dict[str, int]) -> dict[str, str | None]:
         """Set "solved" for problems LeetCode lists as accepted, and return
-        the slugs that were newly marked (sorted). `accepted` is {slug: when
-        LeetCode says it was accepted, seconds since 1970}; the caller has
-        checked that every slug is a problem this app knows.
+        the newly marked ones as {slug: the status it had before} (None for
+        no status; in order of slug). `accepted` is {slug: when LeetCode says
+        it was accepted, seconds since 1970}; the caller has checked that
+        every slug is a problem this app knows.
 
         The rule, one problem at a time:
           - already solved here: left alone (nothing is ever downgraded, and
             a mark is never made twice);
+          - a submission an import has acted on before (lc_marked holds its
+            time, also after the user changed the status): left alone. So a
+            mark the user took back is not made again by the same
+            submission at the next import, whatever LeetCode's clock and
+            this server's say about which came first;
           - no status here yet: marked;
           - "todo" or "attempting" here: marked only if the submission is
-            NEWER than the user's last own change to that problem. So a mark
-            the user took back (Undo sets "todo", which is a change made
-            after that submission) is not made again by the same submission
-            at the next import, while a later accepted submission marks it.
+            NEWER than the user's last own change to that problem.
         The time of the last own change is `progress.updated`, or the last
         hint opened when there is no status row. One transaction."""
         ts = _now()
@@ -247,20 +252,24 @@ class Store:
                 'SELECT slug, status, updated FROM progress WHERE "user" = ?', (user,)) if slug in accepted}
             hinted = {slug: last for slug, last in tx.query(
                 'SELECT slug, MAX(ts) FROM hint_log WHERE "user" = ? GROUP BY slug', (user,)) if slug in accepted}
-            marked = []
+            acted_on = {slug: submitted for slug, submitted in tx.query(
+                'SELECT slug, submitted FROM lc_marked WHERE "user" = ?', (user,)) if slug in accepted}
+            marked = {}
             for slug in sorted(accepted):
                 status, changed = have.get(slug, (None, hinted.get(slug)))
                 if status == "solved":
+                    continue
+                if slug in acted_on and accepted[slug] <= acted_on[slug]:
                     continue
                 if changed is not None and accepted[slug] <= _epoch(changed):
                     continue
                 tx.execute('INSERT INTO progress ("user", slug, status, updated) VALUES (?, ?, ?, ?) '
                            'ON CONFLICT("user", slug) DO UPDATE SET status = excluded.status, updated = excluded.updated',
                            (user, slug, "solved", ts))
-                tx.execute('INSERT INTO lc_marked ("user", slug, submitted, marked) VALUES (?, ?, ?, ?) '
-                           'ON CONFLICT("user", slug) DO UPDATE SET submitted = excluded.submitted, marked = excluded.marked',
-                           (user, slug, accepted[slug], ts))
-                marked.append(slug)
+                tx.execute('INSERT INTO lc_marked ("user", slug, submitted, marked, undone) VALUES (?, ?, ?, ?, 0) '
+                           'ON CONFLICT("user", slug) DO UPDATE SET submitted = excluded.submitted, '
+                           'marked = excluded.marked, undone = 0', (user, slug, accepted[slug], ts))
+                marked[slug] = status
             return marked
         return self._db.run(mark)
 
@@ -268,7 +277,7 @@ class Store:
         """slug -> {"submitted", "marked"} for every status an import set and
         the user has not changed since."""
         return {slug: {"submitted": submitted, "marked": marked} for slug, submitted, marked in self._read(
-            'SELECT slug, submitted, marked FROM lc_marked WHERE "user" = ?', (user,))}
+            'SELECT slug, submitted, marked FROM lc_marked WHERE "user" = ? AND undone = 0', (user,))}
 
     def log_hint(self, user: str, slug: str, level: int) -> None:
         if level not in (1, 2, 3):
@@ -346,7 +355,7 @@ class Store:
             profile = one(rows('SELECT data FROM profile WHERE "user" = ?'))
             sync = rows('SELECT synced, result FROM cf_sync WHERE "user" = ?')
             lc = rows('SELECT username, imported FROM lc_import WHERE "user" = ?')
-            marks = rows('SELECT slug, submitted, marked FROM lc_marked WHERE "user" = ? ORDER BY slug')
+            marks = rows('SELECT slug, submitted, marked, undone FROM lc_marked WHERE "user" = ? ORDER BY slug')
             return {
                 "account": {"username": account[0][0], "created": account[0][1], "has_password": bool(account[0][2]),
                             "sign_in_with": [p for (p,) in tx.query(
@@ -361,8 +370,10 @@ class Store:
                     "hint_log": [{"slug": slug, "level": level, "time": ts} for slug, level, ts in
                                  rows('SELECT slug, level, ts FROM hint_log WHERE "user" = ? ORDER BY id')],
                     "lc_import": {"username": lc[0][0], "imported": lc[0][1]} if lc else None,
-                    "lc_marked": [{"slug": slug, "accepted_on_leetcode": _iso(submitted), "marked": marked}
-                                  for slug, submitted, marked in marks],
+                    # "status_changed_since": you set the status yourself after the import marked it.
+                    "lc_marked": [{"slug": slug, "accepted_on_leetcode": _iso(submitted), "marked": marked,
+                                   "status_changed_since": bool(undone)}
+                                  for slug, submitted, marked, undone in marks],
                     "cf_handle": one(rows('SELECT handle FROM cf_handle WHERE "user" = ?')),
                     "cf_sync": {"synced": sync[0][0], "result": json.loads(sync[0][1])} if sync else None,
                     "avatars": one(rows('SELECT url FROM avatars WHERE "user" = ?')),

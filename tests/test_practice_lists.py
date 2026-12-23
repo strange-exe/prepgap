@@ -253,9 +253,11 @@ class ImportMarksTest(unittest.TestCase):
         # The marks are carried to every copy of a problem the page holds before the report is read again.
         self.assertIn('for (const slug of marks ? marks.slugs : []) noteStatus(slug, "solved");', self.run)
         self.assertLess(self.run.index("noteStatus(slug, \"solved\")"), self.run.index("await loadReport({fillForm: false});"))
-        self.assertLess(self.run.index("await loadReport({fillForm: false});"), self.run.index("showRecent(marks, r.recent, before);"))
-        # The statuses from before the import are taken before it is sent.
-        self.assertLess(self.run.index("before = statusNow()"), self.run.index('api("/api/me/leetcode/import"'))
+        self.assertLess(self.run.index("await loadReport({fillForm: false});"), self.run.index("showRecent(marks, r.recent);"))
+        # The statuses from before the import come from the import's own answer ("was"), not from what the page
+        # happens to hold: a problem set to Attempting in a list that is not open now goes back to Attempting too.
+        self.assertNotIn("statusNow", self.js)
+        self.assertIn('if (m.was === "todo" || m.was === "attempting") was.set(m.slug, m.was);', block(self.js, "function recentWords(recent, saidEmpty) {", "\n}"))
         self.assertIn('p.marked_by_import ? " \\u00B7 marked by an import" : ""', self.js)
         self.assertIn("An import marks only what it finds among the recent accepted submissions your LeetCode profile shows, 20 at most, so this is not everything you have solved.", self.page)
 
@@ -269,8 +271,8 @@ class ImportMarksTest(unittest.TestCase):
         self.assertIn("if (all) lastMarks = null;", self.undo)                         # undone once: the button goes
         self.assertIn("paintRecent(text, !all);", self.undo)
         # What it covers is fixed when the import answers: the slugs that import marked.
-        show = block(self.js, "function showRecent(marks, recent, before) {", "\n}")
-        self.assertIn("lastMarks = marks && marks.slugs.length ? {slugs: marks.slugs, before} : null;", show)
+        show = block(self.js, "function showRecent(marks, recent) {", "\n}")
+        self.assertIn("lastMarks = marks && marks.slugs.length ? {slugs: marks.slugs, before: marks.was} : null;", show)
         self.assertEqual(self.js.count("lastMarks = "), 4)                              # declared, set by an import, cleared by the Undo and by a reset
         # Two ways to press it, one function: the card's button and the toast on Overview.
         self.assertIn('$("lcRecentUndo").addEventListener("click", () => undoMarks(false));', self.js)
@@ -286,7 +288,7 @@ class ImportMarksTest(unittest.TestCase):
         self.assertIn('paintRecent("", false);', reset)
 
     def test_the_quiet_line_is_said_once_and_forgotten_with_the_session(self):
-        show = block(self.js, "function showRecent(marks, recent, before) {", "\n}")
+        show = block(self.js, "function showRecent(marks, recent) {", "\n}")
         self.assertIn('if (marks && recent.status === "empty") emptyNote();', show)
         self.assertIn("marks = recentWords(r.recent, emptySaid())", self.run)
         self.assertIn("emptyForget();\n  lcStore(\"\");   // a sign-out leaves nothing behind", block(self.js, "async function signOut(opener) {", "\n}"))

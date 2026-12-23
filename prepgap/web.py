@@ -1257,11 +1257,13 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
         submissions that came with an import, and say what was done.
 
         {"status", "detail", "listed", "known", "marked": [{"slug", "title",
-        "url"}]}. `status` is "dropped" (that part of the answer was
+        "url", "was"}]}; "was" is the status the problem had here before the
+        mark ("todo", "attempting" or null for none), which is what an Undo
+        puts back. `status` is "dropped" (that part of the answer was
         malformed and left out), "empty" (LeetCode listed none, which is also
         what a hidden list looks like), "marked" or "nothing_new". Only
         `marked` problems changed; the page offers Undo for each through
-        POST /api/me/progress with status "todo". Store.mark_solved_from_import
+        POST /api/me/progress. Store.mark_solved_from_import
         holds the rule for what is marked and what is left alone."""
         def said(status: str, **more) -> dict:
             return {"status": status, "detail": LC_RECENT[status], "listed": 0, "known": 0, "marked": [], **more}
@@ -1278,9 +1280,10 @@ def create_app(db_path: str | None = None, oauth_endpoints: dict | None = None,
             m = meta(data)
             if m is not None:
                 titles[slug] = m["title"]
-        marked = store.mark_solved_from_import(user, {s: accepted[s] for s in titles}) if titles else []
+        marked = store.mark_solved_from_import(user, {s: accepted[s] for s in titles}) if titles else {}
         return said("marked" if marked else "nothing_new", listed=len(recent), known=len(titles),
-                    marked=[{"slug": s, "title": titles[s], "url": problem_url(s)} for s in marked])
+                    marked=[{"slug": s, "title": titles[s], "url": problem_url(s), "was": was}
+                            for s, was in marked.items()])
 
     def list_error(code: str) -> JSONResponse:
         status, sentence = LC_LIST_ERRORS[code]

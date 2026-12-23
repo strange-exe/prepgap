@@ -258,26 +258,31 @@ function recentWords(recent, saidEmpty) {
   if (recent.status === "empty") return saidEmpty ? null : {text: RECENT_EMPTY, slugs: [], quiet: true};
   if (recent.status === "dropped") return {text: RECENT_DROPPED, slugs: [], quiet: true};
   if (recent.status !== "marked" || !Array.isArray(recent.marked)) return null;
-  const seen = new Set(), marked = [];
+  // `was`: the status each problem had before the mark, as the server read it in the step that made the mark.
+  const seen = new Set(), marked = [], was = new Map();
   for (const m of recent.marked) {
     const title = m && typeof m === "object" ? oneLine(m.title, 200) : "";
     if (!title || !problemUrl(m.slug) || seen.has(m.slug)) continue;
     seen.add(m.slug); marked.push({slug: m.slug, title});
+    if (m.was === "todo" || m.was === "attempting") was.set(m.slug, m.was);
   }
   if (!marked.length) return null;
   const names = marked.slice(0, RECENT_SHOWN).map(m => m.title), more = marked.length - names.length;
   return {text: `${marked.length} ${marked.length === 1 ? "problem" : "problems"} marked Solved from your recent LeetCode submissions: ${names.join(", ")}${more ? ` and ${more} more` : ""}.`,
-    slugs: marked.map(m => m.slug), quiet: false};
+    slugs: marked.map(m => m.slug), was, quiet: false};
 }
 // The one Undo after an import. -> [{slug, status}], one step per problem to set back: exactly the problems that
 // import marked (`slugs`), and of those only the ones that are still Solved by the import's doing (the report's
 // marked_by_import). A problem the person has changed since is theirs and is left alone, and nothing else is touched.
-// Each goes back to Attempting when it was that before the import (`before`: slug -> status) or has an opened
-// hint, which is what the Undo under "Solved here" does; otherwise to To do.
+// Each goes back to the status the server says it had before the import (`before`: slug -> "todo" or
+// "attempting", from the import's own answer, so it does not depend on what the page happens to show). A problem
+// that had no status goes to Attempting when it has an opened hint, which is what the Undo under "Solved here"
+// does; otherwise to To do.
 function undoPlan(slugs, solvedHere, before) {
   const mine = new Set(slugs), was = before instanceof Map ? before : new Map();
+  const back = p => was.get(p.slug) === "attempting" ? "attempting" : was.get(p.slug) === "todo" ? "todo" : p.max_hint > 0 ? "attempting" : "todo";
   return (Array.isArray(solvedHere) ? solvedHere : []).filter(p => p && mine.has(p.slug) && p.marked_by_import === true && problemUrl(p.slug))
-    .map(p => ({slug: p.slug, status: was.get(p.slug) === "attempting" || p.max_hint > 0 ? "attempting" : "todo"}));
+    .map(p => ({slug: p.slug, status: back(p)}));
 }
 const undoWords = (done, planned, why) => !planned ? "Nothing to undo: none of those problems is still marked by the import."
   : done === planned ? (done === 1 ? "1 problem is no longer marked Solved." : `${done} problems are no longer marked Solved.`)
@@ -1240,14 +1245,6 @@ function noteStatus(slug, status) {
   if (daily && daily.p.slug === slug) daily.p.status = status;
   for (const m of moreLists.values()) for (const p of m.problems || []) if (p.slug === slug) p.status = status;
 }
-// Every status the page knows of right now, slug -> status: what an import's Undo puts back.
-function statusNow() {
-  const out = new Map();
-  for (const m of moreLists.values()) for (const p of m.problems || []) out.set(p.slug, p.status);
-  if (daily) out.set(daily.p.slug, daily.p.status);
-  if (view) for (const t of view.rep.practice) for (const p of t.problems) out.set(p.slug, p.status);
-  return out;
-}
 // A problem of a list that prepgap has hints for is not drawn twice: its row points at the one above.
 function goToHints(slug) {
   const lead = view && leadProblem(view.rep);
@@ -1976,7 +1973,7 @@ let lcRunning = false;
 async function importSkills(name, say) {
   if (lcRunning) { const e = new Error("An import is already running."); e.shown = true; throw e; }
   lcRunning = true;
-  const asked = epoch, firstRun = !hasReport(), before = statusNow();
+  const asked = epoch, firstRun = !hasReport();
   clearImportFailure(); paintRecent("", false);
   lcStore(name); paintLc(name);
   let r;
@@ -2006,7 +2003,7 @@ async function importSkills(name, say) {
   const marks = recentWords(r.recent, emptySaid());
   for (const slug of marks ? marks.slugs : []) noteStatus(slug, "solved");
   await loadReport({fillForm: false});   // Practice and "Solved here" are drawn from this report: the marks show at once
-  showRecent(marks, r.recent, before);
+  showRecent(marks, r.recent);
   // The answer carries the Easy, Medium and Hard totals: the boxes of the paste by hand show what is now saved.
   for (const [id, key] of DIFF) if (r.difficulty) { $(id).value = r.difficulty[key]; $(id).removeAttribute("aria-invalid"); }
   setErr("diffErr", "");
@@ -2026,15 +2023,15 @@ async function importSkills(name, say) {
 // What the import marked, where the import's result is shown. In the card: a status line, ONE Undo for exactly
 // those problems, and a note on how little the list can know. On Overview (toastImport): the same sentence and the
 // same Undo in the toast; the card holds them too, for when the toast is gone.
-let lastMarks = null;   // {slugs, before}: what the last import marked and the statuses from before it, until undone
+let lastMarks = null;   // {slugs, before}: what the last import marked and the status each had before it (from the server), until undone
 function paintRecent(text, undo) {
   $("lcRecentText").textContent = text || "";
   $("lcRecentUndo").hidden = !undo; $("lcRecentNote").hidden = !undo;
   $("lcRecentUndo").setAttribute("aria-label", undo && lastMarks ? `Undo: unmark the ${plural(lastMarks.slugs.length, "problem", "problems")} this import marked as Solved` : "Undo");
   $("lcRecent").hidden = !text;
 }
-function showRecent(marks, recent, before) {
-  lastMarks = marks && marks.slugs.length ? {slugs: marks.slugs, before} : null;
+function showRecent(marks, recent) {
+  lastMarks = marks && marks.slugs.length ? {slugs: marks.slugs, before: marks.was} : null;
   if (marks && recent.status === "empty") emptyNote();   // said once per account in this browser
   paintRecent(marks ? marks.text : "", !!lastMarks);
 }

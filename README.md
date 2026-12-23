@@ -143,11 +143,15 @@ What all four are limited to, each point held by a test in
   already. Nothing is ever unmarked or downgraded. A problem you set back
   yourself is not marked again by the same submission: a mark is made only
   when the submission is newer than your own last change to that problem
-  (`Store.mark_solved_from_import`). The answer of the import names what was
-  newly marked, so the page can offer Undo; Undo is the ordinary status
-  change (`POST /api/me/progress`). Which marks an import made is noted in
-  the table `lc_marked` until you change the status yourself, and is part of
-  the data export and of account deletion.
+  and is not one an earlier import already acted on
+  (`Store.mark_solved_from_import`; the second half matters when LeetCode's
+  clock is ahead of this server's). The answer of the import names what was
+  newly marked and the status each problem had before, so the page can
+  offer Undo and put that status back; Undo is the ordinary status change
+  (`POST /api/me/progress`). Which marks an import made, and for which
+  submission, is noted in the table `lc_marked`. When you change the status
+  yourself the note is kept, flagged as no longer the import's doing
+  (migration 7). It is part of the data export and of account deletion.
 - **The list is often empty.** LeetCode lets a profile hide its recent
   submissions and then sends an empty list (seen for the owner's own profile
   when the query was tried by hand). It also holds only about the last 20.
@@ -925,6 +929,15 @@ What this does **not** do:
   older build with the version check refuses to start after them, and a build
   from before migrations existed would leave `lc_marked` rows behind when it
   deletes an account.
+- Migrations 6 (`lc-backoff`) and 7 (`lc-marked-undone`) are the first that
+  alter tables which may hold rows: 6 adds `failures` and `hold` to
+  `lc_cache` (how long LeetCode is left alone after a failure), 7 adds
+  `undone` to `lc_marked` (a mark you changed yourself is kept, flagged).
+  Each is `ADD COLUMN ... NOT NULL DEFAULT 0`, so existing rows keep their
+  values and a build from before them keeps reading and writing its own
+  columns. Tested on SQLite with rows in both tables
+  (`tests/test_migrations.py`). Not verified: these two on Postgres and
+  against the deployed database; take the backup first.
 
 **Connections to a hosted Postgres drop.** Neon suspends an idle database
 after 5 minutes, and every open connection dies with it. So `db.Postgres` keeps

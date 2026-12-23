@@ -80,7 +80,8 @@ const cases = [
   }],
   ["an import that marked problems names them and hands exactly those to the Undo", () => {
     const r = g.recentWords({status: "marked", listed: 3, known: 3, marked: [mark("a-one", "A One"), mark("b-two", "B Two"), mark("c-three", "C Three")]}, false);
-    assert.deepEqual(r, {text: "3 problems marked Solved from your recent LeetCode submissions: A One, B Two, C Three.", slugs: ["a-one", "b-two", "c-three"], quiet: false});
+    assert.equal(r.text, "3 problems marked Solved from your recent LeetCode submissions: A One, B Two, C Three.");
+    assert.deepEqual([r.slugs, r.quiet, [...r.was]], [["a-one", "b-two", "c-three"], false, []]);
     assert.equal(g.recentWords({status: "marked", marked: [mark("a-one", "A One")]}, true).text, "1 problem marked Solved from your recent LeetCode submissions: A One.");
   }],
   ["a long list names five and counts the rest, and the Undo still covers all of them", () => {
@@ -139,6 +140,16 @@ const cases = [
       [{slug: "a-one", status: "attempting"}, {slug: "b-two", status: "attempting"}, {slug: "c-three", status: "todo"}]);
     assert.deepEqual(g.undoPlan(["c-three"], solved, {"c-three": "attempting"}), [{slug: "c-three", status: "todo"}]);   // not a Map: not trusted
     for (const step of g.undoPlan(["a-one", "b-two", "c-three"], solved, before)) assert.notEqual(step.status, "solved");
+    // To do chosen by hand after a hint was opened is To do again, not Attempting.
+    assert.deepEqual(g.undoPlan(["b-two"], solved, new Map([["b-two", "todo"]])), [{slug: "b-two", status: "todo"}]);
+  }],
+  ["what a problem was comes from the import's answer, also for a problem the page does not show", () => {
+    // "far-away" was set to Attempting in a topic list that is not open now, and has no opened hint.
+    const r = g.recentWords({status: "marked", marked: [{...mark("far-away", "Far Away"), was: "attempting"}, {...mark("a-one", "A One"), was: "todo"},
+      {...mark("b-two", "B Two"), was: null}, {...mark("c-three", "C Three"), was: "solved"}, {...mark("d-four", "D Four"), was: {}}]}, false);
+    assert.deepEqual([...r.was], [["far-away", "attempting"], ["a-one", "todo"]]);       // only the two statuses an Undo may set
+    const solved = ["far-away", "a-one", "b-two", "c-three", "d-four"].map(slug => ({slug, marked_by_import: true, max_hint: 0}));
+    assert.deepEqual(g.undoPlan(r.slugs, solved, r.was).map(s => s.status), ["attempting", "todo", "todo", "todo", "todo"]);
   }],
   ["the Undo says what it did, and says so when it did only part", () => {
     assert.equal(g.undoWords(1, 1, ""), "1 problem is no longer marked Solved.");

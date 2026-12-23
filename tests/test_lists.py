@@ -563,8 +563,8 @@ class RecentSubmissionsImportTest(ListBase):
                          ("made-up-unknown", self.t - 100), ("two-sum", self.t - 5000))
         self.assertEqual(got, {
             "status": "marked", "detail": web.LC_RECENT["marked"], "listed": 4, "known": 2,
-            "marked": [{"slug": "group-anagrams", "title": "Group Anagrams", "url": "https://leetcode.com/problems/group-anagrams/"},
-                       {"slug": "two-sum", "title": "Two Sum", "url": "https://leetcode.com/problems/two-sum/"}]})
+            "marked": [{"slug": "group-anagrams", "title": "Group Anagrams", "url": "https://leetcode.com/problems/group-anagrams/", "was": None},
+                       {"slug": "two-sum", "title": "Two Sum", "url": "https://leetcode.com/problems/two-sum/", "was": None}]})
         self.assertNotIn(MARK, json.dumps(got))                # prepgap's own title for the problem, not the answer's
         self.assertEqual(self.statuses(), {"two-sum": "solved", "group-anagrams": "solved"})     # the unknown slug is not stored
         rep = self.a.get("/api/me/report").json()
@@ -620,6 +620,30 @@ class RecentSubmissionsImportTest(ListBase):
         later = self.press(self.a, ("two-sum", self.t - 500), ("two-sum", self.t + 3600))
         self.assertEqual(([m["slug"] for m in later["marked"]], self.statuses()), (["two-sum"], {"two-sum": "solved"}))
 
+    def test_a_mark_taken_back_stays_taken_back_when_leetcodes_clock_is_ahead_of_this_servers(self):
+        # LeetCode says "accepted five minutes from now": its clock and this server's differ.
+        ahead = self.t + 300
+        first = self.press(self.a, ("two-sum", ahead))
+        self.assertEqual([m["slug"] for m in first["marked"]], ["two-sum"])
+        self.a.post("/api/me/progress", json={"slug": "two-sum", "status": "todo"})             # Undo
+        for _ in range(3):                                                                      # every later import
+            again = self.press(self.a, ("two-sum", ahead))
+            self.assertEqual((again["status"], again["marked"], self.statuses()), ("nothing_new", [], {"two-sum": "todo"}))
+        self.assertEqual(self.store.import_marks(self.uid("asha")), {})                         # and it is not shown as an import's mark
+        # An accepted submission after that one is new evidence, as always.
+        later = self.press(self.a, ("two-sum", ahead), ("two-sum", ahead + 1))
+        self.assertEqual(([(m["slug"], m["was"]) for m in later["marked"]], self.statuses()),
+                         ([("two-sum", "todo")], {"two-sum": "solved"}))
+        self.assertEqual(self.store.import_marks(self.uid("asha"))["two-sum"]["submitted"], ahead + 1)
+
+    def test_the_answer_says_what_each_problem_was_before_so_that_undo_can_put_it_back(self):
+        self.a.post("/api/me/progress", json={"slug": "two-sum", "status": "attempting"})
+        self.a.post("/api/me/progress", json={"slug": "group-anagrams", "status": "todo"})
+        got = self.press(self.a, ("two-sum", self.t + 60), ("group-anagrams", self.t + 60), ("valid-anagram", self.t + 60))
+        self.assertEqual({m["slug"]: m["was"] for m in got["marked"]},
+                         {"two-sum": "attempting", "group-anagrams": "todo", "valid-anagram": None})
+        self.assertEqual(set(self.statuses().values()), {"solved"})
+
     def test_a_status_the_user_set_after_the_submission_wins_and_one_set_before_it_does_not(self):
         # "Attempting" chosen now; a submission accepted before that says nothing new ...
         self.a.post("/api/me/progress", json={"slug": "two-sum", "status": "attempting"})
@@ -638,7 +662,7 @@ class RecentSubmissionsImportTest(ListBase):
             self.a.get(PROBLEMS, params={"topic": "Array"})
         got = self.press(self.a, ("made-up-easy", self.t - 60), ("made-up-paid", self.t - 60))
         self.assertEqual(got["marked"], [{"slug": "made-up-easy", "title": "Made Up Easy",
-                                          "url": "https://leetcode.com/problems/made-up-easy/"}])
+                                          "url": "https://leetcode.com/problems/made-up-easy/", "was": None}])
         here = self.a.get("/api/me/report").json()["solved_here"]
         self.assertEqual([(p["slug"], p["in_catalogue"], p["marked_by_import"]) for p in here], [("made-up-easy", False, True)])
 

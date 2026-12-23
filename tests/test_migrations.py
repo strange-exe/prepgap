@@ -514,6 +514,30 @@ class LcCacheMigrationTest(unittest.TestCase):
         self.assertEqual(store.cache_state("daily"), {"attempted": 3000, "failures": 1, "hold": 3600})
         self.assertNotIn("user", d.columns("lc_cache"))
 
+    def test_the_undone_flag_is_added_and_marks_from_before_stay_marks(self):
+        kw, d, _ = self.upgraded()
+        self.assertEqual(migrations.apply(d, upto=6), [4, 5, 6])
+        d.run(lambda tx: tx.execute('INSERT INTO lc_marked ("user", slug, submitted, marked) VALUES (?, ?, ?, ?)',
+                                    ("1", "made-up-one", 1_750_000_000, "2026-01-01T00:00:00+00:00")))
+        before = dump(d, skip=("schema_migrations",))
+        self.assertEqual(migrations.apply(d, upto=7), [7])
+        self.assertEqual(migrations.MIGRATIONS[6][:2], (7, "lc-marked-undone"))
+        after = dump(d, skip=("schema_migrations",))
+        self.assertEqual({t: after[t] for t in before if t != "lc_marked"}, {t: before[t] for t in before if t != "lc_marked"})
+        self.assertEqual(after["lc_marked"], (["user", "slug", "submitted", "marked", "undone"],
+                                              [("1", "made-up-one", 1_750_000_000, "2026-01-01T00:00:00+00:00", 0)]))
+        store = Store(**kw)
+        self.addCleanup(store.close)
+        self.assertEqual(list(store.import_marks("1")), ["made-up-one"])                 # still the import's mark
+        store.set_progress("1", "made-up-one", "todo")
+        self.assertEqual(store.import_marks("1"), {})
+        self.assertEqual(d.run(lambda tx: tx.query("SELECT slug, submitted, undone FROM lc_marked")),
+                         [("made-up-one", 1_750_000_000, 1)])                            # kept: which submission was acted on
+        export = store.export_user(1)["tables"]["lc_marked"]
+        self.assertEqual([(m["slug"], m["status_changed_since"]) for m in export], [("made-up-one", True)])
+        store.delete_user(1)
+        self.assertEqual(d.run(lambda tx: tx.query("SELECT COUNT(*) FROM lc_marked")), [(0,)])
+
     def test_the_table_of_import_marks_is_added_and_no_row_changes(self):
         kw, d, before = self.upgraded()
         self.assertEqual(migrations.apply(d, upto=4), [4])
@@ -531,7 +555,7 @@ class LcCacheMigrationTest(unittest.TestCase):
         self.assertTrue(old)
         self.assertEqual(store.import_marks("1"), {})
         fresh = next(s for s in ("made-up-one", "made-up-two") if s not in old)
-        self.assertEqual(store.mark_solved_from_import("1", {fresh: 1_750_000_000}), [fresh])
+        self.assertEqual(store.mark_solved_from_import("1", {fresh: 1_750_000_000}), {fresh: None})
         self.assertEqual(store.progress("1")[fresh]["status"], "solved")
         self.assertEqual(store.import_marks("1")[fresh]["submitted"], 1_750_000_000)
         self.assertEqual({s: r for s, r in store.progress("1").items() if s != fresh}, old)
@@ -539,8 +563,9 @@ class LcCacheMigrationTest(unittest.TestCase):
         store.set_progress("1", fresh, "todo")
         self.assertEqual(store.import_marks("1"), {})
         self.assertEqual(store.import_marks("2"), {})
-        # It goes with the account.
-        store.mark_solved_from_import("1", {fresh: 1_750_000_000 + 10 ** 9})
+        # The same submission does not mark it again; a later one does. It goes with the account.
+        self.assertEqual(store.mark_solved_from_import("1", {fresh: 1_750_000_000}), {})
+        self.assertEqual(store.mark_solved_from_import("1", {fresh: 1_750_000_000 + 10 ** 9}), {fresh: "todo"})
         self.assertEqual(len(store.import_marks("1")), 1)
         store.delete_user(1)
         self.assertEqual(d.run(lambda tx: tx.query("SELECT COUNT(*) FROM lc_marked")), [(0,)])

@@ -170,6 +170,14 @@ MIGRATIONS = [
     # Two columns with a constant default: a build without them keeps working.
     (6, "lc-backoff", 'ALTER TABLE lc_cache ADD COLUMN failures INTEGER NOT NULL DEFAULT 0;'
                       'ALTER TABLE lc_cache ADD COLUMN hold BIGINT NOT NULL DEFAULT 0;'),
+    # lc_marked rows used to be removed when the user set the status
+    # themselves. They are kept now and flagged (undone = 1), because the
+    # row is also the memory of WHICH accepted submission was acted on: the
+    # same submission must not mark a problem again after the user took the
+    # mark back. A row with undone = 0 still means "this status is the
+    # import's doing". A build from before this migration removes the row
+    # instead of flagging it, which is what it always did.
+    (7, "lc-marked-undone", 'ALTER TABLE lc_marked ADD COLUMN undone INTEGER NOT NULL DEFAULT 0;'),
 ]
 
 
