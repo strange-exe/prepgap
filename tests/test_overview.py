@@ -215,8 +215,8 @@ class OverviewPageTest(unittest.TestCase):
         self.assertIn(".app .mx th[scope=\"row\"] span { white-space: normal; overflow-wrap: anywhere; }", block(new, "@media (max-width: 1180px) {", "\n}"))
         # The old chart, its figures and its layout rules are gone with the markup they styled.
         old = self.css[:self.css.index("/* ================= Instrument:")]
-        # (.fig and .fig-n stay: unscoped phone rules that reach the landing page's example figures.)
-        self.assertNotRegex(old, r"(?m)^\s*\.(tr-[a-z]+|ov-rail|ov-low|ov-head|ov-cov)\b")
+        # The landing page's old example figures went with it, and so did their unscoped phone rules.
+        self.assertNotRegex(old, r"(?m)^\s*\.(tr-[a-z]+|ov-rail|ov-low|ov-head|ov-cov|fig|fig-n|fig-l|fig-s|find-h)\b")
         for gone in ("drawTrend", "trendPlot", "trendRead", "findingSub", 'id="figs"', "covMeter\"", "addCounts"):
             with self.subTest(gone=gone):
                 self.assertNotIn(gone, self.js + self.page)

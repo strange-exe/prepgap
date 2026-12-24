@@ -94,12 +94,6 @@
   .top { margin-bottom: 18px; }
   .top-meta { display: none; }
   .pr-rail { grid-template-columns: minmax(0, 1fr); }
-  /* these three still size the pictures of the app on the landing page; the app itself no longer has such boxes */
-  .find-h { font-size: 26px; }
-  .fig-n { font-size: 28px; }
-  .fig { padding-left: 12px; }
-  .cov-grid { grid-template-columns: minmax(0, 1fr); }
-  .cov-grid ul + ul, .cov-grid .cov-col { margin-top: 8px; }
   .focus-item { grid-template-columns: 28px minmax(0, 1fr); padding: 18px; row-gap: 14px; }
   .focus-side { grid-column: 2; grid-template-columns: auto 1fr auto; align-items: center; }
   .prob-h { flex-direction: column; gap: 10px; }
@@ -115,7 +109,7 @@
 .app.pg { font-size: 14px; }
 .app .cov-row { font-size: 13.5px; height: 28px; }
 .app .cov-g, .app .tag { font-size: 12px; }
-.app .note, .app .fix-why, .app .card-a, .app .fig-s, .app .emh-k span, .app .help { font-size: 13px; }
+.app .note, .app .card-a, .app .emh-k span, .app .help { font-size: 13px; }
 .app .rung p { font-size: 13.5px; }
 .app .tbl { font-size: 13.5px; }
 .app .tbl thead th { font-size: 12.5px; }
@@ -167,7 +161,6 @@ html.motion .app .meter .m-cov { transform-box: fill-box; transform-origin: left
 /* Round 4: no topic name is ever cut. Beside the sidebar on a small tablet the two lists stack; on the narrowest phones the bar gives way to the name. */
 @media (max-width: 960px) {
   .app .cov-grid { grid-template-columns: minmax(0, 1fr); }
-  .app .cov-grid .cov-col { margin-top: 8px; }
 }
 @media (max-width: 359px) { .app .cov-row { grid-template-columns: minmax(0, 1fr) 30px 54px; column-gap: 8px; } }
 
@@ -195,7 +188,6 @@ html.motion .btn[aria-busy="true"]::after { content: ""; flex: none; width: 0.85
 .offline { position: fixed; left: 50%; bottom: 28px; z-index: 60; transform: translateX(-50%); width: max-content; max-width: min(520px, calc(100vw - 32px)); padding: 10px 16px; border-radius: 14px; background: var(--surface-2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair-2), var(--shadow-float); font-family: var(--font); font-size: 14px; font-weight: 550; line-height: 1.4; text-align: center; text-wrap: balance; }
 .offline:empty { display: none; }
 .offline:not(:empty) ~ .toast { bottom: 96px; }
-.auth .providers > .btn { justify-self: start; }
 .prov-note { display: grid; }
 .prov-note > * { grid-area: 1 / 1; }
 .prov-note .msg:not(:empty) + .help { visibility: hidden; }
@@ -448,11 +440,6 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
   .pq-s > .ico { grid-column: 3; grid-row: 1; }
 }
 
-@media (max-width: 400px) {
-  .fig-n { font-size: 24px; }
-  .fig { padding-left: 10px; }
-  .fig-l, .fig-s { overflow-wrap: anywhere; }
-}
 /* Small screens and small targets. The account button stays in the tab bar on a phone (it was hidden, which left
    sign-out three screens down in Your plan); the plan keeps its section list as a row of links; a topic takes one
    compact block in All topics; and links that stood 17px tall get the 24px WCAG 2.5.8 asks for. */
