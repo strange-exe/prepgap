@@ -34,7 +34,7 @@ It runs at https://prepgap.abhinesh.codes.
    saved. Import or paste again on a later day and the Overview also shows whether the gap is
    closing (see "Progress over time"). Practice also has two things that are
    not prepgap's picks and have no hints: a card "LeetCode's daily problem",
-   and under each topic "More problems on this topic", a list of links that is
+   and under each topic a button "More" (more problems on this topic), a list of links that is
    loaded only when you press it (see "Practice: the daily problem and more
    problems").
 4. **Codeforces (optional).** Give a public handle; the official API is used to
@@ -263,8 +263,10 @@ slug that matches `^[a-z0-9-]{1,120}$` onto `https://leetcode.com/problems/<slug
   difficulty. Sentences that explain rather than instruct are behind
   labelled disclosures ("Why this one", "What prepgap records", "Not picked
   for you", "Not everything you solved", "About these picks"); none was
-  removed. A topic that was not in the counts says "Not listed by LeetCode,
-  counted as 0." (or "Not in your paste, counted as 0.") under its rows.
+  removed. A topic that was not in the counts says "not listed by LeetCode"
+  (or "not in your paste") beside its 0, in the heading of its group.
+  Codeforces is one more disclosure at the foot ("Codeforces picks") until
+  it is opened or holds a synced result.
   The sizes and counts are pure functions in `app.js`, run under node in
   `tests/practice_harness.js`; the markup guards are in
   `tests/test_practice.py`.
@@ -284,7 +286,8 @@ slug that matches `^[a-z0-9-]{1,120}$` onto `https://leetcode.com/problems/<slug
   (`GET /api/me/leetcode/daily`) and the card is absent, with no message,
   when the server has no copy, the request fails or the switch is off. A
   copy that still names an earlier day says so.
-- **"More problems on this topic"** is a button under each topic group whose
+- **"More"** (named "More problems on this topic: <topic>" for a screen
+  reader) is a button under each topic group whose
   name is a known one (not a custom topic). Nothing is requested until it is pressed
   (`GET /api/me/leetcode/problems?topic=...`); then up to 20 rows appear,
   each with difficulty mark, title link, tags and the usual To do /

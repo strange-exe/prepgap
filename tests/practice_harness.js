@@ -13,7 +13,7 @@ const cut = name => {
   assert.ok(from >= 0 && to > from, `app.js has no ${name}:begin / ${name}:end block`);
   return source.slice(from, to);
 };
-const NAMES = ["LEAD_LONG", "LEAD_XLONG", "leadSize", "leadPlace", "queueCount", "SOLVED_SHOWN", "solvedShown", "solvedLine", "dailyGaps", "groupNote"];
+const NAMES = ["LEAD_LONG", "LEAD_XLONG", "leadSize", "leadPlace", "queueCount", "SOLVED_SHOWN", "solvedShown", "solvedLine", "dailyGaps", "absentNote", "groupNote"];
 const refuse = () => { throw new Error("the Practice rules must not use the network"); };
 const m = new Function("fetch", "XMLHttpRequest", "document", "window", `"use strict";\n${cut("practice")}\nreturn {${NAMES.join(", ")}};`)(refuse, refuse, undefined, undefined);
 const lists = new Function("fetch", "XMLHttpRequest", "document", "window", `"use strict";\n${cut("lists")}\nreturn {dailyWords};`)(refuse, refuse, undefined, undefined);
@@ -87,14 +87,16 @@ const cases = [
       for (const r of gaps) assert.ok(why.text.includes(r.topic), `${r.topic} is in the sentence`);
     }
   }],
-  ["the line under a topic's rows keeps 'counted as 0' apart from a measured 0", () => {
-    assert.equal(m.groupNote(true, true, 0, ""), "Not listed by LeetCode, counted as 0.");
-    assert.equal(m.groupNote(true, false, 0, ""), "Not in your paste, counted as 0.");
-    assert.equal(m.groupNote(false, true, 0, ""), "");
-    assert.equal(m.groupNote(false, true, 2, ""), "2 solved here.");
-    assert.equal(m.groupNote(true, true, 1, "Tree and Depth-First Search"),
-      "Not listed by LeetCode, counted as 0. 1 solved here. Usually also counts toward Tree and Depth-First Search.");
-    assert.equal(m.groupNote(false, false, undefined, "Tree"), "Usually also counts toward Tree.");
+  ["a 0 that was not measured says so beside the count, apart from a measured 0", () => {
+    assert.equal(m.absentNote(true, true), "not listed by LeetCode");
+    assert.equal(m.absentNote(true, false), "not in your paste");
+    assert.equal(m.absentNote(false, true), ""); assert.equal(m.absentNote(false, false), "");   // a measured count gets no words
+  }],
+  ["the line under a topic's rows: what was solved here and what it also counts toward", () => {
+    assert.equal(m.groupNote(0, ""), "");
+    assert.equal(m.groupNote(2, ""), "2 solved here.");
+    assert.equal(m.groupNote(1, "Tree and Depth-First Search"), "1 solved here. Usually also counts toward Tree and Depth-First Search.");
+    assert.equal(m.groupNote(undefined, "Tree"), "Usually also counts toward Tree.");
   }],
 ];
 

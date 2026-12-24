@@ -124,7 +124,8 @@ class ListsLoadOnAPressTest(unittest.TestCase):
     def test_the_control_is_a_disclosure_that_says_its_state_and_is_announced(self):
         more = block(self.js, "function moreBlock(t, i) {", "\n}")
         self.assertIn('el("button", {class: "btn btn-quiet btn-sm more-b", type: "button", id: id + "-b", "aria-expanded": String(open), "aria-controls": id,', more)
-        self.assertIn('"More problems on this topic", el("span", {class: "vh"}, `: ${t.topic}`)', more)
+        # In sight it reads "More"; its name is whole: "More problems on this topic: <topic>".
+        self.assertIn('"More", el("span", {class: "vh"}, ` problems on this topic: ${t.topic}`)', more)
         self.assertIn('el("div", {class: "more-l", id, role: "region", "aria-labelledby": id + "-h", hidden: !open, "aria-busy": open && m.busy ? "true" : null})', more)
         self.assertIn('el("h4", {class: "more-h", id: id + "-h", tabindex: "-1"}, `More problems on ${t.topic}, from LeetCode`)', more)
         self.assertIn('el("label", {for: id + "-f"}, "Difficulty")', more)

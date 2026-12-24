@@ -728,6 +728,9 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .meter, .app .bar, .app .emh-bar { border-radius: var(--r-mark); }
 .app .meter .m-bg, .app .meter .m-miss, .app .bar .b-t, .app .emh-bar .bg { fill: none; stroke: var(--edge); opacity: 1; vector-effect: non-scaling-stroke; }
 .app .out-row .bar .b-t { stroke: var(--edge); }
+/* Your plan draws the same bar as Overview's scale: ink to what is covered inside the outline of the target. The
+   split by topic belongs to Focus, where the rows under it are its key. */
+.app .plan-now .meter .m-miss { display: none; }
 .app .fix-sh { height: 6px; border-radius: var(--r-mark); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
 .app .fix-sb { border-radius: var(--r-mark); }
 .app .progress, .app .cf-bars .bar2 { border-radius: var(--r-mark); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
@@ -952,7 +955,7 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 @media (hover: hover) and (pointer: fine) { .app .rung.is-next summary:hover .rung-go { background: var(--well); } }
 
 /* the daily problem: not a pick, so it is a plain block beside the plate */
-.app .pr-daily .card-h, .app .pr-solved .card-h, .app .pr-next > .card-h, .app .pr > .cf > .card-h { margin-bottom: var(--s4); }
+.app .pr-daily .card-h, .app .pr-solved .card-h, .app .pr-next > .card-h { margin-bottom: var(--s4); }
 .app .pr-daily .hint-meta { align-items: center; gap: var(--s1) var(--s3); margin: 0 0 var(--s2); }
 .app .pr-daily .hint-t { font-size: var(--t-section); line-height: 1.2; font-weight: 600; text-wrap: balance; }
 .app .daily-why { margin-top: var(--s3); max-width: 60ch; color: var(--ink-2); font-weight: 400; }
@@ -983,6 +986,8 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .pq-t > b { margin: 0; font-size: var(--t-read); line-height: 1.25; font-weight: 600; font-stretch: 116%; letter-spacing: -0.01em; color: var(--ink); overflow-wrap: anywhere; }
 .app .pq-c { color: var(--ink-2); white-space: nowrap; }
 .app .pq-c b { margin: 0; font-size: var(--t-label); font-weight: 600; color: var(--ink); }
+/* beside a 0 that was not measured: the topic was not in the counts */
+.app .pq-x { color: var(--ink-2); }
 .app .pq-g a { min-height: 28px; color: var(--ink-2); }
 .app .pq, .app .pq:first-child { border-top: 0; border-bottom: 1px solid var(--hair); }
 .app .pq-s { display: flex; align-items: center; gap: var(--s2) var(--s4); min-height: 52px; padding: var(--s2) 0; }
@@ -1006,7 +1011,15 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .pr-about { margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--hair); }
 
 /* Codeforces: the form and its notes keep a readable width; a synced result is laid out beside itself where there is room */
-.app .pr > .cf > :not(.card-h):not(#cf) { max-width: 560px; }
+/* One line until it is opened or holds a synced result: closed, it sits under "About these picks" as a second fold;
+   open, its summary is the heading of the section. */
+.app .pr > .cf:has(> .cf-fold:not([open])) { margin-top: calc(-1 * var(--s5)); }
+.app .cf-fold > summary h3 { font: inherit; letter-spacing: inherit; color: inherit; }
+.app .cf-fold[open] > summary { display: flex; min-height: var(--ctl-h); padding-bottom: var(--s3); margin-bottom: var(--s4); border-bottom: 1px solid var(--hair-2); border-radius: 0; color: var(--ink); }
+.app .cf-fold[open] > summary h3 { font-size: var(--t-section); line-height: 1.2; font-weight: 600; font-stretch: 116%; letter-spacing: -0.01em; }
+.app .cf-fold[open] > summary::before, .app .cf-fold[open] > summary::after { top: calc(50% - var(--s3) / 2); }
+.app details.cf-fold > .cf-in { max-width: none; padding: 0; font-size: var(--t-data); color: var(--ink); }
+.app .cf-in > :not(#cf) { max-width: 560px; }
 .app .cf-form { margin-top: var(--s4); padding-top: 0; border-top: 0; }
 .app .cf-res { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5) var(--s6); align-items: start; margin-bottom: var(--s5); }
 .app .cf-res > .cf-when, .app .cf-res > section:last-child { grid-column: 1 / -1; }
@@ -1016,9 +1029,16 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .cf-bars { gap: var(--s3); }
 .app .cf-bars .bar2 { margin-top: var(--s1); }
 .app .cf-bars .tagname, .app .cf-t { min-width: 0; overflow-wrap: anywhere; }
-.app .pr > .cf > .note { margin-top: var(--s3); }
-.app .pr > .cf > .fold { margin-top: var(--s2); }
+.app .cf-in > .note { margin-top: var(--s3); }
+.app .cf-in > .note:first-child { margin-top: 0; }
+.app .cf-in > .fold { margin-top: var(--s2); }
 
+/* two columns: the plate ends on the same line as the blocks beside it, with its two disclosures at its foot */
+@media (min-width: 1141px) {
+  .app .pr > .pr-lead { align-self: stretch; display: flex; flex-direction: column; }
+  .app .pr-lead .pl-folds { margin-top: auto; }
+  .app .pr-lead #todayLead { margin-bottom: var(--s5); }
+}
 @media (max-width: 1180px) {
   .app .pr-lead.plate.card { padding: var(--s5); }
 }
@@ -1059,15 +1079,16 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 }
 
 /* ---- Focus: two underlined tabs, ranked rows on hairlines, the table of every topic ---- */
-.app #focus > * { max-width: 1040px; }
 .app #focus .top { display: block; margin-bottom: var(--s5); }
+/* the title stands where the other screens centre theirs beside a control */
+@media (min-width: 735px) { .app #focus .top-t { margin-top: calc((var(--ctl-h) - 1.15em) / 2); } }
 .app #focus .top-a { margin-top: var(--s5); border-bottom: 1px solid var(--hair-2); }
 .app #focus .seg { display: flex; gap: var(--s5); padding: 0; border-radius: 0; box-shadow: none; }
 .app #focus .seg button { height: 44px; margin-bottom: -1px; padding: 0 2px; border-radius: 0; border-bottom: 2px solid transparent; background: none; box-shadow: none; font-size: var(--t-data); font-weight: 500; color: var(--ink-2); }
 .app #focus .seg button[aria-selected="true"] { background: none; color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
 .app #focus .seg button:focus-visible { outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) { .app #focus .seg button:hover { color: var(--ink); } }
-.app .lead { margin-bottom: var(--s4); color: var(--ink-2); }
+.app .lead { margin-bottom: var(--s4); max-width: 68ch; color: var(--ink-2); }
 .app .focus-list { gap: 0; }
 .app .focus-item { grid-template-columns: 48px minmax(0, 1fr) minmax(0, 300px); column-gap: var(--s4); row-gap: var(--s3); align-items: start; padding: var(--s5) 0; background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--hair); }
 .app .focus-item:first-child { border-top-color: var(--hair-2); }
@@ -1085,6 +1106,7 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .focus-side .focus-ct { grid-column: 1; grid-row: 1; display: block; text-align: right; font-size: var(--t-label); line-height: 1.2; color: var(--ink-2); }
 .app .focus-ct b { margin-right: 2px; font-size: var(--t-section); line-height: 1; font-weight: 600; font-stretch: 125%; letter-spacing: 0; color: var(--ink); }
 .app .focus-sh { white-space: nowrap; }
+.app .focus-ct .focus-sh, .app .focus-ct .focus-sh span { font-size: var(--t-label); }   /* the smallest step of the scale, not below it */
 .app .focus-side .tb { grid-column: 1; grid-row: 2; height: 6px; }
 .app .focus-side .btn { grid-column: 2; grid-row: 1 / span 2; min-height: var(--ctl-h); padding: 0 14px; font-size: var(--t-data); white-space: nowrap; }
 .app .fc-foot { display: grid; gap: var(--s1); margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--hair-2); }
@@ -1123,6 +1145,9 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .plan-forms .card > .fold { margin-top: calc(-1 * var(--s2)); }
 .app .plan-forms .fold > div, .app .fc-foot .fold > div { display: grid; gap: var(--s2); }
 .app .tgts li { border-top-color: var(--hair); }
+/* While no row shows a Reset, its column is given back: the boxes end on the rule. One edited row brings the column */
+/* back for the whole list, so the boxes stay in one line. */
+.app .tgts:not(:has(.btn:not([hidden]))) li { grid-template-columns: minmax(0, 1fr) 72px; grid-template-areas: "n i" "d i" "f f"; }
 .app .btn-quiet.danger { box-shadow: inset 0 0 0 1px var(--danger); }
 /* first run: two steps in a line; the one being done is in ink with a filled square */
 .app .setup-steps { align-items: center; gap: var(--s2) var(--s4); padding: 0 0 var(--s2); color: var(--ink-3); }
@@ -1141,7 +1166,7 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 }
 @media (max-width: 960px) {
   .app .focus-item { grid-template-columns: 40px minmax(0, 1fr); }
-  .app .focus-side { grid-column: 2; max-width: 420px; }
+  .app .focus-side { grid-column: 2; }
   .app .focus-side .focus-ct { text-align: left; }
 }
 @media (max-width: 734px) {
@@ -1181,7 +1206,7 @@ html.in-app .toast-b { font-weight: 600; }
   .app .side-foot .icon-btn { width: 44px; height: 44px; box-shadow: none; }
   .app .menu { left: auto; right: 0; }
   .app main { padding: var(--s5) var(--s4) calc(96px + env(safe-area-inset-bottom)); }
-  .app .top, .app #overview .top { margin-bottom: var(--s5); }
+  .app .top, .app #overview .top { min-height: 0; margin-bottom: var(--s5); }   /* one top offset for the title on all four screens */
   .app .plan-forms { gap: var(--s6) var(--s4); }
   .app .plan-forms .card { padding: 0; }
   .app .empty { padding: var(--s5) 0 0; }

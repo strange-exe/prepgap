@@ -724,12 +724,17 @@
           <p>Links and difficulty labels were entered by hand and are not verified against LeetCode. If a link fails, use &ldquo;All on LeetCode&rdquo; for that topic.</p>
           <p>Open a row for its hints and its link to LeetCode. Hints are written for prepgap: a nudge, the approach, then the key step. prepgap records which hints you open, so What stands out can show where you needed them.</p>
           <p>A problem marked Solved leaves this list and the next pick takes its place. Undo it under Solved here.</p>
-          <p id="listsAbout">&ldquo;More problems on this topic&rdquo; and LeetCode&rsquo;s daily problem are not picks. They come from LeetCode&rsquo;s public lists: titles, numbers, links, difficulty, topic names, the daily problem&rsquo;s date and whether a problem needs a paid subscription; never a problem statement or a solution. prepgap&rsquo;s server keeps one copy for everyone and asks LeetCode for a new one about once a day, less often while LeetCode does not answer, so a list can be a day old or more. prepgap has hints only for the problems of its own list; a row says so when it is one of them.</p>
+          <p id="listsAbout">&ldquo;More&rdquo; under a topic and LeetCode&rsquo;s daily problem are not picks. They come from LeetCode&rsquo;s public lists: titles, numbers, links, difficulty, topic names, the daily problem&rsquo;s date and whether a problem needs a paid subscription; never a problem statement or a solution. prepgap&rsquo;s server keeps one copy for everyone and asks LeetCode for a new one about once a day, less often while LeetCode does not answer, so a list can be a day old or more. prepgap has hints only for the problems of its own list; a row says so when it is one of them.</p>
         </div>
       </details>
     </section>
+    <!-- One line until someone opens it or a synced result is shown (app.js opens it then, and when a link leads to
+         the form). The form, its errors and its caveats are all inside, so nothing can be said into a closed fold. -->
     <section class="card cf" id="codeforces" aria-labelledby="h-cf">
-      <div class="card-h"><h3 class="card-t" id="h-cf">Codeforces picks</h3><span class="card-a">Tag match is an estimate</span></div>
+     <details class="fold cf-fold" id="cfFold">
+      <summary><h3 class="cf-sum" id="h-cf">Codeforces picks</h3></summary>
+      <div class="cf-in">
+      <p class="note cf-est">Tag match is an estimate.</p>
       <p class="note" id="cfEmpty">Sync a public handle to see your weakest tags and unsolved problems near the level you already solve.</p>
       <div id="cf"></div>
       <form id="cfForm" class="cf-form" novalidate>
@@ -749,6 +754,8 @@
           <p>Each LeetCode topic is matched to the closest Codeforces tag. The match is an estimate.</p>
         </div>
       </details>
+      </div>
+     </details>
     </section>
   </div>
 </section>
@@ -912,7 +919,7 @@
         <span class="anchor" id="plan-cf"></span>
         <h3 class="card-t" id="h-cfh" tabindex="-1">Codeforces handle</h3>
         <p class="help">Optional. Public submissions are read through the official Codeforces API. No password.</p>
-        <p class="plan-cf"><span id="cfSaved"></span> <a class="btn btn-quiet btn-sm" href="#practice" data-go="practice" data-anchor="codeforces" id="cfGo">Sync in Practice</a></p>
+        <p class="plan-cf"><span id="cfSaved"></span> <a class="btn btn-quiet btn-sm" href="#practice" data-go="practice" data-anchor="handle" id="cfGo">Sync in Practice</a></p>
       </section>
 
       <section class="card" aria-labelledby="h-targets" data-full>

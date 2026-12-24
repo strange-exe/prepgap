@@ -48,7 +48,8 @@ class PracticeNumbersTest(unittest.TestCase):
         js = read("app.js")
         draw = block(js, "function renderPractice() {", "\n}")
         for call in ('$("todayMeta").textContent = lead ? leadPlace(count) : "";', 'leadSize(lead.p.title)', '$("thenMeta").textContent = queueCount(rep.practice, lead && lead.p);',
-                     "shown = solvedShown(done.length, solvedAll)", "done.slice(0, shown).map(", "groupNote(!g.inPaste, fromImport(), t.solved_here_count, list(t.also_counts_toward))"):
+                     "shown = solvedShown(done.length, solvedAll)", "done.slice(0, shown).map(", "groupNote(t.solved_here_count, list(t.also_counts_toward))", "absent = absentNote(!g.inPaste, fromImport())",
+                     'absent ? el("span", {class: "pq-x"}, absent) : null'):
             self.assertIn(call, draw)
         self.assertIn("gaps = dailyGaps(p.tags, view.rows)", block(js, "function paintDaily() {", "\n}"))
         # The block the harness runs holds no page and no request.
@@ -121,11 +122,17 @@ class PracticeLayoutTest(unittest.TestCase):
                       "Hints are written for prepgap: a nudge, the approach, then the key step.", "never a problem statement or a solution"):
             self.assertIn(words, about)
         self.assertIn("The match is an estimate.", by["How sync works"])
-        # Codeforces is not folded: it has a form, and Your plan links to it. Its caveat stays in sight.
+        # Codeforces is one line until it is opened or holds a synced result. Its form, its error line and its caveats
+        # are all inside the fold, so nothing is said into a closed one; a link to the form and a result open it.
         cf = block(self.practice, '<section class="card cf" id="codeforces"', "</section>")
-        self.assertIn('<span class="card-a">Tag match is an estimate</span>', cf)
-        self.assertIn('<form id="cfForm"', cf)
-        self.assertNotIn('id="codeforces"', "".join(body for _, body in folds))
+        self.assertIn('<details class="fold cf-fold" id="cfFold">\n      <summary><h3 class="cf-sum" id="h-cf">Codeforces picks</h3></summary>', cf)
+        inside = cf[cf.index('<div class="cf-in">'):]
+        for needed in ("Tag match is an estimate.", '<form id="cfForm"', 'id="cfErr" class="err" role="alert"', 'id="cfMsg"', "Your password is never asked for.", "<summary>How sync works</summary>"):
+            self.assertIn(needed, inside)
+        self.assertIn('if (target && $("cfFold").contains(target)) $("cfFold").open = true;', block(self.js, "function go(id, opt = {}) {", "\nconst fromHash"))
+        self.assertIn('$("cfFold").open = true;', block(self.js, "function renderCf(d, synced) {", "\n}"))
+        self.assertIn('$("cfFold").open = false;', block(self.js, "function resetApp() {", "\n}"))   # the next account finds it closed
+        self.assertIn('data-anchor="handle" id="cfGo">Sync in Practice</a>', self.page)   # Your plan's link lands in the box
 
     def test_the_queue_rows_and_groups_say_their_numbers_in_words(self):
         draw = block(self.js, "function renderPractice() {", "\n}")

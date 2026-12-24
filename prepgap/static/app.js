@@ -305,7 +305,7 @@ function dailyWords(tags, rows) {
   if (mine.length) return {gap: false, text: `Not one of your gaps, but good practice: ${andJoin(mine.map(r => r.topic))} ${mine.length === 1 ? "is" : "are"} in your goal and already at target.`};
   return {gap: false, text: "Not one of your gaps, but good practice: none of its topics is in your goal."};
 }
-// "More problems on this topic": what is said above a loaded list, and what is said when there is none.
+// "More" under a topic (more problems on this topic): what is said above a loaded list, and what is said when there is none.
 // d: {name, difficulty, shown, matching, held, total, stale, day} (day: when the server's copy was read, in words).
 const LIST_NOTE = "Links only: prepgap has hints only where a row says so. Problems that need a paid LeetCode subscription are left out.";
 const LIST_LINK = "The link above still opens the topic on LeetCode.";
@@ -1285,11 +1285,13 @@ function dailyGaps(tags, rows) {
   const by = new Map((rows || []).map(r => [r.topic, r]));
   return [...new Set(tags || [])].filter(t => by.has(t)).map(t => by.get(t)).filter(r => r.left > 0);
 }
-// The line under a topic's rows in the queue: that a 0 is "not counted", not "measured at 0"; what was solved here
-// (which the count from LeetCode does not include); and the topics one of its problems usually also counts for.
-function groupNote(absent, imported, solvedHere, also) {
-  return [absent ? (imported ? "Not listed by LeetCode, counted as 0." : "Not in your paste, counted as 0.") : "",
-    solvedHere > 0 ? `${solvedHere} solved here.` : "", also ? `Usually also counts toward ${also}.` : ""].filter(Boolean).join(" ");
+// Beside a topic's count in the queue, when the topic was not in the counts at all: its 0 is "not counted", not
+// "measured at 0", and the words stand next to the number they are about.
+const absentNote = (absent, imported) => absent ? (imported ? "not listed by LeetCode" : "not in your paste") : "";
+// The line under a topic's rows in the queue: what was solved here (which the count from LeetCode does not include)
+// and the topics one of its problems usually also counts for.
+function groupNote(solvedHere, also) {
+  return [solvedHere > 0 ? `${solvedHere} solved here.` : "", also ? `Usually also counts toward ${also}.` : ""].filter(Boolean).join(" ");
 }
 // practice:end
 let solvedAll = false;   // "Show all" under Solved here was pressed; kept outside the DOM, as the open rows are
@@ -1310,10 +1312,11 @@ function renderPractice() {
   $("thenCard").hidden = !rep.practice.length;
   $("thenMeta").textContent = queueCount(rep.practice, lead && lead.p);
   rep.practice.forEach((t, i) => {
-    const g = by.get(t.topic), box = el("div", {class: "pq-grp"});
+    const g = by.get(t.topic), box = el("div", {class: "pq-grp"}), absent = absentNote(!g.inPaste, fromImport());
     box.append(el("div", {class: "pq-g", id: "pq-" + i, tabindex: "-1"},
       el("span", {class: "pq-t"}, el("b", null, t.topic), g.custom ? customTag() : null,
-        el("span", {class: "pq-c num"}, el("b", null, String(g.solved)), ` / ${g.target}`, el("span", {class: "vh"}, " solved"))),
+        el("span", {class: "pq-c num"}, el("b", null, String(g.solved)), ` / ${g.target}`, el("span", {class: "vh"}, " solved")),
+        absent ? el("span", {class: "pq-x"}, absent) : null),
       // No link for a typed topic: its tag page on LeetCode is a guess.
       g.custom ? null : ext(t.topic_url, null, el("span", {class: "vh"}, `${t.topic}: `), "All on LeetCode", ico("ext"))));
     const items = t.problems.filter(p => !lead || p !== lead.p);
@@ -1321,7 +1324,7 @@ function renderPractice() {
       : "prepgap has no problems listed for this topic yet. Use \u201CAll on LeetCode\u201D above."));
     else if (items.length) box.append(el("ol", {class: "pq-list", "aria-describedby": "thenHint"}, ...items.map(p => queueRow(p))));
     else box.append(el("p", {class: "pq-none"}, "Its first problem is the one above."));
-    const note = groupNote(!g.inPaste, fromImport(), t.solved_here_count, list(t.also_counts_toward));
+    const note = groupNote(t.solved_here_count, list(t.also_counts_toward));
     if (note) box.append(el("p", {class: "pq-also"}, note));
     // More of the topic from LeetCode's public list: asked for on a press, never when the page is drawn.
     // Not for a typed topic (LeetCode has no list under a made-up name) and not where the server has LeetCode switched off.
@@ -1438,7 +1441,7 @@ function moreBlock(t, i) {
   // A disclosure: the button says whether its list is open (aria-expanded) and keeps its name.
   return el("div", {class: "more-w"},
     el("button", {class: "btn btn-quiet btn-sm more-b", type: "button", id: id + "-b", "aria-expanded": String(open), "aria-controls": id, onclick: () => toggleMore(t.topic)},
-      "More problems on this topic", el("span", {class: "vh"}, `: ${t.topic}`)),
+      "More", el("span", {class: "vh"}, ` problems on this topic: ${t.topic}`)),
     box);
 }
 const topicAt = topic => view ? view.rep.practice.findIndex(t => t.topic === topic) : -1;
@@ -1573,6 +1576,9 @@ function renderPlan() {
   if (setupStep === 1) { $("setupStep1").setAttribute("aria-current", "step"); $("setupStep2").removeAttribute("aria-current"); }
   else { $("setupStep2").setAttribute("aria-current", "step"); $("setupStep1").removeAttribute("aria-current"); }
   if (!isBusy($("saveProfile"))) $("saveProfile").textContent = has ? "Save goal" : "Save goal and continue";
+  // One filled button on this page. In setup it is this one (the step's only action); afterwards it is the import,
+  // the action that changes the numbers, and saving the goal is outlined.
+  $("saveProfile").classList.toggle("btn-primary", !has); $("saveProfile").classList.toggle("btn-quiet", has);
   // With counts of your own already saved, the same button reads them again.
   if (!isBusy($("lcImport"))) $("lcImport").textContent = has && view && !view.rep.example_data ? "Refresh from LeetCode" : "Import from LeetCode";
   $("setupBack").hidden = has;
@@ -1766,6 +1772,7 @@ function go(id, opt = {}) {
   redraw();
   const target = opt.anchor && $(opt.anchor);
   if (target && $("pasteBox").contains(target)) showPaste(true);   // a link to a box of the paste by hand opens it first
+  if (target && $("cfFold").contains(target)) $("cfFold").open = true;   // and a link to the Codeforces form opens its fold
   if (target && target.offsetParent !== null) {
     target.scrollIntoView({block: "start", behavior: "auto"});
     const h = target.matches("[tabindex], input, textarea, select") ? target : target.parentElement.querySelector("[tabindex='-1']");
@@ -1910,6 +1917,7 @@ function renderCf(d, synced) {
   out.append(sug);
   $("cfEmpty").hidden = true;
   $("cf").replaceChildren(out);
+  $("cfFold").open = true;   // a saved result is shown, not folded: the fold is for the form nobody has used yet
 }
 
 // ---- forms ------------------------------------------------------------------
@@ -2412,7 +2420,7 @@ function resetApp() {
       "emhTotal", "fixLead", "todayMeta", "thenMeta", "solvedCount", "planCov", "planMiss", "planTot", "accountRole", "gapsNote", "topicsNote"]) $(id).textContent = "";
   setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("cfMsg", ""); setMsg("acctMsg", ""); setErr("acctErr", "");
   fillProfile({role: "sde-general", weeks: 12, companies: {}});
-  skillsDraft = false; savedNote(""); $("exampleTag").hidden = true; $("cfEmpty").hidden = false;
+  skillsDraft = false; savedNote(""); $("exampleTag").hidden = true; $("cfEmpty").hidden = false; $("cfFold").open = false;
   // The skills card: the username leaves the page (it stays in this browser's storage unless the person signed out or deleted the account).
   paintLc(""); showPasteCheck(null); $("findGuide").open = false; setErr("lcUserErr", ""); setMsg("lcMsg", "");
   clearImportFailure(); showPaste(false); $("lcForm").hidden = false; $("lcIntro").hidden = false; $("lcLimits").hidden = false; $("lcOff").hidden = true; $("pasteToggle").hidden = false;
