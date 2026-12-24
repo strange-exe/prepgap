@@ -5,11 +5,16 @@ cannot prove the page behaves (a browser does that); they stop a later edit
 from quietly undoing something that was found broken in a browser once.
 Nothing here uses the network.
 """
+import json
+import os
 import pathlib
 import re
+import shutil
+import subprocess
 import unittest
 
 STATIC = pathlib.Path(__file__).parent.parent / "prepgap" / "static"
+NODE = shutil.which("node")
 
 
 def read(name):
@@ -151,7 +156,13 @@ class SmallScreenTest(unittest.TestCase):
 
     def test_the_account_button_is_not_hidden_on_a_phone(self):
         self.assertNotIn(".side-acct, .menu { display: none; }", self.css)
-        self.assertIn(".side-foot .side-acct .avatar { display: grid; }", self.css)
+        phone = block(self.css, "@media (max-width: 734px) {\n  .app .shell > .side {", "\n}")
+        # The Account slot shows the avatar and a visible label; the name and role stay in the button's name, clipped
+        # (never display: none, which would leave the button without a name).
+        self.assertIn(".app .side-foot .side-acct .avatar { width: 20px; height: 20px;", phone)
+        self.assertIn(".app .side-foot .side-acct .side-user { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }", phone)
+        self.assertNotRegex(phone, r"\.side-user[^{]*\{[^}]*display: none")
+        self.assertIn('<span class="acct-l" aria-hidden="true">Account</span>', self.page)
 
     def test_the_plan_lists_its_sections_below_desktop_width_and_names_the_account(self):
         nav = block(self.page, '<nav class="plan-steps"', "</nav>")
@@ -267,7 +278,9 @@ class KeyboardOnAPhoneTest(unittest.TestCase):
         self.assertIn(rule, block(self.css, "@media (max-width: 1180px) {\n  .skel-grid", "\n}"))
 
     def test_tab_labels_and_lock_notes_do_not_break_badly_at_320(self):
-        self.assertIn(".side-nav a b { font-size: 11px; white-space: nowrap; }", self.phone)
+        bar = block(self.css, "@media (max-width: 734px) {\n  .app .shell > .side {", "\n}")
+        self.assertIn("font-size: var(--t-label); white-space: nowrap; }", block(bar, ".app .side-nav a b {", "\n"))
+        self.assertIn(".app .side-nav a b, .app .acct-l { font-stretch: 87.5%; }", self.css)   # 13 px still fits five slots at 320
         self.assertIn("`opens after hint\\u00A0${i}`", self.js)
 
     def test_an_offline_error_is_corrected_when_the_connection_returns(self):
@@ -276,6 +289,69 @@ class KeyboardOnAPhoneTest(unittest.TestCase):
         self.assertIn("slot.textContent === window.prepgapNet.TEXT.offline", back)
         self.assertIn('const BACK_ONLINE = "You are connected again. Your entries are still here; save again.";', self.js)
         self.assertIn("TEXT, UNSURE}", read("net.js"))
+
+
+class SideRailTest(unittest.TestCase):
+    """The side rail: each page with its question and one figure from the report (tests/nav_harness.js runs the figures)."""
+
+    def setUp(self):
+        self.js, self.page, self.css = read("app.js"), read("index.html"), read("app.css")
+        self.nav = block(self.page, '<nav class="side" aria-label="Pages">', "</nav>")
+
+    def test_four_pages_each_with_its_question_and_a_place_for_its_figure(self):
+        links = re.findall(r'<a href="#(\w+)" data-go="\1"><span class="nv-t"><b>([^<]+)</b><small>([^<]+)</small></span><span class="nv-c" id="navCt-\1" hidden></span></a>', self.nav)
+        self.assertEqual(links, [("overview", "Overview", "Where do I stand?"), ("focus", "Focus", "What should I fix first?"),
+                                 ("practice", "Practice", "What do I solve today?"), ("plan", "Your plan", "Goal, skills, targets")])
+        # The questions are visible on a wide screen: no desktop rule hides them.
+        desktop = self.css[self.css.index("/* The side rail is an index of the four pages"):self.css.index("@media (hover: hover) and (pointer: fine) {\n  .app .btn-primary:hover")]
+        self.assertIn(".app .side-nav a small { grid-column: 2 / 4; grid-row: 2; display: block;", desktop)
+        self.assertNotRegex(desktop, r"side-nav a small[^{]*\{[^}]*display: none")
+        # The current page does not repeat its own figure.
+        self.assertIn('.app .side-nav a[aria-current="page"] .nv-c { display: none; }', desktop)
+
+    def test_the_account_button_names_its_menu_and_the_sheet_has_the_theme(self):
+        self.assertIn('<button class="side-acct" id="accountBtn" type="button" aria-expanded="false" aria-controls="accountMenu">', self.nav)
+        menu = block(self.nav, '<div class="menu" id="accountMenu" hidden>', "</div>")
+        # One button whose text is its name and aria-pressed its state; the On/Off beside it is not read twice.
+        self.assertRegex(menu, r'<button class="menu-item menu-theme" type="button" data-theme-toggle aria-pressed="true">.*Dark theme<span class="menu-state" aria-hidden="true">On</span></button>')
+        self.assertNotIn("aria-label", block(menu, "menu-theme", "</button>"))
+        self.assertIn('for (const s of document.querySelectorAll(".menu-state")) s.textContent = isDark() ? "On" : "Off";', block(self.js, "function paintTheme() {", "\n}"))
+        # The menu follows its button, so Tab goes from the button into the open menu, then to the theme toggle.
+        self.assertLess(self.nav.index('id="accountBtn"'), self.nav.index('id="accountMenu"'))
+        self.assertLess(self.nav.index('id="accountMenu"'), self.nav.index('class="icon-btn acct-theme"'))
+
+    def test_every_phone_slot_is_60_px_and_labelled_at_13_px(self):
+        bar = block(self.css, "@media (max-width: 734px) {\n  .app .shell > .side {", "\n}")
+        self.assertIn("grid-template-columns: repeat(5, minmax(0, 1fr)); padding: 0 4px env(safe-area-inset-bottom);", bar)
+        for sel in (".app .side-nav a {", ".app .side-foot .side-acct {"):
+            self.assertIn("min-height: 60px;", block(bar, sel, "}"))
+        self.assertIn(".app .acct-l { display: block; font-size: var(--t-label);", bar)
+        self.assertIn(".app .menu { position: fixed; left: 8px; right: 8px; bottom: calc(68px + env(safe-area-inset-bottom));", bar)
+
+    def test_the_figures_are_written_as_text_and_emptied_for_the_next_account(self):
+        paint = block(self.js, "function paintNav() {", "\n}")
+        self.assertNotRegex(paint, r"innerHTML|insertAdjacentHTML")
+        self.assertIn('histState === "ready" ? hist : null', paint)        # a history still loading or failed says nothing
+        self.assertIn("box.hidden = true;", paint)
+        self.assertIn("paintNav();", block(self.js, "function redraw(keep) {", 'if (state !== "ready") return;'))
+        self.assertIn("paintNav();", block(self.js, "function paintHistory() {", "if (!hasReport()) return;"))
+        self.assertIn("paintNav();", block(self.js, "function resetApp() {", "\n}"))
+        # The signal colour is a mark beside the figure, never the colour of text.
+        self.assertIn(".app .side-nav .nv-sig { flex: none; width: 8px; height: 8px; border-radius: var(--r-mark); background: var(--signal); }", self.css)
+
+    def test_node_is_present_where_it_must_be(self):
+        if os.environ.get("CI"):
+            self.assertIsNotNone(NODE, "node is not installed, so the rail's figures were not tested")
+
+    @unittest.skipUnless(NODE, "node is not installed")
+    def test_the_figures_follow_the_report_and_the_history(self):
+        done = subprocess.run([NODE, str(pathlib.Path(__file__).parent / "nav_harness.js")], capture_output=True, text=True, timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        results = json.loads(done.stdout)
+        self.assertGreaterEqual(len(results), 11)
+        for case in results:
+            with self.subTest(case["name"]):
+                self.assertTrue(case["ok"], case.get("error"))
 
 
 if __name__ == "__main__":

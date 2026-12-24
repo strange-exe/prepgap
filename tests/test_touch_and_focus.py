@@ -54,7 +54,7 @@ class PhoneTargetsTest(unittest.TestCase):
     def test_account_menu_plan_link_and_status_radios_are_44_px_on_a_phone(self):
         phone = self.css[self.css.index("@media (max-width: 734px) {\n  .app .shell > .side {"):]
         phone = phone[:phone.index("\n}\n")]
-        self.assertIn(".app .menu-item { min-height: 44px; }", phone)
+        self.assertIn(".app .menu-item { min-height: 48px; }", phone)   # the account sheet
         self.assertIn(".app .plan a.card-a { min-height: 44px; }", phone)
         practice = self.css[self.css.index("@media (max-width: 734px) {\n  .app .pr {"):]
         practice = practice[:practice.index("\n}\n")]

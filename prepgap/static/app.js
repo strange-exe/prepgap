@@ -748,6 +748,31 @@ function sinceSplit(c) {
   return {all, gap: c.closing, past: c.past_target, off: c.off_goal, a: c.closing / all, b: c.past_target / all, c: c.off_goal / all, lead};
 }
 // map:end
+// nav:begin -- the figure beside each page in the side rail. Pure numbers and words, no page: tests/nav_harness.js runs
+// this block under node (with the words and map blocks, for plural and histFits).
+// navCounts({rep, fix, hist, covered, total}) -> {overview, focus, practice, plan}: null means "say nothing". Each figure
+// is one the page itself shows, taken from the report and the history already loaded; nothing is asked for again.
+// - overview {n, from}: target problems added since the first saved day, only where Overview draws its signal run
+//   (the same test as scaleRuns: a history that fits the report, two saved days or more, and a rise).
+// - focus "6 to fix": the topics of Fix first. practice "1 of 18": today's problem among the picks.
+// - plan "21 topics": the goal's topics. A goal exists before the first import, so this one needs no counts.
+// `hist` is the history reply, or null while it is loading or after it failed.
+function navCounts(m) {
+  const none = {overview: null, focus: null, practice: null, plan: null};
+  const rep = m && m.rep;
+  if (!rep) return none;
+  const gaps = Array.isArray(rep.gaps) ? rep.gaps.length : 0;
+  const out = Object.assign({}, none, {plan: gaps ? plural(gaps, "topic", "topics") : null});
+  if (!rep.has_skills) return out;
+  const fix = Array.isArray(m.fix) ? m.fix.length : 0;
+  if (fix) out.focus = `${fix} to fix`;
+  const picks = (Array.isArray(rep.practice) ? rep.practice : []).reduce((a, t) => a + (t && Array.isArray(t.problems) ? t.problems.length : 0), 0);
+  if (picks) out.practice = `1 of ${picks}`;
+  const h = m.hist, c = h && h.change;
+  if (c && c.covered > 0 && histFits(h, m.covered, m.total) && h.points.length >= 2) out.overview = {n: c.covered, from: c.from};
+  return out;
+}
+// nav:end
 function problemHead(p, topic, tagH) {
   return [el("div", {class: "hint-meta"}, levelMark(p.difficulty, true), topic ? el("span", {class: "tag"}, topic) : null),
     el(tagH, {class: "hint-t"}, titleLink(p.url, p.title))];
@@ -1007,6 +1032,7 @@ function trendWords(c, first, last, year) {
 // What the history adds to Overview, drawn again whenever a report or a history reply arrives: the scale under the
 // figure, the gap map with its key, the "Since" block and the table of saved days. Nothing here takes focus or scrolls.
 function paintHistory() {
+  paintNav();
   if (!hasReport()) return;
   const keep = document.activeElement && $("overview").contains(document.activeElement) && document.activeElement.id;
   const {rows} = view, total = sum(rows, r => r.target), covered = sum(rows, r => r.cov);
@@ -1145,6 +1171,23 @@ async function loadHistory() {
   if (failed) { if (!failed.shown) { hist = null; histState = "error"; } }
   else { hist = data; histState = "ready"; }
   paintHistory();
+}
+// The figures in the side rail (navCounts). Drawn with every redraw and every history reply, and emptied for the next
+// account; while the report is loading or failed, or a figure is unknown, its place is empty and hidden.
+const NAV_PAGES = ["overview", "focus", "practice", "plan"];
+function paintNav() {
+  const ready = state === "ready" && view;
+  const rows = ready ? view.rows : [];
+  const n = ready ? navCounts({rep: view.rep, fix: view.fix, hist: histState === "ready" ? hist : null, covered: sum(rows, r => r.cov), total: sum(rows, r => r.target)}) : navCounts(null);
+  for (const id of NAV_PAGES) {
+    const box = $("navCt-" + id), v = n[id];
+    if (!v) { box.hidden = true; box.replaceChildren(); continue; }
+    // The name of the link reads "Overview Where do I stand?, 37 more target problems covered since 3 Dec".
+    if (id === "overview") box.replaceChildren(el("span", {class: "vh"}, `, ${v.n} more target ${v.n === 1 ? "problem" : "problems"} covered since ${dayLabel(v.from)}`),
+      el("i", {class: "nv-sig", "aria-hidden": "true"}), el("span", {"aria-hidden": "true"}, `+${v.n} since`));
+    else box.replaceChildren(el("span", {class: "vh"}, ", "), v);
+    box.hidden = false;
+  }
 }
 function leadProblem(rep) {
   for (const t of rep.practice) if (t.problems.length) return {t, p: t.problems[0]};
@@ -1752,6 +1795,7 @@ function redraw(keep) {
   $("loadBox").hidden = state !== "loading"; $("reportErrBox").hidden = state !== "error";
   for (const id of VIEWS) $(id).hidden = state !== "ready" || id !== current;
   for (const a of document.querySelectorAll(".side-nav a")) { if (a.dataset.go === current) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); }
+  paintNav();
   if (me) document.title = TITLES[current] + " \u00B7 prepgap";
   if (state !== "ready") return;
   for (const n of $("appView").querySelectorAll("[data-full]")) n.hidden = !has;
@@ -2340,6 +2384,7 @@ $("pasteCheckGo").addEventListener("click", () => showFindStep(doubtStep));
 const isDark = () => root.dataset.theme !== "light";
 function paintTheme() {
   for (const b of document.querySelectorAll("[data-theme-toggle]")) b.setAttribute("aria-pressed", String(isDark()));
+  for (const s of document.querySelectorAll(".menu-state")) s.textContent = isDark() ? "On" : "Off";   // the phone sheet's "Dark theme" row
   const m = document.querySelector('meta[name="theme-color"]');
   if (m) m.setAttribute("content", getComputedStyle(root).getPropertyValue("--theme-color").trim());
 }
@@ -2421,7 +2466,7 @@ function resetApp() {
     $(id).replaceChildren();
   view = null; loaded = false; state = "loading"; current = "overview"; focusTab = "fix"; setupStep = 1;
   $("lcTopics").textContent = ""; $("lcTopics").hidden = true;
-  histDone = ++histSeq; hist = null; histState = "loading";
+  histDone = ++histSeq; hist = null; histState = "loading"; paintNav();
   $("trendBody").replaceChildren(); $("trendMeta").textContent = ""; $("h-trend").textContent = "Since your first saved day"; $("trendCard").hidden = false; $("ovBand").classList.remove("is-one"); $("scoreFold").open = false;
   tgtShown = ""; tgtQueue = Promise.resolve(); $("targetsReset").hidden = true; setMsg("targetsMsg", ""); setErr("targetsErr", ""); estimateNotes();
   closedRungs.clear(); openRows.clear(); openWhy.clear(); keptTopics.clear(); saidCoverage = false; solvedAll = false; setSort("priority", "descending");

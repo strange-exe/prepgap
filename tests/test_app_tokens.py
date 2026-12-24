@@ -126,9 +126,9 @@ class CoverageTest(unittest.TestCase):
         scale = block(read("tokens.css"), "html.in-app {\n  --font-app", "\n}")
         sizes = [int(n) for n in re.findall(r"--t-[a-z]+: (\d+)px", scale)]
         self.assertEqual(sizes, [13, 15, 17, 20, 28, 56, 128])
-        # The one smaller size left in the app is the phone tab label, which test_ux pins at 11 px.
+        # The phone tab labels were the last text under 13 px (11 px); they are 13 px now (test_ux).
         small = [(sel, m) for sel, body in rules(instrument()) for m in re.findall(r"font-size: (\d+(?:\.\d+)?)px", body) if float(m) < 13]
-        self.assertEqual(small, [(".app .side-nav a b", "11")])
+        self.assertEqual(small, [])
 
 
 class ContrastTest(unittest.TestCase):
@@ -247,7 +247,8 @@ class InstrumentRulesTest(unittest.TestCase):
         self.assertIn(".app .input, .app .select, .app .area, html.in-app .dialog .input { font-size: 16px; }", phone)   # 16 px: iOS does not zoom on focus
         self.assertIn('.app .btn-sm:not([aria-busy="true"])::after { content: ""; position: absolute; inset: -6px 0; }', phone)   # 32 px button, 44 px target
         self.assertIn("html.in-app .toast-b, html.in-app .toast-x { min-width: 44px; min-height: 44px; }", phone)
-        self.assertIn("min-height: 56px;", block(phone, ".app .side-nav a {", "}"))
+        self.assertIn("min-height: 60px;", block(phone, ".app .side-nav a {", "}"))
+        self.assertIn("min-height: 60px;", block(phone, ".app .side-foot .side-acct {", "}"))
         self.assertIn("backdrop-filter: none;", block(phone, ".app .shell > .side {", "}"))
 
 

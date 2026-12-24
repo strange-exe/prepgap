@@ -111,9 +111,11 @@ class OverviewPageTest(unittest.TestCase):
 
     def test_the_signal_colour_only_marks_what_was_added_and_always_has_words_beside_it(self):
         self.assertIn('marked ? key(" k-n", `added since ${since}`) : null', self.paint)
-        # Four rules use it: a new square of the map (and its key), the scale's run, the split's first part, and the logo mark.
-        self.assertEqual(sum("var(--signal)" in line for line in self.css.splitlines()), 4)
-        for rule in (".app .cells i.n, .app .k.k-n { background: var(--signal); border-color: var(--signal); }", ".app .sc-b { min-width: 3px; background: var(--signal); }",
+        # Five rules use it: a new square of the map (and its key), the scale's run, the split's first part, the logo
+        # mark, and the mark beside the rail's "+N since" (shown only when Overview draws its own run, nav_harness.js).
+        self.assertEqual(sum("var(--signal)" in line for line in self.css.splitlines()), 5)
+        for rule in (".app .side-nav .nv-sig { flex: none; width: 8px; height: 8px; border-radius: var(--r-mark); background: var(--signal); }",
+                     ".app .cells i.n, .app .k.k-n { background: var(--signal); border-color: var(--signal); }", ".app .sc-b { min-width: 3px; background: var(--signal); }",
                      ".app .sp-a { background: var(--signal); }"):
             self.assertIn(rule, self.css)
         trend = block(self.js, "function renderTrend(", "\n}")
