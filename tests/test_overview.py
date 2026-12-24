@@ -66,10 +66,14 @@ class OverviewPageTest(unittest.TestCase):
         self.assertIn('<div class="sc" id="covScale" role="img" aria-labelledby="covScaleTop covScaleCap"></div>', self.ov)
         self.assertIn("` since ${since}, from ${first.covered}`", self.paint)
         self.assertIn("share(covered, total)", self.render)                 # never 100% while something is missing, never a division by 0
-        self.assertIn("`${total}, an estimate`", self.render)               # the end of the scale is a target, and targets are estimates
+        # The end of the scale is a target, and targets are estimates: all of them, some of them, or none once every
+        # topic carries the person's own number. The line agrees with "Targets are estimates, except the N you set".
+        self.assertIn("own >= N ? String(total) : own > 0 ? `${total}, part estimate` : `${total}, an estimate`", self.render)
 
     def test_one_saved_day_is_a_first_reading_and_not_a_change(self):
-        self.assertIn('`First reading, ${dayLabel(last.day)}. The change shows after your next ${lcInfo().enabled ? "import" : "paste"}.`', self.paint)
+        # One reading is kept per UTC day, so a second import on the same day shows no change: the line says "a later day".
+        self.assertIn('`First reading, ${dayLabel(last.day)}. A change shows once you ${lcInfo().enabled ? "import" : "paste"} on a later day.`', self.paint)
+        self.assertNotIn("after your next", self.paint)
         trend = block(self.js, "function renderTrend(", "\n}")
         self.assertIn("card.hidden = one;", trend)                          # no "Since" block is drawn from one day
         self.assertIn('$("ovBand").classList.toggle("is-one", one);', trend)
@@ -115,8 +119,17 @@ class OverviewPageTest(unittest.TestCase):
         trend = block(self.js, "function renderTrend(", "\n}")
         self.assertIn('" filled a gap"', trend)
         self.assertIn('" past target"', trend)
-        self.assertIn('role: "img", "aria-label": `${plural(split.gap, "topic count", "topic counts")} filled a gap, ${split.past} went to topics already past target.`', trend)
-        self.assertIn(".app .sp { display: flex; gap: 2px;", self.css)      # the two parts are also apart, not told by colour alone
+        self.assertIn('" outside this goal"', trend)
+        # The picture's name holds all three parts, and the sentence above it names the unit and the same total.
+        self.assertIn('role: "img", "aria-label": `${plural(split.gap, "topic count", "topic counts")} filled a gap, ${split.past} went to topics already past target and ${split.off} to topics outside this goal.`', trend)
+        self.assertIn('`Of ${plural(split.all, "topic count", "topic counts")} added, `, el("b", {class: "num"}, pct(split[split.lead], split.all) + "%"), tail)', trend)
+        self.assertIn('split.off ? width(el("i", {class: "sp-c"}), split.c) : null', trend)
+        self.assertIn(".app .sp-c { border: 1px solid var(--edge); }", self.css)   # outside the goal is an outline, not a new colour
+        self.assertIn('"One problem can count for several topics."', trend)  # said with or without the difficulty totals
+        self.assertIn(".app .sp { display: flex; gap: 2px;", self.css)      # the parts are also apart, not told by colour alone
+        # Where the line under the scale is already the whole sentence, the block does not repeat it.
+        self.assertIn("renderTrend(fits, c, words, !!c && !runs.signal);", self.paint)
+        self.assertIn('...(said ? [words.rest] : [el("b", null, words.say), " " + words.rest])', trend)
 
     def test_fix_first_says_what_each_bar_is_a_share_of(self):
         self.assertIn("$(\"fixNote\").textContent = fix.length ? `Bars: share of all ${missing} missing.` : \"\";", self.render)
@@ -138,7 +151,9 @@ class OverviewPageTest(unittest.TestCase):
     def test_what_must_be_read_first_stays_on_the_page(self):
         # "What stands out" moved into a fold. An item marked Important, and the warning that there is little data
         # to go on, are not folded: they stand under the map. The note on the difficulty split stands with the split.
-        self.assertIn('<ul class="so-list so-top" id="insightsTop" aria-label="Read before the numbers" hidden></ul>', self.ov)
+        # They carry the name "What stands out" in sight: Practice and Focus point at it by that name.
+        self.assertIn('<h4 class="so-top-h" id="h-soTop" hidden>What stands out</h4>\n        <ul class="so-list so-top" id="insightsTop" aria-labelledby="h-soTop" hidden></ul>', self.ov)
+        self.assertIn('$("h-soTop").hidden = !first.length;', self.render)
         self.assertLess(self.ov.index('id="insightsTop"'), self.ov.index('<details class="fold" id="scoreFold">'))
         self.assertIn('const first = rep.insights.filter(i => i.severity === "high" || i.kind === "thin-data")', self.render)
         self.assertIn('$("insightsTop").replaceChildren(...first.map(item)); $("insightsTop").hidden = !first.length;', self.render)
@@ -150,8 +165,15 @@ class OverviewPageTest(unittest.TestCase):
 
     def test_what_was_folded_is_still_there_to_open(self):
         fold = block(self.ov, '<details class="fold" id="scoreFold">', "</details>")
-        self.assertIn("<summary>How this is scored</summary>", fold)
-        for needed in ('id="insights"', 'id="outBody"', 'id="daysBody"', 'id="mapUnitNote"', "Every day is scored against your goal as it is today",
+        # The fold is named after what it holds; without the list of "What stands out" its name drops those words.
+        self.assertIn('<summary id="scoreSum">What stands out, saved days and how this is scored</summary>', fold)
+        self.assertIn('$("scoreSum").textContent = $("h-so").hidden ? "Saved days and how this is scored" : "What stands out, saved days and how this is scored";', self.render)
+        self.assertIn("changing the goal re-scores every saved day and the change between them", fold)   # a goal edit moves the change too
+        self.assertIn('runs.notches.length ? " The notches on the scale are the saved days in between." : ""', self.paint)
+        # Each goal topic that changed, with its count on both days: the squares stop at the target, the table does not.
+        self.assertIn('"aria-label": "Goal topics that changed, as a table"', self.paint)
+        self.assertIn("cellN(String(m.first)), cellN(String(m.last)), cellN(String(m.target))", self.paint)
+        for needed in ('id="insights"', 'id="outBody"', 'id="daysBody"', 'id="movedBody"', 'id="mapUnitNote"', "Every day is scored against your goal as it is today",
                        "<span data-est-note>Targets are estimates.</span>", "one problem can count for several topics", "Days are UTC days.",
                        'data-anchor="plan-targets">Your plan</a>'):
             with self.subTest(needed=needed):

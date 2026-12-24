@@ -735,14 +735,17 @@ function scaleRuns(covered, total, h) {
 function scaleStep(total) {
   for (let mag = 1; ; mag *= 10) for (const k of [1, 2, 5]) if (total / (k * mag) <= 8) return k * mag;
 }
-// sinceSplit(change) -> null, or what was added between the two days as two parts of one bar: topic counts that
-// filled a gap and topic counts that went to topics already past target. Counts outside the goal are told in words
-// only. No bar when nothing was added, when a count went down, or when the two days did not hold the same topics.
+// sinceSplit(change) -> null, or what was added between the two days as three parts of one bar: topic counts that
+// filled a gap, topic counts that went to topics already past target, and topic counts outside the goal. The parts
+// are shares of everything added, the same total the sentence above the bar speaks of; `lead` names the largest
+// (a tie goes to the earlier part). No bar when nothing was added, when a count went down, or when the two days did
+// not hold the same topics.
 function sinceSplit(c) {
   if (!c || c.comparable === false || !(c.tag_counts > 0) || !(c.closing >= 0) || !(c.past_target >= 0) || !(c.off_goal >= 0)) return null;
-  const drawn = c.closing + c.past_target;
-  if (!drawn) return null;
-  return {gap: c.closing, past: c.past_target, off: c.off_goal, a: c.closing / drawn, b: c.past_target / drawn};
+  const all = c.closing + c.past_target + c.off_goal;
+  if (!all) return null;
+  const lead = c.closing >= c.past_target && c.closing >= c.off_goal ? "gap" : c.past_target >= c.off_goal ? "past" : "off";
+  return {all, gap: c.closing, past: c.past_target, off: c.off_goal, a: c.closing / all, b: c.past_target / all, c: c.off_goal / all, lead};
 }
 // map:end
 function problemHead(p, topic, tagH) {
@@ -891,7 +894,9 @@ function renderOverview() {
   $("covPct").replaceChildren(String(percent), el("small", null, "%"));
   $("covPct").classList.toggle("is-3", percent > 99);
   $("covN").textContent = covered; $("missN").textContent = missing; $("totN").textContent = total;
-  $("covScaleEnd").textContent = (rep.edited_targets || 0) >= N ? String(total) : `${total}, an estimate`;
+  // The end of the scale is the target: an estimate, unless some or all of its topics carry the person's own number.
+  const own = rep.edited_targets || 0;
+  $("covScaleEnd").textContent = own >= N ? String(total) : own > 0 ? `${total}, part estimate` : `${total}, an estimate`;
 
   // Today's problem: the first pick. Its hints and its status are on Practice, where the same problem leads.
   const lead = leadProblem(rep);
@@ -923,6 +928,9 @@ function renderOverview() {
   $("insightsTop").replaceChildren(...first.map(item)); $("insightsTop").hidden = !first.length;
   $("insights").replaceChildren(...(others.length ? others.map(item) : [item({severity: "info", kind: "", text: "Nothing stands out in your numbers right now."})]));
   $("insights").hidden = $("h-so").hidden = !others.length && (first.length > 0 || !!mix);
+  // The items that stay on the page carry the name other screens point at; the fold is named after what it holds.
+  $("h-soTop").hidden = !first.length;
+  $("scoreSum").textContent = $("h-so").hidden ? "Saved days and how this is scored" : "What stands out, saved days and how this is scored";
 
   // Easy, Medium, Hard: one bar for each in its difficulty colour, on one scale, and the counts in words.
   $("emhTotal").textContent = all ? `${all} solved` : "";
@@ -975,9 +983,11 @@ const signed = n => (n > 0 ? "+" : n < 0 ? "\u2212" : "") + Math.abs(n);
 // The answer in words, built from the change between the first and the last day shown.
 function trendWords(c, first, last, year) {
   const T = hist.target_total, n = Math.abs(c.covered), since = `Since ${dayLabel(c.from, year)}: `;
-  const head = c.covered > 0 ? `${since}${n} more target ${n === 1 ? "problem" : "problems"} covered (${first.covered} to ${last.covered} of ${T}).`
-    : c.covered < 0 ? `${since}${n} fewer target ${n === 1 ? "problem" : "problems"} counted (${first.covered} to ${last.covered} of ${T}).`
-    : `${since}no change in target problems covered (${last.covered} of ${T}).`;
+  // `say` is the sentence without its date, for the block whose heading already is "Since <date>".
+  const say = c.covered > 0 ? `${n} more target ${n === 1 ? "problem" : "problems"} covered (${first.covered} to ${last.covered} of ${T}).`
+    : c.covered < 0 ? `${n} fewer target ${n === 1 ? "problem" : "problems"} counted (${first.covered} to ${last.covered} of ${T}).`
+    : `No change in target problems covered (${last.covered} of ${T}).`;
+  const head = since + (c.covered ? say : say.charAt(0).toLowerCase() + say.slice(1));
   let rest = "";
   if (c.tag_counts > 0 && c.closing >= 0 && c.past_target >= 0 && c.off_goal >= 0)
     rest = `Of ${plural(c.tag_counts, "topic count", "topic counts")} added, ${c.closing} closed the gap, ${c.past_target} went to topics already past target and ${c.off_goal} to topics outside your goal.`;
@@ -989,7 +999,7 @@ function trendWords(c, first, last, year) {
     : "The first and the last save did not include the same goal topics, so part of this drop may be a shorter paste, not lost work.");
   if (hist.truncated) notes.push(`Only the newest ${hist.max_points} days with saved counts are shown.`);
   else if (hist.snapshots >= hist.max_snapshots) notes.push(`Only your newest ${hist.max_snapshots} saves are kept, so this starts at the oldest one still stored.`);
-  return {head, rest, notes};
+  return {head, say, rest, notes};
 }
 // What the history adds to Overview, drawn again whenever a report or a history reply arrives: the scale under the
 // figure, the gap map with its key, the "Since" block and the table of saved days. Nothing here takes focus or scrolls.
@@ -1010,7 +1020,7 @@ function paintHistory() {
     ...runs.notches.map(x => at(el("i", {class: "sc-n"}), x))].filter(Boolean));
   const cap = $("covScaleCap");
   if (!fits) cap.replaceChildren();
-  else if (!c) cap.replaceChildren(`First reading, ${dayLabel(last.day)}. The change shows after your next ${lcInfo().enabled ? "import" : "paste"}.`);
+  else if (!c) cap.replaceChildren(`First reading, ${dayLabel(last.day)}. A change shows once you ${lcInfo().enabled ? "import" : "paste"} on a later day.`);
   else if (runs.signal) cap.replaceChildren(el("i", {class: "k k-n", "aria-hidden": "true"}), el("span", null, el("b", {class: "num"}, signed(c.covered)), ` since ${since}, from ${first.covered}`));
   else cap.replaceChildren(words.head);
   if (histState === "loading") $("covFig").setAttribute("aria-busy", "true"); else $("covFig").removeAttribute("aria-busy");
@@ -1022,8 +1032,12 @@ function paintHistory() {
   const line = r => {
     const m = moved.get(r.topic), cells = mapCells(r.target, r.solved, unit, m && m.last === r.solved && m.target === r.target ? m.closed : 0);
     marked += cells.fresh;
+    // Squares stand in fives, and a row only breaks between fives: a narrow screen never leaves one square of a five alone.
     const squares = [];
-    for (let i = 0; i < cells.n; i++) squares.push(el("i", {class: i >= cells.filled ? null : i >= cells.filled - cells.fresh ? "n" : "c"}));
+    for (let i = 0; i < cells.n; i++) {
+      if (i % 5 === 0) squares.push(el("span", {class: "c5"}));
+      squares[squares.length - 1].append(el("i", {class: i >= cells.filled ? null : i >= cells.filled - cells.fresh ? "n" : "c"}));
+    }
     return el("tr", null, el("th", {scope: "row"}, el("span", {title: r.topic}, r.topic)),
       el("td", {class: "mx-c"}, el("span", {class: "cells" + (r.inPaste ? "" : " is-absent"), "aria-hidden": "true"}, ...squares)),
       el("td", {class: "mx-n"}, r.solved ? el("b", null, String(r.solved)) : "0", ` / ${r.target}`, cells.added ? el("span", {class: "vh"}, `, ${cells.added} of the covered ones since ${since}`) : null));
@@ -1047,7 +1061,8 @@ function paintHistory() {
     + " A topic solved past its target is drawn full; the count beside it shows the rest."
     + (absent ? ` A topic ${notIn()} has a dashed outline: it was not measured, it is counted as 0.` : "");
 
-  renderTrend(fits, c, words);
+  // Without a run in the signal colour the line under the scale is the whole sentence: the block does not say it twice.
+  renderTrend(fits, c, words, !!c && !runs.signal);
 
   // The saved days as a table: every reading the scale and the "Since" block are drawn from.
   const days = $("daysBody");
@@ -1064,16 +1079,25 @@ function paintHistory() {
             cell(`${q.topics_met} of ${hist.goal_topics}`), cell(String(q.missing_goal_topics))))))),
       el("p", null, `${plural(hist.snapshots, "save", "saves")} on ${plural(n, "day", "days")}; a day with several saves shows its last one.`
         + (p.missing_goal_topics ? ` ${dayLabel(p.day)}: ${notInThisPaste(p.missing_goal_topics)}` : "")
-        + (c ? " The notches on the scale are the saved days in between." : "")),
+        + (runs.notches.length ? " The notches on the scale are the saved days in between." : "")),
       !words && hist.truncated ? el("p", null, `Only the newest ${hist.max_points} days with saved counts are shown.`) : null].filter(Boolean));
   }
+  // The goal topics whose count changed between the two days, as figures: the squares stop at the target, this does not.
+  const movedRows = c ? hist.topics : [], cellN = text => el("td", {class: "num"}, text);
+  $("h-moved").hidden = !movedRows.length;
+  $("movedBody").replaceChildren(...(movedRows.length ? [
+    el("div", {class: "days-scroll", id: "movedScroll", tabindex: "0", role: "region", "aria-label": "Goal topics that changed, as a table"},
+      el("table", {class: "days"}, el("caption", {class: "vh"}, `Solved count of each goal topic that changed, on ${dayLabel(c.from, year)} and on ${dayLabel(c.to, year)}, beside its target.`),
+        el("thead", null, el("tr", null, el("th", {scope: "col"}, "Topic"), el("th", {scope: "col", class: "num"}, dayLabel(c.from, year)), el("th", {scope: "col", class: "num"}, dayLabel(c.to, year)), el("th", {scope: "col", class: "num"}, "Target"))),
+        el("tbody", null, ...movedRows.map(m => el("tr", null, el("th", {scope: "row"}, m.topic), cellN(String(m.first)), cellN(String(m.last)), cellN(String(m.target))))))),
+    more > 0 ? el("p", null, `${plural(more, "more topic", "more topics")} changed and ${more === 1 ? "is" : "are"} not listed.`) : null].filter(Boolean) : []));
   $("ovKeep").textContent = ready ? `History: one reading per day with saved counts. At most ${hist.max_points} days are shown and your newest ${hist.max_snapshots} saves are kept.` : "";
   $("ovKeep").hidden = !ready;
   const back = keep && document.activeElement.id !== keep && $(keep);
   if (back) back.focus({preventScroll: true});
 }
 // The "Since" block: what was added between the first and the last saved day, and where it went.
-function renderTrend(fits, c, words) {
+function renderTrend(fits, c, words, said) {
   const body = $("trendBody"), meta = $("trendMeta"), card = $("trendCard");
   $("h-trend").textContent = c ? `Since ${dayLabel(c.from, c.from.slice(0, 4) !== c.to.slice(0, 4))}` : "Since your first saved day";
   meta.textContent = c ? plural(c.days, "day", "days") : "";
@@ -1089,16 +1113,19 @@ function renderTrend(fits, c, words) {
   if (!c) { body.replaceChildren(...(one ? [] : [el("p", {class: "note"}, "Loading your history\u2026")])); return; }
   const split = sinceSplit(c), kids = [];
   if (split) {
-    kids.push(el("p", {class: "since-say"}, el("b", {class: "num"}, pct(split.past, c.tag_counts) + "%"), " of what you added went to topics already past target."),
-      el("div", {class: "sp", role: "img", "aria-label": `${plural(split.gap, "topic count", "topic counts")} filled a gap, ${split.past} went to topics already past target.`},
-        split.gap ? width(el("i", {class: "sp-a"}), split.a) : null, split.past ? width(el("i", {class: "sp-b"}), split.b) : null),
+    // The sentence names the unit and leads with the largest part; the bar under it is drawn over the same total.
+    const tail = {gap: " filled a gap in your goal.", past: " went to topics already past target.", off: " went to topics outside this goal."}[split.lead];
+    kids.push(el("p", {class: "since-say"}, `Of ${plural(split.all, "topic count", "topic counts")} added, `, el("b", {class: "num"}, pct(split[split.lead], split.all) + "%"), tail),
+      el("div", {class: "sp", role: "img", "aria-label": `${plural(split.gap, "topic count", "topic counts")} filled a gap, ${split.past} went to topics already past target and ${split.off} to topics outside this goal.`},
+        split.gap ? width(el("i", {class: "sp-a"}), split.a) : null, split.past ? width(el("i", {class: "sp-b"}), split.b) : null, split.off ? width(el("i", {class: "sp-c"}), split.c) : null),
       el("ul", {class: "map-key sp-key"}, el("li", null, el("i", {class: "k k-n", "aria-hidden": "true"}), el("b", {class: "num"}, String(split.gap)), " filled a gap"),
         el("li", null, el("i", {class: "k k-m", "aria-hidden": "true"}), el("b", {class: "num"}, String(split.past)), " past target"),
-        split.off ? el("li", null, el("b", {class: "num"}, String(split.off)), " outside this goal") : null));
+        split.off ? el("li", null, el("i", {class: "k", "aria-hidden": "true"}), el("b", {class: "num"}, String(split.off)), " outside this goal") : null));
     const first = hist.points[0].problems, last = hist.points[hist.points.length - 1].problems;
-    if (first != null && last != null && last - first > 0)
-      kids.push(el("p", {class: "note"}, `One problem can count for several topics: ${plural(last - first, "problem", "problems")} made ${plural(c.tag_counts, "count", "counts")}.`));
-  } else kids.push(el("p", {class: "since-say"}, el("b", null, words.head), " " + words.rest));
+    kids.push(el("p", {class: "note"}, first != null && last != null && last - first > 0
+      ? `One problem can count for several topics: ${plural(last - first, "problem", "problems")} made ${plural(c.tag_counts, "count", "counts")}.`
+      : "One problem can count for several topics."));
+  } else kids.push(el("p", {class: "since-say"}, ...(said ? [words.rest] : [el("b", null, words.say), " " + words.rest])));
   body.replaceChildren(...kids, ...words.notes.map(t => el("p", {class: "note"}, t)));
 }
 // Asked for after every report (a paste, a goal change and an edited target all move the readings).
@@ -2372,7 +2399,7 @@ function showView(name) {
 // the page: on a shared computer the second person must find nothing behind.
 function resetApp() {
   for (const id of ["skills", "easy", "medium", "hard", "handle", "deletePass", "deleteUser", "lcUser"]) { $(id).value = ""; $(id).removeAttribute("aria-invalid"); }
-  for (const id of ["covPct", "covScale", "covScaleCap", "covKey", "covGrid", "fixList", "todayOv", "insightsTop", "insights", "emhBody", "daysBody", "outBody", "focusList", "gaps", "todayLead", "thenList", "solvedList", "cf", "planMeter", "planFacts", "targets", "cfSaved", "finding"])
+  for (const id of ["covPct", "covScale", "covScaleCap", "covKey", "covGrid", "fixList", "todayOv", "insightsTop", "insights", "emhBody", "daysBody", "movedBody", "outBody", "focusList", "gaps", "todayLead", "thenList", "solvedList", "cf", "planMeter", "planFacts", "targets", "cfSaved", "finding"])
     $(id).replaceChildren();
   view = null; loaded = false; state = "loading"; current = "overview"; focusTab = "fix"; setupStep = 1;
   $("lcTopics").textContent = ""; $("lcTopics").hidden = true;

@@ -21,8 +21,12 @@
 <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
 <!--
-  One self-contained page: no CDN, no build step, one self-hosted font (Inter,
-  SIL OFL 1.1, licence in /fonts/OFL.txt). There is NO inline script or style
+  One self-contained page: no CDN, no build step, two self-hosted fonts, both
+  SIL OFL 1.1: Inter for the landing page (licence in /fonts/OFL.txt) and the
+  typeface of the signed-in app, which tokens.css names and which is fetched
+  only after sign-in (its licence is the second OFL file in /fonts/). It is not
+  named here because a test keeps its name out of this page, so that it is
+  never preloaded for a signed-out visitor. There is NO inline script or style
   in this file, on purpose: the server's Content-Security-Policy only allows
   scripts and styles from our own files. theme.js is loaded first, without
   defer, so the theme is set before first paint. The landing page (signed out)
@@ -550,9 +554,10 @@
         </div>
         <p class="note map-note" id="covKeyNote" hidden></p>
         <table class="mx" id="covGrid"></table>
-        <ul class="so-list so-top" id="insightsTop" aria-label="Read before the numbers" hidden></ul>
+        <h4 class="so-top-h" id="h-soTop" hidden>What stands out</h4>
+        <ul class="so-list so-top" id="insightsTop" aria-labelledby="h-soTop" hidden></ul>
         <details class="fold" id="scoreFold">
-          <summary>How this is scored</summary>
+          <summary id="scoreSum">What stands out, saved days and how this is scored</summary>
           <div class="score">
             <h4 id="h-so">What stands out</h4>
             <ul class="so-list" id="insights"></ul>
@@ -560,10 +565,12 @@
             <div id="outBody"></div>
             <h4 id="h-days">Saved days</h4>
             <div id="daysBody"></div>
+            <h4 id="h-moved" hidden>Goal topics that changed</h4>
+            <div id="movedBody"></div>
             <h4 id="h-score">What the numbers mean</h4>
             <p id="mapUnitNote"></p>
             <p>Counts are solved / target. <span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>.</p>
-            <p>Every day is scored against your goal as it is today, so changing the goal moves every reading, not the change between them. The counts are the topic counts you imported or pasted, and one problem can count for several topics. Days are UTC days.</p>
+            <p>Every day is scored against your goal as it is today, so changing the goal re-scores every saved day and the change between them. The counts are the topic counts you imported or pasted, and one problem can count for several topics. Days are UTC days.</p>
           </div>
         </details>
       </section>

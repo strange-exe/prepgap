@@ -705,7 +705,7 @@ class WebTest(unittest.TestCase):
         self.assertNotIn("style=", page[page.index('<div class="ov" data-full>'):page.index("<!-- ---- Focus ---- -->")])
         js = self.c.get("/static/app.js").text
         self.assertEqual(js.count('api("/api/me/history")'), 1)
-        self.assertIn("First reading, ${dayLabel(last.day)}. The change shows after your next", js)   # one saved day is not drawn as a change
+        self.assertIn("First reading, ${dayLabel(last.day)}. A change shows once you", js)   # one saved day is not drawn as a change
         self.assertIn('"Saved days, as a table"', js)                       # the same numbers without the picture
         self.assertIn("`${total}, an estimate`", js)                        # the end of the scale is today's goal, an estimate
         self.assertIn("if (rep.has_skills) loadHistory();", js)             # asked for again after every report

@@ -135,17 +135,25 @@ const cases = [
       assert.match(String(step), /^[125]0*$/);
     }
   }],
-  ["the split: what filled a gap and what went past target, as parts of what is drawn", () => {
+  ["the split: gap, past target and outside the goal, as shares of everything added", () => {
     const s = m.sinceSplit({tag_counts: 118, closing: 37, past_target: 81, off_goal: 0, comparable: true});
-    assert.deepEqual([s.gap, s.past, s.off], [37, 81, 0]);
-    near(s.a + s.b, 1, "the two parts"); near(s.a, 37 / 118, "gap part");
+    assert.deepEqual([s.gap, s.past, s.off, s.all, s.lead], [37, 81, 0, 118, "past"]);
+    near(s.a + s.b + s.c, 1, "the three parts"); near(s.a, 37 / 118, "gap part"); assert.equal(s.c, 0);
+    // Outside the goal is drawn too: the bar and the sentence above it speak of the same total.
     const off = m.sinceSplit({tag_counts: 20, closing: 5, past_target: 5, off_goal: 10, comparable: true});
-    assert.deepEqual([off.gap, off.past, off.off, off.a, off.b], [5, 5, 10, 0.5, 0.5]);       // outside the goal: told in words, not drawn
-    assert.equal(m.sinceSplit({tag_counts: 4, closing: 4, past_target: 0, off_goal: 0}).b, 0);
+    assert.deepEqual([off.gap, off.past, off.off, off.a, off.b, off.c, off.lead], [5, 5, 10, 0.25, 0.25, 0.5, "off"]);
+    const far = m.sinceSplit({tag_counts: 31, closing: 3, past_target: 2, off_goal: 26, comparable: true});
+    near(far.b, 2 / 31, "past target is a share of all 31, as the sentence says"); assert.equal(far.lead, "off");
+    // Nothing in the goal moved: still a bar, all of it outside the goal.
+    const out = m.sinceSplit({tag_counts: 10, closing: 0, past_target: 0, off_goal: 10});
+    assert.deepEqual([out.a, out.b, out.c, out.lead], [0, 0, 1, "off"]);
+    const only = m.sinceSplit({tag_counts: 4, closing: 4, past_target: 0, off_goal: 0});
+    assert.deepEqual([only.b, only.c, only.lead], [0, 0, "gap"]);
+    assert.equal(m.sinceSplit({tag_counts: 4, closing: 2, past_target: 2, off_goal: 0}).lead, "gap");   // a tie goes to the earlier part
   }],
   ["no split when nothing was added, a count went down, or the two days did not hold the same topics", () => {
     for (const c of [null, undefined, {}, {tag_counts: 0, closing: 0, past_target: 0, off_goal: 0},
-      {tag_counts: 10, closing: 0, past_target: 0, off_goal: 10}, {tag_counts: 5, closing: -2, past_target: 7, off_goal: 0},
+      {tag_counts: 5, closing: -2, past_target: 7, off_goal: 0},
       {tag_counts: 5, closing: 7, past_target: -2, off_goal: 0}, {tag_counts: -3, closing: 1, past_target: 1, off_goal: -5},
       {tag_counts: 118, closing: 37, past_target: 81, off_goal: 0, comparable: false}])
       assert.equal(m.sinceSplit(c), null, JSON.stringify(c));

@@ -561,10 +561,16 @@ target and what went to topics outside the goal. There is no line chart.
 - **No forecast.** The plan stores the weeks but no start date, so there is no
   deadline to draw a pace against, and none is drawn.
 - With one day of data the section is not shown and a sentence under the
-  scale asks for a second import or paste. At most the newest 90 days with a
+  scale says a change shows once you import or paste on a later day (one
+  reading is kept per UTC day). At most the newest 90 days with a
   paste are returned and at most 30 changed topics listed; both are
   provisional guesses (`history.MAX_POINTS`, `history.MAX_MOVED`).
-- The saved days are also a table, under "How this is scored".
+- The saved days are also a table, and so are the goal topics whose count
+  changed (first day, last day, target), in the disclosure under the gap map
+  ("What stands out, saved days and how this is scored").
+- The split bar has three parts over one total, the topic counts added: what
+  filled a gap, what went past target, and what went outside the goal. The
+  sentence above it names that total and leads with the largest part.
 
 Route: `GET /api/me/history` (no parameters; the user comes from the session).
 It needs no schema change.

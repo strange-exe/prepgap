@@ -597,6 +597,8 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .app .plate .card-h { border-bottom-color: var(--hair-2); }
 /* a row of square cells (the gap map) and the square of a key */
 .app .cells { display: flex; flex-wrap: wrap; gap: var(--cell-gap); min-width: 0; }
+/* squares stand in fives and a row breaks only between fives */
+.app .cells .c5 { display: inline-flex; flex: none; gap: var(--cell-gap); }
 .app .cells i, .app .k { display: inline-block; flex: none; width: var(--cell); height: var(--cell); border: 1px solid var(--edge); border-radius: var(--r-mark); }
 .app .cells i.c, .app .k.k-c { background: var(--ink); border-color: var(--ink); }
 .app .cells i.n, .app .k.k-n { background: var(--signal); border-color: var(--signal); }
@@ -825,7 +827,8 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 /* what stands out. An item marked Important or Read first stays on the page; the rest is in the fold with how the numbers are made. */
 .app .so-list li { grid-template-columns: minmax(0, 1fr); padding: var(--s3) 0; overflow-wrap: anywhere; }
 .app .so-list li::before { display: none; }
-.app .so-top { margin-top: var(--s5); max-width: 68ch; }
+.app .so-top-h { margin-top: var(--s5); font-size: var(--t-label); line-height: 1.45; font-weight: 600; color: var(--ink); }
+.app .so-top { max-width: 68ch; }
 .app .so-top li, .app .score .so-list li { font-size: var(--t-label); }
 .app .ov-map > .fold { margin-top: var(--s3); }
 .app .score h4 { margin: var(--s4) 0 var(--s1); font-size: var(--t-label); font-weight: 600; color: var(--ink); }
@@ -848,6 +851,8 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .sp i { min-width: 3px; border-radius: var(--r-mark); }
 .app .sp-a { background: var(--signal); }
 .app .sp-b { background: var(--met); }
+/* outside the goal: an outline, as a square of the map that is not covered */
+.app .sp-c { border: 1px solid var(--edge); }
 .app .sp-key { margin-top: var(--s2); }
 .app .ov-since .note { margin-top: var(--s2); max-width: 68ch; }
 .app .ov-since .note .btn { margin-left: var(--s2); }
