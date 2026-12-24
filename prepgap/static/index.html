@@ -770,7 +770,7 @@
       <section class="card lc-card" id="skillsCard" aria-labelledby="h-progress">
         <span class="anchor" id="plan-progress"></span>
         <h3 class="card-t" id="h-progress" tabindex="-1">Bring in your LeetCode skills</h3>
-        <p class="help" id="lcIntro">Type your LeetCode username and press the button. prepgap then asks LeetCode once for two public things about that username: its solved counts, by topic and by difficulty, and its most recent accepted submissions (20 at most), so that problems you solved lately can be marked Solved here. It never asks for your LeetCode password, never signs in as you and reads nothing private.</p>
+        <p class="help" id="lcIntro">Type your LeetCode username. prepgap reads its public solved counts and recent accepted submissions. It never asks for your LeetCode password.</p>
         <p class="help" id="lcOff" hidden>Importing by LeetCode username is switched off on this server, so pasting your Skills panel is the way in. prepgap never asks for your LeetCode password.</p>
         <p id="skillsSaved" class="saved" hidden></p>
         <form id="lcForm" class="lc-form" novalidate aria-labelledby="h-progress">
@@ -781,7 +781,7 @@
               <button class="btn btn-primary" id="lcImport" type="submit">Import from LeetCode</button>
             </div>
             <p id="lcUserErr" class="err" role="alert"></p>
-            <p class="help" id="lcUserHelp">The name at the end of your profile address, <span class="nb">leetcode.com/u/your-username/</span>. You can paste the whole address. It is not a password. This browser remembers it for next time, and prepgap notes with your account which username your last import was for.</p>
+            <p class="help" id="lcUserHelp">The name at the end of your profile address, <span class="nb">leetcode.com/u/your-username/</span>. You can paste the whole address.</p>
           </div>
           <p id="lcMsg" class="msg" role="status"></p>
         </form>
@@ -794,7 +794,15 @@
         </div>
         <!-- Filled by app.js when an import fails: the server's fixed reason, then what to do next. Announced as an alert. -->
         <div class="lc-fail" id="lcFail" role="alert"></div>
-        <p class="note lc-limits" id="lcLimits">One request each time you press the button, and nothing about your username at any other time. Apart from that, prepgap&rsquo;s server keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, and asks for each about once a day, for everyone together. While LeetCode does not answer, it waits longer after each try: at most 8 tries on the first day and 2 a day after that, for all of these lists together. It never asks for a problem statement or a solution. LeetCode does not document or guarantee any of this, so it can stop working; you can paste your Skills panel by hand instead. prepgap is not affiliated with LeetCode.</p>
+        <details class="more lc-limits" id="lcLimits">
+          <summary>What prepgap asks LeetCode</summary>
+          <div>
+            <p>When you press the button, prepgap asks LeetCode once for two public things about that username: its solved counts, by topic and by difficulty, and its most recent accepted submissions (20 at most), so that problems you solved lately can be marked Solved here. It never signs in as you and reads nothing private.</p>
+            <p>The username is not a password. This browser remembers it for next time, and prepgap notes with your account which username your last import was for.</p>
+            <p>One request each time you press the button, and nothing about your username at any other time. Apart from that, prepgap&rsquo;s server keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, and asks for each about once a day, for everyone together. While LeetCode does not answer, it waits longer after each try: at most 8 tries on the first day and 2 a day after that, for all of these lists together. It never asks for a problem statement or a solution.</p>
+            <p>LeetCode does not document or guarantee any of this, so it can stop working; you can paste your Skills panel by hand instead. prepgap is not affiliated with LeetCode.</p>
+          </div>
+        </details>
         <div class="form-end lc-alt">
           <button class="btn btn-quiet btn-sm" id="pasteToggle" type="button" aria-expanded="false" aria-controls="pasteBox">Paste it by hand instead</button>
           <button id="example" class="btn btn-quiet btn-sm" type="button" aria-controls="pasteBox">Load example data</button>

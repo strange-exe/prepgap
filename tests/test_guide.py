@@ -163,9 +163,14 @@ class GuideMarkupTest(unittest.TestCase):
         self.assertNotRegex(tag, r'type="password"')
         self.assertIn('autocomplete="off"', tag)
         help_text = block(form, '<p class="help" id="lcUserHelp">', "</p>")
-        for words in ("The name at the end of your profile address", "You can paste the whole address", "It is not a password",
-                      "This browser remembers it for next time", "prepgap notes with your account which username your last import was for"):
+        for words in ("The name at the end of your profile address", "You can paste the whole address"):
             self.assertIn(words, help_text)
+        # Kept short on purpose; what is remembered is said in the card's "What prepgap asks LeetCode".
+        self.assertLess(len(help_text), 220)
+        about = block(self.card, '<details class="more lc-limits" id="lcLimits">', "</details>")
+        for words in ("The username is not a password", "This browser remembers it for next time",
+                      "prepgap notes with your account which username your last import was for"):
+            self.assertIn(words, about)
         # What the old box said is no longer true, so it is gone from the whole page.
         for gone in ("prepgap sends nothing to LeetCode", "not saved to your prepgap account", "Make my link", "Only used to turn the button"):
             self.assertNotIn(gone, self.page)
@@ -532,12 +537,15 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         page = read("index.html")
         card = block(page, '<section class="card lc-card" id="skillsCard"', "</section>")
         intro = block(card, '<p class="help" id="lcIntro">', "</p>")
-        for words in ("asks LeetCode once for two public things about that username: its solved counts, by topic and by difficulty, "
-                      "and its most recent accepted submissions (20 at most)", "never asks for your LeetCode password",
-                      "never signs in as you", "reads nothing private"):
+        # The visible line is short and names both things that are read; the detail is one press away, in the same card.
+        for words in ("reads its public solved counts and recent accepted submissions", "never asks for your LeetCode password"):
             self.assertIn(words, intro)
-        limits = block(card, '<p class="note lc-limits" id="lcLimits">', "</p>")
-        for words in ("One request each time you press the button, and nothing about your username at any other time.",
+        self.assertLess(len(intro), 220)
+        limits = block(card, '<details class="more lc-limits" id="lcLimits">', "</details>")
+        self.assertIn("<summary>What prepgap asks LeetCode</summary>", limits)
+        for words in ("asks LeetCode once for two public things about that username: its solved counts, by topic and by difficulty, "
+                      "and its most recent accepted submissions (20 at most)", "never signs in as you", "reads nothing private",
+                      "One request each time you press the button, and nothing about your username at any other time.",
                       "keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic",
                       "asks for each about once a day, for everyone together. While LeetCode does not answer, it waits longer after each try: at most 8 tries on the first day and 2 a day after that, for all of these lists together.", "It never asks for a problem statement or a solution.",
                       "LeetCode does not document or guarantee",
