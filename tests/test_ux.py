@@ -160,7 +160,7 @@ class SmallScreenTest(unittest.TestCase):
 
     def test_a_text_field_has_an_edge_that_can_be_seen_in_both_themes(self):
         tokens = read("tokens.css")
-        self.assertEqual(tokens.count("--ctl-line:"), 2)   # dark and light
+        self.assertEqual(tokens.count("--ctl-line:"), 4)   # dark and light, for the landing page and again for the signed-in app
         self.assertIn("border: 1px solid var(--ctl-line);", block(read("ui.css"), ".input, .select, .area {", "}"))
 
     def test_small_links_are_tall_enough_to_tap(self):

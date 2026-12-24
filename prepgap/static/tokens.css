@@ -9,6 +9,25 @@
   font-style: normal;
   font-display: swap;
 }
+/* The signed-in app's typeface: Archivo variable (weight and width axes), SIL OFL 1.1, licence in /fonts/OFL-Archivo.txt.
+   Only rules under html.in-app name it, so a signed-out visitor never downloads it. */
+@font-face {
+  font-family: "Archivo";
+  src: url("/fonts/ArchivoVariable.woff2") format("woff2");
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  font-style: normal;
+  font-display: swap;
+}
+/* What is shown until Archivo arrives: a local face scaled to Archivo's width and line box, so the swap moves little. */
+@font-face {
+  font-family: "Archivo fallback";
+  src: local("Arial"), local("Helvetica Neue"), local("Helvetica");
+  size-adjust: 102.5%;
+  ascent-override: 85.7%;
+  descent-override: 20.5%;
+  line-gap-override: 0%;
+}
 
 :root, .t-dark, :root[data-theme="light"] .t-flip {
   color-scheme: dark;
@@ -263,6 +282,116 @@
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 }
 .t-light, .t-dark, .t-flip { color: var(--ink); }
+
+/* ---- The signed-in app: "Instrument" ------------------------------------------------------------------------------
+   app.js puts .in-app on <html> while the app is on screen and takes it off before the landing page is shown, so
+   nothing below reaches the landing page. Near-monochrome graphite: actions are ink, hairlines stand in for boxed
+   cards, and ONE signal colour (--signal) means "added since the earlier saved day" and nothing else. The difficulty
+   colours are not set again here; they keep the values of the two blocks above.
+   The plate is the one inverted surface on a screen: it takes the other theme's values. It also carries .t-flip in the
+   page, which hands it the other theme's difficulty colours.
+   Rules of use, from measured contrast: --signal and --met are fills on the ground only, never text; --hair, --hair-2
+   and --track are decoration; any outline whose extent carries information is drawn with --edge (3:1 or more). */
+html.in-app, html.in-app[data-theme="light"] .plate {
+  color-scheme: dark;
+  --bg: #0f1214;
+  --app-bg: #0f1214;
+  --app-side: #0f1214;
+  --card: #0f1214;
+  --card-hi: #0f1214;
+  --surface-2: #0f1214;
+  --chrome-solid: #0f1214;
+  --theme-color: #0f1214;
+  --on-acc: #0f1214;
+  --seg-on: #0f1214;
+  --surface-3: #1c2125;
+  --acc-soft: #1c2125;
+  --well: #1c2125;
+  --skel: #1c2125;
+  --skel-hi: #353d42;
+  --ink: #f1f3f2;
+  --acc: #f1f3f2;
+  --acc-bar: #f1f3f2;
+  --acc-fill: #f1f3f2;
+  --ok: #f1f3f2;
+  --ink-2: #b4bcc0;
+  --acc-fill-h: #b4bcc0;
+  --ink-3: #8e989d;
+  --hair: #23292d;
+  --hair-2: #353d42;
+  --track: #353d42;
+  --ctl-line: #6d787e;
+  --acc-line: #6d787e;
+  --edge: #6d787e;
+  --fill-met: #8a959b;
+  --met: #8a959b;
+  --signal: #e84fb5;
+  --scrim: rgba(0, 0, 0, 0.6);
+  --shadow-card: none;
+  --shadow-hi: none;
+  --plate-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 24px 48px -28px rgba(0, 0, 0, 0.55);
+}
+html.in-app[data-theme="light"], html.in-app:not([data-theme="light"]) .plate {
+  color-scheme: light;
+  --bg: #e9eceb;
+  --app-bg: #e9eceb;
+  --app-side: #e9eceb;
+  --card: #e9eceb;
+  --card-hi: #e9eceb;
+  --surface-2: #e9eceb;
+  --chrome-solid: #e9eceb;
+  --theme-color: #e9eceb;
+  --on-acc: #e9eceb;
+  --seg-on: #e9eceb;
+  --surface-3: #dadedd;
+  --acc-soft: #dadedd;
+  --well: #dadedd;
+  --skel: #dadedd;
+  --skel-hi: #bfc6c5;
+  --ink: #111416;
+  --acc: #111416;
+  --acc-bar: #111416;
+  --acc-fill: #111416;
+  --ok: #111416;
+  --ink-2: #41494e;
+  --acc-fill-h: #41494e;
+  --ink-3: #566065;
+  --hair: #d5dad9;
+  --hair-2: #bfc6c5;
+  --track: #bfc6c5;
+  --ctl-line: #6b767b;
+  --acc-line: #6b767b;
+  --edge: #6b767b;
+  --fill-met: #7b868b;
+  --met: #7b868b;
+  --signal: #c2188a;
+  --scrim: rgba(17, 20, 22, 0.45);
+  --shadow-card: none;
+  --shadow-hi: none;
+  --plate-shadow: 0 24px 48px -28px rgba(0, 0, 0, 0.6);
+  --shadow-float: 0 24px 48px -28px rgba(0, 0, 0, 0.6);
+}
+/* Type, space and shape for the app, the same in both themes.
+   Type (px): 13 label, 15 data, 17 reading, 20 section, 28 title, 56 display, 128 figure. Space (px): 4 8 12 16 24 40 64. */
+html.in-app {
+  --font-app: "Archivo", "Archivo fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font: var(--font-app);
+  --t-label: 13px; --t-data: 15px; --t-read: 17px; --t-section: 20px; --t-title: 28px; --t-display: 56px; --t-figure: 128px;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 24px; --s6: 40px; --s7: 64px;
+  --r-mark: 2px; --r-ctl: 8px; --r-plate: 16px; --r-card: 0px;
+  --cell: 10px; --cell-gap: 2px; --ctl-h: 36px;
+}
+@media (max-width: 734px) {
+  html.in-app { --t-figure: 104px; --t-display: 32px; --t-title: 24px; --ctl-h: 44px; --r-plate: 12px; }
+}
+@media (max-width: 359px) {
+  html.in-app { --t-figure: 96px; --t-display: 28px; --cell: 8px; }
+}
+html.in-app body { font-feature-settings: "tnum"; letter-spacing: 0; }
+html.in-app ::selection { background: var(--ink); color: var(--bg); }
+/* :where() keeps this as weak as the base rule it replaces, so a control's own radius is not flattened while it has focus. */
+:where(html.in-app) :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; scroll-padding-top: 72px; }

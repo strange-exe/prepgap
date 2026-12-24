@@ -127,7 +127,8 @@ class GuideMarkupTest(unittest.TestCase):
         self.assertNotRegex(fig, r"(?i)\sstyle=|<svg")
 
     def test_the_card_takes_every_colour_from_the_tokens(self):
-        rules = self.css[self.css.index("/* The paste guide"):]
+        # The card's rules run up to the app-wide identity section, which has its own checks (test_app_tokens).
+        rules = self.css[self.css.index("/* The paste guide"):self.css.index("/* ================= Instrument:")]
         for selector in (".find-fig img {", ".lc-fail {", ".paste-box {", ".lc-form {"):
             self.assertIn(selector, rules)
         self.assertNotRegex(rules, r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")

@@ -693,3 +693,221 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
 .lc-recent[hidden] { display: none; }
 .lc-recent > p:first-child { flex: 1 1 260px; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
 .lc-recent .note { flex: 1 1 100%; }
+
+/* ================= Instrument: the signed-in identity ================= */
+/* Everything from here to the end of the file restyles the signed-in app and nothing else: each rule starts at .app or
+   html.in-app, so the landing page's pictures of the app (ui.css) and the sign-in forms keep their own look.
+   Hairlines instead of boxed cards; ink for actions; --edge for any outline whose extent means something; one plate
+   (inverted surface) per screen. Sizes and gaps come from the scale in tokens.css (--t-*, --s*). */
+
+/* shared primitives */
+.plate { background: var(--bg); color: var(--ink); border-radius: var(--r-plate); box-shadow: var(--plate-shadow); padding: var(--s5); }
+.app .plate.card { background: var(--bg); border-radius: var(--r-plate); box-shadow: var(--plate-shadow); padding: var(--s5); }
+/* a section heading row with its rule */
+.app .rule-h, .app .card-h, .app .card > .card-t { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s4); padding-bottom: var(--s3); margin-bottom: var(--s4); border-bottom: 1px solid var(--hair-2); }
+.app .rule-h > h3, .app .card-t { font-size: var(--t-section); line-height: 1.2; font-weight: 600; font-stretch: 116%; letter-spacing: -0.01em; overflow-wrap: anywhere; min-width: 0; }
+.app .plate .card-h { border-bottom-color: var(--hair-2); }
+/* a row of square cells (the gap map) and the square of a key */
+.app .cells { display: flex; flex-wrap: wrap; gap: var(--cell-gap); min-width: 0; }
+.app .cells i, .app .k { display: inline-block; flex: none; width: var(--cell); height: var(--cell); border: 1px solid var(--edge); border-radius: var(--r-mark); }
+.app .cells i.c, .app .k.k-c { background: var(--ink); border-color: var(--ink); }
+.app .cells i.n, .app .k.k-n { background: var(--signal); border-color: var(--signal); }
+.app .k.k-m { background: var(--met); border-color: var(--met); }
+/* a fold: a labelled disclosure. Its sign is a plus that becomes a minus when it is open. */
+.app details.fold { font-size: var(--t-label); line-height: 1.5; color: var(--ink-2); }
+.app details.fold > summary, .app .more summary { position: relative; display: inline-flex; align-items: center; min-height: 32px; padding-left: 18px; gap: 0; font-size: var(--t-label); font-weight: 500; color: var(--ink-2); cursor: pointer; list-style: none; border-radius: 4px; }
+.app details.fold > summary::-webkit-details-marker { display: none; }
+.app details.fold > summary::before, .app details.fold > summary::after, .app .more summary::before, .app .more summary::after, .app #pasteToggle::before, .app #pasteToggle::after { content: ""; position: absolute; left: 0; top: 50%; width: 10px; height: 1.5px; margin: -0.75px 0 0; border: 0; background: currentColor; transform: none; }
+.app details.fold > summary::after, .app .more summary::after, .app #pasteToggle::after { transform: rotate(90deg); }
+.app details.fold[open] > summary::after, .app .more[open] summary::after, .app #pasteToggle[aria-expanded="true"]::after { transform: none; }
+.app .more[open] summary::before, .app #pasteToggle[aria-expanded="true"]::before { transform: none; }
+.app #pasteToggle { position: relative; padding-left: 30px; }
+.app #pasteToggle::before, .app #pasteToggle::after { left: 12px; }
+.app details.fold > :not(summary) { max-width: 68ch; }
+.app details.fold > div, .app .more > div { padding: var(--s1) 0 var(--s2) 18px; }
+.app .more { font-size: var(--t-label); }
+@media (hover: hover) and (pointer: fine) { .app details.fold > summary:hover, .app .more summary:hover { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; } }
+html.motion .app details.fold > summary::after, html.motion .app .more summary::after, html.motion .app #pasteToggle::after { transition: transform 160ms var(--ease-out); }
+
+/* shell: side nav, page column, page title */
+.app.pg { font-size: var(--t-data); line-height: 1.45; letter-spacing: 0; }
+.app .shell { grid-template-columns: 208px minmax(0, 1fr); }
+.app .side { padding: var(--s5) var(--s4) var(--s4); background: var(--bg); border-right: 1px solid var(--hair-2); }
+.app .side-brand { padding: 0 var(--s2); min-height: 36px; font-size: var(--t-read); font-weight: 600; font-stretch: 116%; letter-spacing: -0.01em; }
+.app .mark .m-b { fill: var(--signal); }
+.app .side-nav { gap: 2px; }
+.app .side-brand + .side-nav { margin-top: var(--s6); }
+.app .side-sep { display: none; }
+.app .side-sep + .side-nav { margin-top: 2px; }
+.app .side-nav a { display: flex; align-items: center; gap: var(--s3); min-height: 40px; padding: 0 var(--s2); border-radius: var(--r-ctl); color: var(--ink-2); }
+.app .side-nav a .ico, .app .side-nav a small { display: none; }
+.app .side-nav a::before { content: ""; flex: none; width: 10px; height: 10px; border: 1px solid var(--edge); border-radius: var(--r-mark); }
+.app .side-nav a b { font-size: var(--t-data); font-weight: 500; }
+.app .side-nav a[aria-current="page"] { background: none; box-shadow: none; color: var(--ink); }
+.app .side-nav a[aria-current="page"] b { font-weight: 600; }
+.app .side-nav a[aria-current="page"]::before { background: var(--ink); border-color: var(--ink); }
+.app .side-foot { gap: var(--s2); padding: var(--s4) 0 0; border-top: 1px solid var(--hair-2); }
+.app .side-acct { border-radius: var(--r-ctl); padding: var(--s1) var(--s2); margin: 0; }
+.app .side-user b { font-size: var(--t-data); font-weight: 600; }
+.app .side-user small { font-size: var(--t-label); }
+.app .side-acct .side-user small { white-space: normal; overflow-wrap: anywhere; line-height: 1.3; }
+.app .avatar { font-size: var(--t-label); }
+.app .icon-btn { width: var(--ctl-h); height: var(--ctl-h); border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px var(--edge); color: var(--ink); }
+.app .menu { left: 0; right: 0; padding: var(--s1); border-radius: var(--r-ctl); background: var(--bg); border: 1px solid var(--edge); box-shadow: var(--plate-shadow); }
+.app .menu-who { font-size: var(--t-label); }
+.app .menu-item { min-height: 36px; border-radius: 5px; font-size: var(--t-data); }
+.app main { max-width: 1240px; padding: var(--s6) var(--s6) 96px; }
+.app .view { padding-top: 0; }
+.app .top, .app #overview .top { min-height: var(--ctl-h); margin-bottom: var(--s6); gap: var(--s3) var(--s4); }
+.app .top-t, .app #overview .top-t { font-size: var(--t-title); line-height: 1.15; font-weight: 600; font-stretch: 116%; letter-spacing: -0.015em; color: var(--ink); overflow-wrap: anywhere; min-width: 0; }
+.app .top-meta { font-size: var(--t-label); color: var(--ink-3); overflow-wrap: anywhere; min-width: 0; }
+
+/* type: nothing in the app is smaller than 13 px */
+.app .cov-g, .app .tag, .app .note, .app .fix-why, .app .fix-rank, .app .fix-ct, .app .fix-ct small, .app .card-a, .app .fig-s, .app .cov-ends, .app .cov-key, .app .emh-k span, .app .help,
+.app .field small, .app .field > span, .app .field > label, .app .label, .app .chip, .app .focus-ct span, .app .gs-l, .app .prow-t small, .app .prow-h, .app .cf-id, .app .cf-t small, .app .cf-r,
+.app .st, .app .solved small, .app .plan-facts dt, .app .plan-steps a .num, .app .pq-n, .app .so-list .sev, .app .rung-go, .app .rung-n, .app .rung summary small, .app .pq-g, .app .pq-g b, .app .pq-also, .app .pq-none,
+.app .pq-l, .app .cf-res h4, .app .cf-bars .nums, .app .cf-key, .app .cf-sh, .app .tgts .tw, .app .tgts .tg-fb, .app .tag-custom, .app .saved, .app .setup-steps, .app .setup-steps .num, .app .tr-ax, .app .tr-read,
+.app .tr-tbl, .app .tr-tbl thead th, .app .tr-data, .app .find-fig figcaption, .app .lc-note, .app .pw-toggle, .app .msg, .app .err, .app .tbl thead th, .app .tbl .is-yours small, .app .tbl tbody td[data-label]::before,
+.app .cov-row.is-absent .nm::after, .app .sortbar, .app .more-f, .app .more-s, .app .daily-why, .app .topic-check, .app .lc-fail, .app .paste-check, .app .lc-recent, .app .callout, .app .area { font-size: var(--t-label); }
+.app .cov-row, .app .tbl, .app .rung p, .app .pr-lead .rung p, .app .so-list li, .app .focus-why, .app .lead, .app .state-p, .app .empty-p, .app .tr-say, .app .cf-p, .app .cf-bars li, .app .plan-cf, .app .tgts li, .app .tgt,
+.app .pq-s .prow-t b, .app .mr .prow-t b, .app .more-h, .app .lc-sub, .app .sub-t, .app .focus-none, .app .pr-lead .lead-none, .app .find-p, html.in-app .dialog { font-size: var(--t-data); }
+.app .so-list .sev { letter-spacing: 0.04em; }
+.app .hint-t { font-size: var(--t-read); font-stretch: 116%; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.app .state-t, .app .empty-t, html.in-app .dialog h2 { font-size: var(--t-section); line-height: 1.2; font-weight: 600; font-stretch: 116%; letter-spacing: -0.01em; }
+.app .focus-t, .app .fix-nm, .app .prow-t b, .app .cf-t b, .app .tbl tbody th { overflow-wrap: anywhere; }
+.app .tag { height: auto; padding: 0; border-radius: 0; background: none; color: var(--ink-2); font-weight: 500; }
+.app .tag-custom { padding: 0 6px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--edge); }
+.app .chip { height: 28px; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--hair-2); }
+.app .prow-h, .app .cf-r { background: none; box-shadow: inset 0 0 0 1px var(--hair-2); border-radius: var(--r-ctl); }
+
+/* surfaces: a section is a heading with a rule, not a box */
+.app .card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
+.app .ov-cov, .app .pr-lead, .app .focus-item:first-child, .app .plan-now { background: none; box-shadow: none; }
+.app .ov, .app .pr, .app .pr-main, .app .ov-rail, .app .pr-rail, .app .ov-low, .app .plan-forms { gap: var(--s6); }
+.app .ov-head { padding: 0 0 var(--s4); }
+.app .plan-forms .card { padding: 0; }
+.app .plan-forms .card > .card-t { margin-bottom: 0; }
+.app .table-card { padding: 0; }
+.app .state-card { padding: 0; }
+.app .empty { padding: var(--s5) 0 0; border-top: 1px solid var(--hair-2); }
+.app .empty-ico { border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--edge); color: var(--ink); }
+.app .focus-list { gap: 0; }
+.app .focus-item, .app .focus-item:first-child { background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--hair); padding: var(--s5) 0; }
+.app .focus-item:first-child { border-top-color: var(--hair-2); }
+.app .focus-item:first-child .focus-rank { color: var(--ink); }
+.app .focus-rank, .app .focus-ct b, .app .plan-facts dd, .app .cf-level, .app .fig-n, .app .emh-k b { font-stretch: 125%; }
+.app .focus-t { font-stretch: 116%; }
+.app .skel { background: none; box-shadow: inset 0 0 0 1px var(--hair-2); border-radius: var(--r-ctl); }
+/* a note or a message is a line with a rule in front of it, not a box */
+.app .callout { padding: 2px 0 2px var(--s3); border-radius: 0; background: none; box-shadow: none; border-left: 2px solid var(--ink); color: var(--ink); line-height: 1.5; }
+.app .msg:not(.vh):not(:empty) { padding-left: var(--s2); border-left: 2px solid var(--ink); }
+.app .err:not(.vh):not(:empty) { padding-left: var(--s2); border-left: 2px solid var(--danger); }
+/* the few recessed boxes: a question, a failure, a list that opened */
+.app .topic-check, .app .paste-check, .app .lc-recent { border-radius: var(--r-ctl); box-shadow: none; }
+/* An opened list of problems carries difficulty words, which do not reach 4.5:1 on the well in the light theme: it stays on the ground, set off by a rule. */
+.app .more-l { padding: var(--s1) 0 0 var(--s4); border-radius: 0; background: none; box-shadow: none; border-left: 2px solid var(--hair-2); }
+.app .lc-fail { border-radius: var(--r-ctl); box-shadow: inset 3px 0 0 var(--danger); }
+.app .plan-steps a { border-radius: var(--r-ctl); }
+.app .plan-steps a .num, .app .setup-steps .num, .app .pq-n { box-shadow: inset 0 0 0 1px var(--edge); }
+/* a finished setup step is an outline; the step being done is the one filled mark */
+.app .setup-steps .is-done .num { background: none; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--edge); }
+.app .setup-steps [aria-current="step"] .num { box-shadow: none; }
+
+/* controls */
+.app .btn { min-height: var(--ctl-h); padding: 0 14px; border-radius: var(--r-ctl); font-size: var(--t-data); font-weight: 500; letter-spacing: 0; }
+.app .btn-primary { background: var(--ink); color: var(--bg); font-weight: 600; }
+.app .btn-quiet, .app .btn-line { background: none; color: var(--ink); box-shadow: inset 0 0 0 1px var(--edge); }
+.app .btn-quiet.danger { color: var(--danger); }
+.app .btn-sm, .app .cf-form .btn-sm { min-height: 32px; padding: 0 12px; font-size: var(--t-label); }
+.app .cf-form .btn { min-height: var(--ctl-h); }
+@media (hover: hover) and (pointer: fine) {
+  .app .btn-primary:hover { background: var(--ink-2); }
+  .app .btn-quiet:hover, .app .btn-line:hover, .app .icon-btn:hover, .app .side-acct:hover, .app .menu-item:hover { background: var(--well); }
+  .app .side-nav a:not([aria-current="page"]):hover { background: var(--well); color: var(--ink); }
+  .app .input:hover, .app .select:hover, .app .area:hover { border-color: var(--ink-2); }
+}
+.app .input, .app .select, .app .area { min-height: var(--ctl-h); border-radius: var(--r-ctl); background-color: transparent; font-size: var(--t-data); }
+.app .area { font-size: var(--t-label); }
+.app .select-sm { min-height: 32px; font-size: var(--t-label); background-position: calc(100% - 14px) 13px, calc(100% - 10px) 13px; color: var(--ink); }
+.app .tgts .input { min-height: 32px; }
+.app .company { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) var(--ctl-h); }
+.app .company .icon-btn { box-shadow: inset 0 0 0 1px var(--edge); }
+.app .pw-toggle { border-radius: 5px; }
+/* segmented control (Focus tabs, problem status): a frame, and the chosen segment filled with ink */
+.app .seg, .app .seg-r { padding: 2px; gap: 2px; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.app .seg button, .app .seg-r span { height: calc(var(--ctl-h) - 6px); padding: 0 var(--s3); border-radius: 5px; font-size: var(--t-label); font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.app .seg button[aria-selected="true"], .app .seg-r input:checked + span { background: var(--ink); color: var(--bg); box-shadow: none; font-weight: 600; }
+.app .seg-r input:focus-visible + span { outline-offset: 3px; }
+
+/* marks whose extent means something: an outline in --edge, a fill in ink */
+.app .tb { background: none; border-radius: var(--r-mark); }
+.app .tb i { border-radius: var(--r-mark); }
+.app .tb .tb-t, .app .cov-key i.k-gap { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.app .tb .tb-t.is-absent, .app .cov-key i.k-absent { box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; }
+.app .tb.gs { box-shadow: inset 0 0 0 1px var(--edge); }
+.app .tb .tb-k { box-shadow: 0 0 0 1px var(--bg); }
+.app .cov-key i { border-radius: var(--r-mark); }
+.app .meter, .app .bar, .app .emh-bar { border-radius: var(--r-mark); }
+.app .meter .m-bg, .app .meter .m-miss, .app .bar .b-t, .app .emh-bar .bg { fill: none; stroke: var(--edge); opacity: 1; vector-effect: non-scaling-stroke; }
+.app .out-row .bar .b-t { stroke: var(--edge); }
+.app .fix-sh { height: 6px; border-radius: var(--r-mark); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.app .fix-sb { border-radius: var(--r-mark); }
+.app .progress, .app .cf-bars .bar2 { border-radius: var(--r-mark); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.app .progress { height: 6px; }
+.app .progress i, .app .cf-bars .att, .app .cf-bars .sol, .app .cf-key i { border-radius: var(--r-mark); }
+.app .cf-bars .att, .app .cf-key i.att { background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
+.app .emh-k i { border-radius: var(--r-mark); }
+.app .tr-plot, .app .tr-scroll, .app .table-scroll { border-radius: 0; }
+/* hints: the next one is an outline, an opened one sits in the well, a locked one is dashed and says when it opens */
+.app .rung { border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+.app .rung summary { border-radius: var(--r-ctl); min-height: var(--ctl-h); font-weight: 500; }
+.app .rung[open] { background: var(--well); box-shadow: none; }
+.app .rung-n { background: none; box-shadow: inset 0 0 0 1px var(--edge); color: var(--ink); }
+.app .rung[open] .rung-n { background: var(--ink); color: var(--bg); box-shadow: none; }
+.app .rung.is-locked { box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; }
+.app .rung.is-locked summary { color: var(--ink-3); }
+.app .rung.is-locked .rung-n { box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; color: var(--ink-3); }
+.app .rung.is-locked summary .ico { opacity: 1; }
+.app .rung p { color: var(--ink); max-width: 58ch; }
+
+/* what sits outside the app's own box: the delete dialog, the message, the offline line */
+html.in-app .dialog { border: 1px solid var(--edge); border-radius: var(--r-plate); background: var(--bg); box-shadow: var(--plate-shadow); letter-spacing: 0; }
+html.in-app .dialog .btn { min-height: var(--ctl-h); border-radius: var(--r-ctl); font-size: var(--t-data); letter-spacing: 0; }
+html.in-app .dialog .btn-quiet { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
+html.in-app .dialog .input { border-radius: var(--r-ctl); background-color: transparent; }
+html.in-app .dialog .field > span, html.in-app .dialog .field > label, html.in-app .dialog .err, html.in-app .dialog .help { font-size: var(--t-label); }
+html.in-app .toast, html.in-app .offline { border-radius: var(--r-ctl); box-shadow: var(--plate-shadow); font-weight: 500; }
+html.in-app .offline { background: var(--ink); color: var(--bg); }
+html.in-app .toast-b, html.in-app .toast-x { border-radius: 5px; }
+html.in-app .toast-b { font-weight: 600; }
+
+@media (max-width: 1180px) {
+  .app main { padding: var(--s6) var(--s5) 96px; }
+  .app .plan-steps a { box-shadow: inset 0 0 0 1px var(--edge); }
+}
+/* phone: the side nav is the tab bar. Controls are 44 px high; a small button keeps its size and gets a wider hit area. */
+@media (max-width: 734px) {
+  .app .shell > .side { padding: 0 var(--s2) env(safe-area-inset-bottom); gap: 0; border-right: 0; border-top: 1px solid var(--hair-2); background: var(--bg); -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .app .side-nav a { flex: 1 1 0; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: center; row-gap: 6px; min-height: 56px; padding: 0 2px; border-radius: 0; }
+  .app .side-nav a b { font-size: 11px; }
+  .app .side-foot { gap: 0; padding: 0; border: 0; }
+  .app .side-foot .side-acct { padding: var(--s2); margin: 0; }
+  .app .side-foot .icon-btn { width: 44px; height: 44px; box-shadow: none; }
+  .app .menu { left: auto; right: 0; }
+  .app main { padding: var(--s5) var(--s4) calc(96px + env(safe-area-inset-bottom)); }
+  .app .top, .app #overview .top { margin-bottom: var(--s5); }
+  .app .ov, .app .pr, .app .pr-main, .app .ov-rail, .app .pr-rail, .app .ov-low, .app .plan-forms { gap: var(--s6) var(--s4); }
+  .app .plan-forms .card { padding: 0; }
+  .app .empty { padding: var(--s5) 0 0; }
+  .app .input, .app .select, .app .area, html.in-app .dialog .input { font-size: 16px; }
+  .app .select-sm { min-height: 44px; background-position: calc(100% - 14px) 19px, calc(100% - 10px) 19px; }
+  .app .tgts .input { min-height: 44px; }
+  .app .tgts li { grid-template-columns: minmax(0, 1fr) 72px 64px; }
+  .app .company { grid-template-columns: minmax(0, 1fr) var(--ctl-h); }
+  .app .more-l { padding: var(--s1) 0 0 var(--s3); }
+  .app .btn-sm { position: relative; }
+  .app .btn-sm:not([aria-busy="true"])::after { content: ""; position: absolute; inset: -6px 0; }
+  .app .focus-item, .app .focus-item:first-child { padding: var(--s5) 0; }
+  .app .table-card { padding: 0; }
+  html.in-app .toast-b, html.in-app .toast-x { min-width: 44px; min-height: 44px; }
+}

@@ -2251,6 +2251,10 @@ paintTheme();
 function hint(on) { try { if (on) localStorage.setItem("prepgap-session", "1"); else localStorage.removeItem("prepgap-session"); } catch (e) {} }
 function showView(name) {
   root.classList.toggle("has-session", name === "boot");
+  // The app's own palette and typeface (tokens.css, html.in-app) apply only while the app is on screen, set in the
+  // same task as the app is shown; the landing page and the loader never see them.
+  root.classList.toggle("in-app", name === "app");
+  paintTheme();
   $("landing").hidden = name !== "landing";
   $("appView").hidden = name !== "app";
   $("skip").href = name === "app" ? "#main" : "#landMain";

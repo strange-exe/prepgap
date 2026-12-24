@@ -93,6 +93,17 @@ class WebTest(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertEqual(r.content[:4], b"wOF2")
         self.assertIn("SIL Open Font License", self.c.get("/fonts/OFL.txt").text)
+        # The signed-in app's typeface is served the same way, with its own licence file beside it.
+        self.assertIn('url("/fonts/ArchivoVariable.woff2")', page)
+        r = self.c.get("/fonts/ArchivoVariable.woff2")
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.content[:4], b"wOF2")
+        self.assertEqual(r.headers["x-content-type-options"], "nosniff")
+        self.assertIn("content-security-policy", r.headers)
+        licence = self.c.get("/fonts/OFL-Archivo.txt").text
+        self.assertIn("SIL Open Font License", licence)
+        self.assertIn("Archivo Project Authors", licence)
+        self.assertNotRegex(page, r'url\((?!"/fonts/)')                    # no font, and nothing else, from another host
         self.assertEqual(self.c.get("/fonts/../index.html").status_code, 404)
 
     def test_old_label_urls_are_gone(self):
@@ -689,7 +700,7 @@ class WebTest(unittest.TestCase):
         self.assertIn("your goal today (an estimate)", js)
         self.assertIn("if (rep.has_skills) loadHistory();", js)             # asked for again after every report
         css = self.c.get("/static/app.css").text
-        rules = css[css.index("/* Progress over time."):]
+        rules = css[css.index("/* Progress over time."):css.index("/* ================= Instrument:")]   # the identity section after it is checked in test_app_tokens
         self.assertNotRegex(rules, r"#[0-9a-fA-F]{3,8}\b|rgba?\(")          # colours come from tokens.css only
         self.assertNotIn("transition", rules)                               # nothing moves, so reduced motion has nothing to switch off
         self.assertNotIn("animation", rules)
