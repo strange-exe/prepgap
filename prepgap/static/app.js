@@ -750,12 +750,14 @@ function sinceSplit(c) {
 // map:end
 // nav:begin -- the figure beside each page in the side rail. Pure numbers and words, no page: tests/nav_harness.js runs
 // this block under node (with the words and map blocks, for plural and histFits).
-// navCounts({rep, fix, hist, covered, total}) -> {overview, focus, practice, plan}: null means "say nothing". Each figure
+// navCounts({rep, short, hist, covered, total}) -> {overview, focus, practice, plan}: null means "say nothing". Each figure
 // is one the page itself shows, taken from the report and the history already loaded; nothing is asked for again.
 // - overview {n, from}: target problems added since the first saved day, only where Overview draws its signal run
 //   (the same test as scaleRuns: a history that fits the report, two saved days or more, and a rise).
-// - focus "6 to fix": the topics of Fix first. practice "1 of 18": today's problem among the picks.
+// - focus "12 under target": the goal's topics still under target (Fix first shows at most six of them, so its length is
+//   not the count). practice "1 of 18": today's problem among the picks, "only one" as the page says for one pick.
 // - plan "21 topics": the goal's topics. A goal exists before the first import, so this one needs no counts.
+// With the example data saved, only the goal is the person's: the other figures are not shown at all.
 // `hist` is the history reply, or null while it is loading or after it failed.
 function navCounts(m) {
   const none = {overview: null, focus: null, practice: null, plan: null};
@@ -763,11 +765,12 @@ function navCounts(m) {
   if (!rep) return none;
   const gaps = Array.isArray(rep.gaps) ? rep.gaps.length : 0;
   const out = Object.assign({}, none, {plan: gaps ? plural(gaps, "topic", "topics") : null});
-  if (!rep.has_skills) return out;
-  const fix = Array.isArray(m.fix) ? m.fix.length : 0;
-  if (fix) out.focus = `${fix} to fix`;
+  if (!rep.has_skills || rep.example_data) return out;
+  const short = Number.isInteger(m.short) ? m.short : 0;
+  if (short > 0) out.focus = `${short} under target`;
   const picks = (Array.isArray(rep.practice) ? rep.practice : []).reduce((a, t) => a + (t && Array.isArray(t.problems) ? t.problems.length : 0), 0);
-  if (picks) out.practice = `1 of ${picks}`;
+  if (picks > 1) out.practice = `1 of ${picks}`;
+  else if (picks === 1) out.practice = "only one";
   const h = m.hist, c = h && h.change;
   if (c && c.covered > 0 && histFits(h, m.covered, m.total) && h.points.length >= 2) out.overview = {n: c.covered, from: c.from};
   return out;
@@ -1178,7 +1181,7 @@ const NAV_PAGES = ["overview", "focus", "practice", "plan"];
 function paintNav() {
   const ready = state === "ready" && view;
   const rows = ready ? view.rows : [];
-  const n = ready ? navCounts({rep: view.rep, fix: view.fix, hist: histState === "ready" ? hist : null, covered: sum(rows, r => r.cov), total: sum(rows, r => r.target)}) : navCounts(null);
+  const n = ready ? navCounts({rep: view.rep, short: rows.filter(r => r.left > 0).length, hist: histState === "ready" ? hist : null, covered: sum(rows, r => r.cov), total: sum(rows, r => r.target)}) : navCounts(null);
   for (const id of NAV_PAGES) {
     const box = $("navCt-" + id), v = n[id];
     if (!v) { box.hidden = true; box.replaceChildren(); continue; }

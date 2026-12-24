@@ -14,26 +14,25 @@ const part = name => {
 };
 const n = new Function(`"use strict";\n${part("words")}\n${part("map")}\n${part("nav")}\nreturn {navCounts};`)();
 
-// The example of the brief: 21 goal topics, 6 in Fix first, 18 picks (the first is today's problem), 146 of 348 covered.
+// The example of the brief: 21 goal topics, 12 of them short of target (Fix first shows six), 18 picks (the first is today's problem), 146 of 348 covered.
 const topics = k => Array.from({length: k}, (_, i) => ({topic: "T" + i}));
 const picks = sizes => sizes.map((k, i) => ({topic: "P" + i, problems: Array.from({length: k}, (_, j) => ({slug: `p${i}-${j}`}))}));
 const REP = {has_skills: true, gaps: topics(21), practice: picks([5, 5, 4, 4])};
-const FIX = topics(6);
 const HIST = {target_total: 348, points: [{day: "2026-12-03", covered: 109}, {day: "2026-12-10", covered: 130}, {day: "2026-12-24", covered: 146}],
   change: {from: "2026-12-03", covered: 37}};
-const at = over => n.navCounts(Object.assign({rep: REP, fix: FIX, hist: HIST, covered: 146, total: 348}, over));
+const at = over => n.navCounts(Object.assign({rep: REP, short: 12, hist: HIST, covered: 146, total: 348}, over));
 
 const cases = [
   ["no report: nothing at all", () => {
-    for (const m of [null, undefined, {}, {rep: null, fix: FIX, hist: HIST}]) assert.deepEqual(n.navCounts(m), {overview: null, focus: null, practice: null, plan: null});
+    for (const m of [null, undefined, {}, {rep: null, short: 12, hist: HIST}]) assert.deepEqual(n.navCounts(m), {overview: null, focus: null, practice: null, plan: null});
   }],
   ["the example reads as the pages do", () => {
-    assert.deepEqual(at({}), {overview: {n: 37, from: "2026-12-03"}, focus: "6 to fix", practice: "1 of 18", plan: "21 topics"});
+    assert.deepEqual(at({}), {overview: {n: 37, from: "2026-12-03"}, focus: "12 under target", practice: "1 of 18", plan: "21 topics"});
   }],
   ["a report without history yet (loading or failed): no Overview figure, the rest stand", () => {
     const r = at({hist: null});
     assert.equal(r.overview, null);
-    assert.deepEqual([r.focus, r.practice, r.plan], ["6 to fix", "1 of 18", "21 topics"]);
+    assert.deepEqual([r.focus, r.practice, r.plan], ["12 under target", "1 of 18", "21 topics"]);
   }],
   ["one saved day: no change to speak of", () => {
     assert.equal(at({hist: {target_total: 348, points: [{day: "2026-12-24", covered: 146}], change: null}}).overview, null);
@@ -53,13 +52,21 @@ const cases = [
     assert.deepEqual(at({hist: h}).overview, {n: 1, from: "2026-12-23"});
   }],
   ["every target met: Focus says nothing", () => {
-    assert.equal(at({fix: []}).focus, null);
-    assert.equal(at({fix: undefined}).focus, null);
+    assert.equal(at({short: 0}).focus, null);
+    assert.equal(at({short: undefined}).focus, null);
   }],
-  ["no picks: Practice says nothing; one pick reads 1 of 1", () => {
+  ["Focus counts every topic short of target, not the six Fix first shows", () => {
+    assert.equal(at({short: 1}).focus, "1 under target");
+    assert.equal(at({short: 20}).focus, "20 under target");
+  }],
+  ["the example data is not the person's: only the goal is shown", () => {
+    assert.deepEqual(at({rep: Object.assign({}, REP, {example_data: true})}), {overview: null, focus: null, practice: null, plan: "21 topics"});
+  }],
+  ["no picks: Practice says nothing; one pick reads only one, as the Practice page does", () => {
     assert.equal(at({rep: Object.assign({}, REP, {practice: []})}).practice, null);
     assert.equal(at({rep: Object.assign({}, REP, {practice: picks([0, 0])})}).practice, null);
-    assert.equal(at({rep: Object.assign({}, REP, {practice: picks([0, 1])})}).practice, "1 of 1");
+    assert.equal(at({rep: Object.assign({}, REP, {practice: picks([0, 1])})}).practice, "only one");
+    assert.equal(at({rep: Object.assign({}, REP, {practice: picks([1, 1])})}).practice, "1 of 2");
   }],
   ["Your plan: 21 topics, 1 topic, none", () => {
     assert.equal(at({}).plan, "21 topics");

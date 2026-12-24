@@ -1196,7 +1196,8 @@ html.in-app .toast-b { font-weight: 600; }
   .app .side-foot { position: static; margin: 0; padding: 0; border: 0; gap: 0; }
   .app .side-foot .side-acct { flex: 1; flex-direction: column; justify-content: center; gap: 6px; min-height: 60px; padding: 0 2px; border-radius: 0; }
   .app .side-foot .side-acct[aria-expanded="true"] { background: none; }
-  .app .side-foot .side-acct .avatar { width: 20px; height: 20px; font-size: var(--t-label); }
+  /* Drawn at 20 px but laid out as the 12 px marks of the other tabs, so all five labels share one line. */
+  .app .side-foot .side-acct .avatar { width: 20px; height: 20px; margin-block: -4px; font-size: var(--t-label); }
   .app .side-foot .side-acct .side-user { display: block; position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .app .acct-l { display: block; font-size: var(--t-label); font-weight: 500; line-height: 1.35; color: var(--ink-2); white-space: nowrap; }
   .app .side-acct[aria-expanded="true"] .acct-l { color: var(--ink); font-weight: 650; }
