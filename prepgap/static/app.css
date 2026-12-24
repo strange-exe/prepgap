@@ -12,7 +12,6 @@
 .top-meta { font-size: 12.5px; color: var(--ink-3); }
 .lead { color: var(--ink-2); font-size: 14px; max-width: 68ch; margin-bottom: 18px; }
 .sub-t { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
-.pad { padding: 16px 4px 0; }
 
 
 /* Focus (list styles live in ui.css) */
@@ -57,7 +56,6 @@
 .plan-facts dt { font-size: 12px; color: var(--ink-3); }
 .plan-facts dd { font-size: 24px; font-weight: 600; letter-spacing: -0.03em; line-height: 1.15; }
 .plan-facts .is-gap { color: var(--acc); }
-.plan-now .cov-foot2 { margin-top: 16px; }
 .plan-steps { position: sticky; top: 30px; }
 .plan-steps ol { display: grid; gap: 2px; }
 .plan-steps a { display: flex; align-items: center; gap: 10px; padding: 8px 10px; border-radius: 9px; color: var(--ink-2); font-weight: 500; }
@@ -125,48 +123,24 @@
 .app.pg { font-size: 14px; }
 .app .cov-row { font-size: 13.5px; height: 28px; }
 .app .cov-g, .app .tag, .app .side-nav a small, .app .side-user small { font-size: 12px; }
-.app .note, .app .fix-why, .app .card-a, .app .fig-s, .app .cov-ends, .app .emh-k span, .app .help { font-size: 13px; }
+.app .note, .app .fix-why, .app .card-a, .app .fig-s, .app .emh-k span, .app .help { font-size: 13px; }
 .app .rung p { font-size: 13.5px; }
 .app .tbl { font-size: 13.5px; }
 .app .tbl thead th { font-size: 12.5px; }
 .app .tbl .tb { min-width: 140px; }
 .app .top-meta { font-size: 13px; }
-/* Focus rows: reason, count and action on one grid */
-.app .focus-item { grid-template-columns: 36px minmax(0, 1fr) 292px; padding: 18px 22px; align-items: center; }
-.app .focus-rank { align-self: start; padding-top: 2px; }
-/* the list keeps a reading width, so a row's figure stays next to its reason on a wide window */
-.app #focus > * { max-width: 1040px; }   /* the tabs end where the list ends */
-.app .focus-side { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; row-gap: 8px; justify-items: stretch; }
-.app .focus-side .tb { grid-column: 1; grid-row: 2; }
-.app .focus-side .btn { grid-column: 2; grid-row: 1 / span 2; }
 /* one quiet fade on area change, and bars that fill once on first paint */
 html.motion .app .view:not([hidden]) { animation: view-in 150ms ease-out; }
 @keyframes view-in { from { opacity: 0; } }
 html.motion .app .tb-f, html.motion .app .meter .m-cov { animation: bar-in 700ms var(--ease-out) backwards; }
 html.motion .app .meter .m-cov { transform-box: fill-box; transform-origin: left center; }
 @keyframes bar-in { from { transform: scaleX(0); } }
-@media (max-width: 734px) {
-  .app .focus-item { grid-template-columns: 28px minmax(0, 1fr); align-items: start; }
-  .app .focus-side { grid-column: 2; }
-}
 .app .cov-row { grid-template-columns: minmax(0, 156px) minmax(30px, 1fr) 60px; }
-.plan-now .cov-ends { flex-direction: column; gap: 2px; }
 .plan-steps a { white-space: nowrap; }
 
 /* Round 3: three levels of elevation. Ground, panel, and one raised card per area. */
-.app .pr-lead, .app .focus-item:first-child, .app .plan-now { background: var(--card-hi); box-shadow: var(--shadow-hi); }
 #overview .top { margin-bottom: 10px; }
 #overview .top-t { font-size: 13px; font-weight: 550; letter-spacing: 0; color: var(--ink-2); }
-
-/* Focus: share of what is missing */
-.app .focus-side { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; row-gap: 6px; justify-items: stretch; }
-.app .focus-side .focus-ct { grid-column: 1; grid-row: 1; }
-.app .focus-side .tb { grid-column: 1; grid-row: 2; }
-.app .focus-side .gs-l { grid-column: 1; grid-row: 3; }
-.app .focus-side .btn { grid-column: 2; grid-row: 1 / span 3; }
-.app .focus-item:first-child { padding: 24px 22px; }
-.app .focus-item:first-child .focus-t { font-size: 20px; letter-spacing: -0.022em; }
-.app .focus-item:first-child .focus-ct b { font-size: 34px; }
 
 /* Practice: one lead problem, then a short queue */
 .pr-main { display: grid; gap: 20px; min-width: 0; }
@@ -332,7 +306,6 @@ html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 .more > div { display: grid; gap: 8px; padding: 6px 0 4px 14px; line-height: 1.5; max-width: 68ch; }
 .more b { color: var(--ink); font-weight: 600; }
 .card > .more { margin-top: 12px; }
-#panel-all > .more { padding: 10px 4px 0; }
 
 /* Overview: live pieces */
 .cov-row.is-absent .nm::after { content: " \00b7  not in your paste"; color: var(--ink-3); font-size: 11.5px; }
@@ -362,7 +335,6 @@ html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 .tbl .st-absent { color: var(--acc); font-weight: 600; }
 .sortbar { display: none; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 13px; color: var(--ink-2); }
 .focus-none { color: var(--ink-2); font-size: 14px; }
-.app .focus-side .btn { white-space: nowrap; }
 
 /* Practice */
 .seg-r { display: inline-flex; padding: 3px; border-radius: 11px; background: var(--well); gap: 2px; }
@@ -679,9 +651,9 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .top-meta { font-size: var(--t-label); color: var(--ink-3); overflow-wrap: anywhere; min-width: 0; }
 
 /* type: nothing in the app is smaller than 13 px */
-.app .cov-g, .app .tag, .app .note, .app .fix-why, .app .fix-rank, .app .fix-ct, .app .fix-ct small, .app .card-a, .app .cov-ends, .app .cov-key, .app .emh-k span, .app .help,
-.app .field small, .app .field > span, .app .field > label, .app .label, .app .chip, .app .focus-ct span, .app .gs-l, .app .prow-t small, .app .prow-h, .app .cf-id, .app .cf-t small, .app .cf-r,
-.app .st, .app .solved small, .app .plan-facts dt, .app .plan-steps a .num, .app .pq-n, .app .so-list .sev, .app .rung-go, .app .rung-n, .app .rung summary small, .app .pq-g, .app .pq-g b, .app .pq-also, .app .pq-none,
+.app .cov-g, .app .tag, .app .note, .app .fix-why, .app .fix-rank, .app .fix-ct, .app .fix-ct small, .app .card-a, .app .cov-key, .app .emh-k span, .app .help,
+.app .field small, .app .field > span, .app .field > label, .app .label, .app .prow-t small, .app .prow-h, .app .cf-id, .app .cf-t small, .app .cf-r,
+.app .st, .app .solved small, .app .plan-facts dt, .app .pq-n, .app .so-list .sev, .app .rung-go, .app .rung-n, .app .rung summary small, .app .pq-g, .app .pq-g b, .app .pq-also, .app .pq-none,
 .app .pq-l, .app .cf-res h4, .app .cf-bars .nums, .app .cf-key, .app .cf-sh, .app .tgts .tw, .app .tgts .tg-fb, .app .tag-custom, .app .saved, .app .setup-steps, .app .setup-steps .num,
 .app .find-fig figcaption, .app .lc-note, .app .pw-toggle, .app .msg, .app .err, .app .tbl thead th, .app .tbl .is-yours small, .app .tbl tbody td[data-label]::before,
 .app .cov-row.is-absent .nm::after, .app .sortbar, .app .more-f, .app .more-s, .app .daily-why, .app .topic-check, .app .lc-fail, .app .paste-check, .app .lc-recent, .app .callout, .app .area { font-size: var(--t-label); }
@@ -693,12 +665,10 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .focus-t, .app .fix-nm, .app .prow-t b, .app .cf-t b, .app .tbl tbody th { overflow-wrap: anywhere; }
 .app .tag { height: auto; padding: 0; border-radius: 0; background: none; color: var(--ink-2); font-weight: 500; }
 .app .tag-custom { padding: 0 6px; border-radius: 4px; box-shadow: inset 0 0 0 1px var(--edge); }
-.app .chip { height: 28px; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--hair-2); }
 .app .prow-h, .app .cf-r { background: none; box-shadow: inset 0 0 0 1px var(--hair-2); border-radius: var(--r-ctl); }
 
 /* surfaces: a section is a heading with a rule, not a box */
 .app .card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
-.app .pr-lead, .app .focus-item:first-child, .app .plan-now { background: none; box-shadow: none; }
 .app .plan-forms { gap: var(--s6); }
 .app .plan-forms .card { padding: 0; }
 .app .plan-forms .card > .card-t { margin-bottom: 0; }
@@ -706,27 +676,18 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .state-card { padding: 0; }
 .app .empty { padding: var(--s5) 0 0; border-top: 1px solid var(--hair-2); }
 .app .empty-ico { border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--edge); color: var(--ink); }
-.app .focus-list { gap: 0; }
-.app .focus-item, .app .focus-item:first-child { background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--hair); padding: var(--s5) 0; }
-.app .focus-item:first-child { border-top-color: var(--hair-2); }
-.app .focus-item:first-child .focus-rank { color: var(--ink); }
-.app .focus-rank, .app .focus-ct b, .app .plan-facts dd, .app .cf-level, .app .emh-k b { font-stretch: 125%; }
-.app .focus-t { font-stretch: 116%; }
+.app .cf-level, .app .emh-k b { font-stretch: 125%; }
 .app .skel { background: none; box-shadow: inset 0 0 0 1px var(--hair-2); border-radius: var(--r-ctl); }
 /* a note or a message is a line with a rule in front of it, not a box */
 .app .callout { padding: 2px 0 2px var(--s3); border-radius: 0; background: none; box-shadow: none; border-left: 2px solid var(--ink); color: var(--ink); line-height: 1.5; }
 .app .msg:not(.vh):not(:empty) { padding-left: var(--s2); border-left: 2px solid var(--ink); }
-.app .err:not(.vh):not(:empty) { padding-left: var(--s2); border-left: 2px solid var(--danger); }
+/* an error keeps its own mark, the ringed "!" it has everywhere (the delete dialog too), so it gets no rule as well */
 /* the few recessed boxes: a question, a failure, a list that opened */
 .app .topic-check, .app .paste-check, .app .lc-recent { border-radius: var(--r-ctl); box-shadow: none; }
 /* An opened list of problems carries difficulty words, which do not reach 4.5:1 on the well in the light theme: it stays on the ground, set off by a rule. */
 .app .more-l { padding: var(--s1) 0 0 var(--s4); border-radius: 0; background: none; box-shadow: none; border-left: 2px solid var(--hair-2); }
 .app .lc-fail { border-radius: var(--r-ctl); box-shadow: inset 3px 0 0 var(--danger); }
-.app .plan-steps a { border-radius: var(--r-ctl); }
-.app .plan-steps a .num, .app .setup-steps .num, .app .pq-n { box-shadow: inset 0 0 0 1px var(--edge); }
-/* a finished setup step is an outline; the step being done is the one filled mark */
-.app .setup-steps .is-done .num { background: none; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--edge); }
-.app .setup-steps [aria-current="step"] .num { box-shadow: none; }
+.app .pq-n { box-shadow: inset 0 0 0 1px var(--edge); }
 
 /* controls */
 .app .btn { min-height: var(--ctl-h); padding: 0 14px; border-radius: var(--r-ctl); font-size: var(--t-data); font-weight: 500; letter-spacing: 0; }
@@ -1092,6 +1053,105 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
   .app .rung summary .rung-lock { display: block; white-space: normal; }
 }
 
+/* ---- Focus: two underlined tabs, ranked rows on hairlines, the table of every topic ---- */
+.app #focus > * { max-width: 1040px; }
+.app #focus .top { display: block; margin-bottom: var(--s5); }
+.app #focus .top-a { margin-top: var(--s5); border-bottom: 1px solid var(--hair-2); }
+.app #focus .seg { display: flex; gap: var(--s5); padding: 0; border-radius: 0; box-shadow: none; }
+.app #focus .seg button { height: 44px; margin-bottom: -1px; padding: 0 2px; border-radius: 0; border-bottom: 2px solid transparent; background: none; box-shadow: none; font-size: var(--t-data); font-weight: 500; color: var(--ink-2); }
+.app #focus .seg button[aria-selected="true"] { background: none; color: var(--ink); border-bottom-color: var(--ink); font-weight: 600; }
+.app #focus .seg button:focus-visible { outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) { .app #focus .seg button:hover { color: var(--ink); } }
+.app .lead { margin-bottom: var(--s4); color: var(--ink-2); }
+.app .focus-list { gap: 0; }
+.app .focus-item { grid-template-columns: 48px minmax(0, 1fr) minmax(0, 300px); column-gap: var(--s4); row-gap: var(--s3); align-items: start; padding: var(--s5) 0; background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--hair); }
+.app .focus-item:first-child { border-top-color: var(--hair-2); }
+.app .focus-rank { font-size: var(--t-title); line-height: 1; font-weight: 600; font-stretch: 125%; letter-spacing: 0; color: var(--ink-3); }
+.app .focus-item:first-child .focus-rank { color: var(--ink); }
+.app .focus-t { font-size: var(--t-section); line-height: 1.2; font-weight: 600; font-stretch: 116%; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+.app .focus-why { margin-top: var(--s1); max-width: 60ch; color: var(--ink-2); }
+.app .focus-more { margin-top: var(--s1); }
+.app .focus-more > div { display: grid; gap: var(--s2); }
+.app .focus-grp { max-width: 340px; border-bottom: 1px solid var(--hair); }
+.app .focus-grp li { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); padding: 6px 0; border-top: 1px solid var(--hair); }
+.app .focus-grp li > :first-child { min-width: 0; overflow-wrap: anywhere; }
+.app .focus-grp .num { flex: none; color: var(--ink); font-weight: 500; }
+.app .focus-side { grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--s4); row-gap: var(--s2); align-items: center; justify-items: stretch; }
+.app .focus-side .focus-ct { grid-column: 1; grid-row: 1; display: block; text-align: right; font-size: var(--t-label); line-height: 1.2; color: var(--ink-2); }
+.app .focus-ct b { margin-right: 2px; font-size: var(--t-section); line-height: 1; font-weight: 600; font-stretch: 125%; letter-spacing: 0; color: var(--ink); }
+.app .focus-sh { white-space: nowrap; }
+.app .focus-side .tb { grid-column: 1; grid-row: 2; height: 6px; }
+.app .focus-side .btn { grid-column: 2; grid-row: 1 / span 2; min-height: var(--ctl-h); padding: 0 14px; font-size: var(--t-data); white-space: nowrap; }
+.app .fc-foot { display: grid; gap: var(--s1); margin-top: var(--s5); padding-top: var(--s4); border-top: 1px solid var(--hair-2); }
+.app .fc-foot .note a, .app .help a { color: var(--ink); }
+.app .sortbar { margin-bottom: var(--s3); }
+.app .table-card { padding: 0; }
+.app .tbl { font-size: var(--t-data); font-variant-numeric: tabular-nums; }
+.app .tbl th, .app .tbl td { height: 44px; padding: 0 var(--s3); }
+.app .tbl thead th { padding: 0; color: var(--ink-3); }
+.app #topicTable thead th { border-bottom: 1px solid var(--hair-2); }   /* a rule under the headings, not the edge of a control */
+.app .tbl thead th:last-child { padding: 0 0 0 var(--s3); }
+.app .tbl thead button { min-height: 44px; padding: 0 var(--s3); border-radius: 4px; }
+.app .tbl tbody tr:first-child th, .app .tbl tbody tr:first-child td { border-top: 0; }
+.app .tbl tr > :first-child, .app .tbl thead th:first-child button { padding-left: 0; }
+.app .tbl tr > :last-child { padding-right: 0; }
+.app .tbl tbody th { font-weight: 500; white-space: normal; min-width: 150px; }
+.app .tbl tbody th a { text-decoration-color: var(--edge); }
+.app .tbl .st-gap, .app .tbl .st-absent { color: var(--ink); font-weight: 600; }
+@media (hover: hover) and (pointer: fine) { .app .tbl thead button:hover { background: none; text-decoration: underline; text-underline-offset: 3px; } }
+
+/* ---- Your plan: the sections down the middle, the reading beside them, the two setup steps ---- */
+.app .plan { grid-template-columns: 168px minmax(0, 640px) minmax(220px, 1fr); gap: var(--s6); }
+.app .plan-steps a { gap: var(--s3); min-height: var(--ctl-h); padding: 0 var(--s2); border-radius: var(--r-ctl); font-size: var(--t-data); color: var(--ink-2); }
+.app .plan-steps a .num { width: auto; height: auto; min-width: 1ch; border-radius: 0; box-shadow: none; font-size: var(--t-label); font-weight: 500; color: var(--ink-3); }
+.app .plan-side { max-width: 300px; }
+.app .pn-fig { display: grid; gap: var(--s1); margin-bottom: var(--s4); }
+.app .pn-fig b { font-size: var(--t-display); line-height: 1; font-weight: 600; font-stretch: 125%; letter-spacing: -0.02em; color: var(--ink); }
+.app .pn-fig > span, .app .pn-miss { font-size: var(--t-label); color: var(--ink-2); }
+.app .pn-miss { margin-top: var(--s2); }
+.app .pn-miss b { color: var(--ink); font-weight: 600; }
+.app .plan-facts { display: block; margin-top: var(--s4); padding-top: 0; border-top: 1px solid var(--hair-2); }
+.app .plan-facts > div { display: flex; align-items: baseline; justify-content: space-between; gap: var(--s4); padding: var(--s2) 0; border-bottom: 1px solid var(--hair); }
+.app .plan-facts dt { font-size: var(--t-label); color: var(--ink-2); }
+.app .plan-facts dd { font-size: var(--t-data); line-height: 1.3; font-weight: 600; letter-spacing: 0; color: var(--ink); }
+.app .plan-now .cov-foot2 { margin-top: var(--s3); }
+.app .plan-forms .card > .fold { margin-top: calc(-1 * var(--s2)); }
+.app .plan-forms .fold > div, .app .fc-foot .fold > div { display: grid; gap: var(--s2); }
+.app .tgts li { border-top-color: var(--hair); }
+.app .btn-quiet.danger { box-shadow: inset 0 0 0 1px var(--danger); }
+/* first run: two steps in a line; the one being done is in ink with a filled square */
+.app .setup-steps { align-items: center; gap: var(--s2) var(--s4); padding: 0 0 var(--s2); color: var(--ink-3); }
+.app .setup-steps li { gap: var(--s2); font-weight: 500; }
+.app .setup-steps li::before { content: ""; flex: none; width: 10px; height: 10px; border: 1px solid var(--edge); border-radius: var(--r-mark); }
+.app .setup-steps li + li { padding-left: var(--s4); border-left: 1px solid var(--hair-2); }
+.app .setup-steps .num, .app .setup-steps .is-done .num, .app .setup-steps [aria-current="step"] .num { width: auto; height: auto; border-radius: 0; background: none; box-shadow: none; color: inherit; font-size: inherit; font-weight: inherit; }
+.app .setup-steps [aria-current="step"] { color: var(--ink); font-weight: 600; }
+.app .setup-steps [aria-current="step"]::before { background: var(--ink); border-color: var(--ink); }
+.app .plan.is-setup { grid-template-columns: minmax(0, 720px); }
+@media (max-width: 1180px) {
+  .app .plan, .app .plan.is-setup { grid-template-columns: minmax(0, 1fr); }
+  .app .plan-side { max-width: 420px; }
+  .app .plan-steps ol { gap: 0 var(--s4); }
+  .app .plan-steps a { padding: 0; box-shadow: none; text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 4px; }
+}
+@media (max-width: 960px) {
+  .app .focus-item { grid-template-columns: 40px minmax(0, 1fr); }
+  .app .focus-side { grid-column: 2; max-width: 420px; }
+  .app .focus-side .focus-ct { text-align: left; }
+}
+@media (max-width: 734px) {
+  .app #focus .top-a { margin-top: var(--s4); }
+  .app .focus-item { grid-template-columns: 32px minmax(0, 1fr); column-gap: var(--s3); }
+  .app .focus-side .btn { min-height: 44px; }
+  .app .focus-more > summary, .app .fc-foot .fold > summary, .app .plan .fold > summary, .app .plan .more summary { min-height: 44px; }
+  .app .plan-steps a { min-height: 44px; }
+  .app .plan-side { max-width: none; }
+  .app .tbl th, .app .tbl td { height: auto; }
+  .app .tbl tbody tr { padding: var(--s3) 0; }
+  .app .tbl tbody th { min-width: 0; }
+  .app .setup-steps li + li { padding-left: 0; border-left: 0; }
+}
+
 /* what sits outside the app's own box: the delete dialog, the message, the offline line */
 html.in-app .dialog { border: 1px solid var(--edge); border-radius: var(--r-plate); background: var(--bg); box-shadow: var(--plate-shadow); letter-spacing: 0; }
 html.in-app .dialog .btn { min-height: var(--ctl-h); border-radius: var(--r-ctl); font-size: var(--t-data); letter-spacing: 0; }
@@ -1105,7 +1165,6 @@ html.in-app .toast-b { font-weight: 600; }
 
 @media (max-width: 1180px) {
   .app main { padding: var(--s6) var(--s5) 96px; }
-  .app .plan-steps a { box-shadow: inset 0 0 0 1px var(--edge); }
 }
 /* phone: the side nav is the tab bar. Controls are 44 px high; a small button keeps its size and gets a wider hit area. */
 @media (max-width: 734px) {
@@ -1129,7 +1188,6 @@ html.in-app .toast-b { font-weight: 600; }
   .app .more-l { padding: var(--s1) 0 0 var(--s3); }
   .app .btn-sm { position: relative; }
   .app .btn-sm:not([aria-busy="true"])::after { content: ""; position: absolute; inset: -6px 0; }
-  .app .focus-item, .app .focus-item:first-child { padding: var(--s5) 0; }
   .app .table-card { padding: 0; }
   html.in-app .toast-b, html.in-app .toast-x { min-width: 44px; min-height: 44px; }
 }

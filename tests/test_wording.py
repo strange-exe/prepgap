@@ -321,7 +321,7 @@ class CountedSentencesTest(unittest.TestCase):
         done = subprocess.run([NODE, str(pathlib.Path(__file__).parent / "words_harness.js")], capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         results = json.loads(done.stdout)
-        self.assertGreaterEqual(len(results), 8)
+        self.assertGreaterEqual(len(results), 9)
         for case in results:
             with self.subTest(case["name"]):
                 self.assertTrue(case["ok"], case.get("error"))
@@ -329,7 +329,7 @@ class CountedSentencesTest(unittest.TestCase):
     def test_the_page_uses_the_tested_builders(self):
         js = (STATIC / "app.js").read_text(encoding="utf-8")
         for call in ("findingTail(zero, true)", "findingTail(short, false)", "covCaption({covered, total,", "moreToTarget(m.solved, m.target, m.left)",
-                     "restOutside(rest.length,", "notInThisPaste(p.missing_goal_topics)"):
+                     "restOutside(rest.length,", "notInThisPaste(p.missing_goal_topics)", "return fixLine({single: f.group.length === 1,"):
             self.assertIn(call, js)
         for old in ('"topic has" : "topics have"', "more reach the target.`", "solved between them. ` :", "count as 0.` :"):
             self.assertNotIn(old, js)

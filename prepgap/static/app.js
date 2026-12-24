@@ -83,6 +83,14 @@ const restOutside = (topics, solved) => topics === 1 ? `And 1 more topic with ${
 const notInThisPaste = n => n === 1 ? "1 goal topic was missing from what was saved that day and counts as 0." : `${n} goal topics were missing from what was saved that day and count as 0.`;
 // Where to go when every target is met. More weeks would not help: targets only shrink at 8 weeks or fewer.
 const RAISE = "To see more, raise a target or add company topics in Your plan.";
+// The short reason a topic is in Fix first. `single`: its slot holds one topic. `absent`: how many of the slot's topics
+// the saved counts do not list, and `where` says which: "not listed by LeetCode" or "not in your paste". Such a
+// topic is counted as 0, and the line says so instead of leaving it to look like a measured zero.
+function fixLine({single, weight, solved, target, left, absent, where}) {
+  const base = single ? `Weight ${weight} of 5, ${solved ? `${left} missing` : "nothing counted"}.` : solved ? `${solved} of ${target} counted.` : "Nothing counted yet.";
+  if (!absent) return base;
+  return base + (single ? ` ${where.charAt(0).toUpperCase()}${where.slice(1)}, so it is counted as 0.` : ` ${absent === 1 ? "1 topic is" : `${absent} topics are`} ${where}, counted as 0.`);
+}
 // words:end
 // guide:begin -- the rules of the skills card. Pure functions, no page: tests/guide_harness.js runs this block under node.
 // A LeetCode username is used for two things. The import: our own server asks LeetCode for that name's public
@@ -572,9 +580,10 @@ function fixItems(rep, rows) {
   });
 }
 function fixName(f) { return f.group.length > 1 ? `${f.topic} and ${plural(f.group.length - 1, "linked topic", "linked topics")}` : f.topic; }
+// The one visible line under a topic in Focus; fixLong, the full reason, is behind "Why it ranks here".
 function fixWhy(f) {
-  if (f.group.length > 1) return f.solved ? `${f.solved} of ${f.target} counted.` : "Nothing counted yet.";
-  return `Weight ${f.main.weight} of 5, ${f.main.solved ? `${f.main.left} missing` : "nothing counted"}.`;
+  return fixLine({single: f.group.length === 1, weight: f.main.weight, solved: f.solved, target: f.target, left: f.main.left,
+    absent: f.group.filter(r => !r.inPaste && !r.solved).length, where: notIn()});
 }
 function fixLong(f, missing) {
   const m = f.main;
@@ -630,7 +639,7 @@ const STATUS = [["todo", "To do"], ["attempting", "Attempting"], ["solved", "Sol
 const HINT_NAMES = ["Nudge", "Approach", "Key step"];
 // Which revealed hints the user has folded away, and which queue rows are open.
 // Kept outside the DOM so a redraw (after a hint, a status change) changes nothing the user did.
-const closedRungs = new Set(), openRows = new Set();
+const closedRungs = new Set(), openRows = new Set(), openWhy = new Set();
 
 // level:begin
 // The one place a difficulty is drawn. The word is always written out; Easy, Medium and Hard also get their colour
@@ -1116,17 +1125,24 @@ function leadProblem(rep) {
 function renderFocus() {
   const {rep, rows, fix} = view, missing = sum(rows, r => r.left);
   $("fixLead").textContent = fix.length
-    ? `${plural(fix.length, "topic", "topics")}, in order. Each is ranked by its weight in your goal multiplied by the share of its target still missing.`
+    ? `${plural(fix.length, "topic", "topics")}, ranked by weight in your goal and by how far each is from its target.`
     : "Every target in this goal is met, so there is nothing to fix first. " + RAISE;
-  $("focusList").replaceChildren(...fix.map((f, i) => el("li", {class: "focus-item"},
-    el("span", {class: "focus-rank num"}, String(i + 1)),
-    el("div", {class: "focus-body"}, el("h3", {class: "focus-t"}, fixName(f), f.main.custom ? " " : null, f.main.custom ? customTag() : null), el("p", {class: "focus-why"}, fixLong(f, missing)),
-      f.group.length > 1 ? el("div", {class: "chips"}, ...f.group.map(r => el("span", {class: "chip"}, r.topic + " ", el("span", {class: "num"}, `${r.solved} / ${r.target}`)))) : null),
-    el("div", {class: "focus-side"},
-      el("div", {class: "focus-ct"}, el("b", {class: "num"}, String(f.miss)), el("span", null, "missing")),
-      el("span", {class: "tb gs", "aria-hidden": "true"}, width(el("i", {class: "tb-f"}), f.share)),
-      el("small", {class: "gs-l"}, el("span", {class: "num"}, pct(f.miss, missing) + "%"), " of what is missing"),
-      el("a", {class: "btn btn-quiet btn-sm", href: "#practice", "data-go": "practice", "data-anchor": "pq-" + i}, "Practise", el("span", {class: "vh"}, " " + f.topic))))));
+  // One row per slot: the short reason stays in view, the long one (and the linked topics' counts) is behind a fold.
+  // The first row's link is the one filled button of the page.
+  $("focusList").replaceChildren(...fix.map((f, i) => {
+    const why = el("details", {class: "fold focus-more"}, el("summary", null, "Why it ranks here", el("span", {class: "vh"}, ": " + f.topic)),
+      el("div", null, el("p", null, fixLong(f, missing)),
+        f.group.length > 1 ? el("ul", {class: "focus-grp"}, ...f.group.map(r => el("li", null, el("span", null, r.topic), el("span", {class: "num"}, `${r.solved} / ${r.target}`)))) : null));
+    why.open = openWhy.has(f.topic);
+    why.addEventListener("toggle", () => { if (why.open) openWhy.add(f.topic); else openWhy.delete(f.topic); });
+    return el("li", {class: "focus-item"},
+      el("span", {class: "focus-rank num"}, String(i + 1)),
+      el("div", {class: "focus-body"}, el("h3", {class: "focus-t"}, fixName(f), f.main.custom ? " " : null, f.main.custom ? customTag() : null), el("p", {class: "focus-why"}, fixWhy(f)), why),
+      el("div", {class: "focus-side"},
+        el("p", {class: "focus-ct"}, el("b", {class: "num"}, String(f.miss)), " missing", el("span", {class: "focus-sh"}, el("span", {"aria-hidden": "true"}, " \u00B7 "), el("span", {class: "num"}, pct(f.miss, missing) + "%"), el("span", {class: "vh"}, " of what is missing"))),
+        el("span", {class: "tb gs", "aria-hidden": "true"}, width(el("i", {class: "tb-f"}), f.share)),
+        el("a", {href: "#practice", class: "btn btn-sm " + (i ? "btn-quiet" : "btn-primary"), "data-go": "practice", "data-anchor": "pq-" + i}, "Practise", el("span", {class: "vh"}, " " + f.topic))));
+  }));
   renderGaps();
 }
 // All topics: the sortable detail behind every picture. A real table with the numerals; the bar repeats solved / target as a shape.
@@ -1540,7 +1556,7 @@ function renderPlan() {
   $("planCov").textContent = covered; $("planMiss").textContent = total - covered; $("planTot").textContent = total;
   drawMeter($("planMeter"), rows);
   const fact = (name, n, cls) => el("div", null, el("dt", null, name), el("dd", {class: "num" + (cls ? " " + cls : "")}, String(n)));
-  $("planFacts").replaceChildren(fact("Goal topics", rows.length), fact("Nothing counted", k.gaps.length, k.gaps.length ? "is-gap" : ""), fact("Under target", k.part.length), fact("Target met", k.met.length));
+  $("planFacts").replaceChildren(fact("Goal topics", rows.length), fact("Nothing counted", k.gaps.length, k.gaps.length ? "is-gap" : ""), fact("Under target", k.part.length), fact("At or past target", k.met.length));
   renderTargets();
   const cfDay = rep.cf_sync ? String(rep.cf_sync.synced).slice(0, 10) : "";
   $("cfSaved").replaceChildren(...(rep.cf_handle ? ["Last synced handle: ", el("b", null, rep.cf_handle), cfDay ? `, on ${dayLabel(cfDay, true)}.` : "."] : ["No handle synced yet."]));
@@ -2363,7 +2379,7 @@ function resetApp() {
   histDone = ++histSeq; hist = null; histState = "loading";
   $("trendBody").replaceChildren(); $("trendMeta").textContent = ""; $("h-trend").textContent = "Since your first saved day"; $("trendCard").hidden = false; $("ovBand").classList.remove("is-one"); $("scoreFold").open = false;
   tgtShown = ""; tgtQueue = Promise.resolve(); $("targetsReset").hidden = true; setMsg("targetsMsg", ""); setErr("targetsErr", ""); estimateNotes();
-  closedRungs.clear(); openRows.clear(); keptTopics.clear(); saidCoverage = false; solvedAll = false; setSort("priority", "descending");
+  closedRungs.clear(); openRows.clear(); openWhy.clear(); keptTopics.clear(); saidCoverage = false; solvedAll = false; setSort("priority", "descending");
   pauseSetup(false);
   for (const id of ["skillsErr", "diffErr", "cfErr", "reportErr", "deleteErr", "deleteUserErr", "toast", "reportMsg", "sortMsg", "pasteMeta", "covN", "missN", "totN", "covScaleEnd", "fixNote", "covKeyNote", "mapUnitNote", "ovKeep",
       "emhTotal", "fixLead", "todayMeta", "thenMeta", "solvedCount", "planCov", "planMiss", "planTot", "accountRole", "gapsNote", "topicsNote"]) $(id).textContent = "";

@@ -673,8 +673,16 @@ class WebTest(unittest.TestCase):
                        'id="targetsErr" class="err" role="alert"', 'id="targetsHow"'):
             self.assertIn(needed, card)
         # Each "Edit them in Your plan" now lands on the card where they can be edited.
-        self.assertEqual(page.count('data-anchor="plan-targets">Your plan</a>'), 3)
-        self.assertEqual(page.count("<span data-est-note>Targets are estimates.</span>"), 4)   # the fourth is under the progress chart
+        # Overview's "How this is scored" and the one note under both Focus tabs.
+        self.assertEqual(page.count('data-anchor="plan-targets">Your plan</a>'), 2)
+        # Those two, Overview's "Sources and limits", and the line above the targets themselves.
+        self.assertEqual(page.count("<span data-est-note>Targets are estimates.</span>"), 4)
+        self.assertIn('<p class="help"><span data-est-note>Targets are estimates.</span>', card)
+        # How the estimates are made is behind a labelled fold in the same card; the boxes still point at the instructions.
+        fold = card[card.index('<details class="fold" id="targetsFold">'):card.index("</details>")]
+        self.assertIn("<summary>How targets are set</summary>", fold)
+        self.assertIn("estimates, not measured", fold)
+        self.assertIn('id="targetsHow"', fold)
         js = self.c.get("/static/app.js").text
         self.assertIn('api("/api/me/targets", {topic, target}, ', js)
         self.assertIn('api("/api/me/targets/reset", {})', js)

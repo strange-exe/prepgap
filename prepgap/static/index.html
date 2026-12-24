@@ -614,7 +614,6 @@
     <div id="panel-fix" role="tabpanel" aria-labelledby="tab-fix">
       <p class="lead" id="fixLead"></p>
       <ol class="focus-list" id="focusList"></ol>
-      <p class="note pad"><span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>. The counts show problems LeetCode accepted, not which topics you find hard.</p>
     </div>
     <div id="panel-all" role="tabpanel" aria-labelledby="tab-all" hidden>
       <p class="callout" id="gapsNote" hidden></p>
@@ -642,16 +641,19 @@
           <tbody id="gaps"></tbody>
         </table>
       </div>
-      <p class="note pad"><span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>.</p>
-      <details class="more">
+    </div>
+    <!-- Under both tabs: what is an estimate, and how the order is worked out. -->
+    <footer class="fc-foot">
+      <p class="note"><span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>.</p>
+      <details class="fold" id="rankFold">
         <summary>How this is ranked</summary>
         <div>
           <p><b>Each topic gets a priority:</b> its weight (1 to 5) multiplied by the share of its target you have not solved yet. A topic at or past its target has priority 0. Topics are listed from the highest priority down.</p>
           <p>Weights, targets and the cut-offs behind What stands out are estimates written by hand. They are not measured from real interviews at any company or for any role. A topic you list under a company gains one point of weight, up to the maximum of 5; with 8 weeks or fewer left, the targets are lower. A target you set yourself in Your plan replaces the estimate for that topic only: its weight stays, and the weeks left do not change it.</p>
-          <p>Rows overlap: one binary-tree problem usually counts for Tree, Binary Tree and Depth-First Search or Breadth-First Search, so one solved problem can move several rows. LeetCode counts accepted problems only, so a gap means under-practised, not failed.</p>
+          <p>Rows overlap: one binary-tree problem usually counts for Tree, Binary Tree and Depth-First Search or Breadth-First Search, so one solved problem can move several rows. LeetCode counts accepted problems only, so a gap means under-practised, not failed. The counts show problems LeetCode accepted, not which topics you find hard.</p>
         </div>
       </details>
-    </div>
+    </footer>
   </div>
 </section>
 
@@ -764,10 +766,11 @@
     <aside class="plan-side" aria-labelledby="h-plan-now" data-full>
       <section class="card plan-now">
         <div class="card-h"><h3 class="card-t" id="h-plan-now">With this plan</h3><a class="card-a" href="#overview" data-go="overview">Overview<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a></div>
-        <div class="cov-ends"><span><b class="num" id="planCov"></b> covered</span><span class="miss"><b class="num" id="planMiss"></b> missing of <span class="num" id="planTot"></span></span></div>
+        <p class="pn-fig"><b class="num" id="planCov"></b><span>covered of <span class="num" id="planTot"></span> target problems</span></p>
         <span class="meter-w"><svg class="meter" id="planMeter" preserveAspectRatio="none" aria-hidden="true" focusable="false"></svg></span>
+        <p class="pn-miss"><b class="num" id="planMiss"></b> missing</p>
         <dl class="plan-facts" id="planFacts"></dl>
-        <p class="note cov-foot2">These figures follow the goal and the LeetCode counts on this page. Save the goal, or import or paste again, to refresh them.</p>
+        <p class="note cov-foot2">Save the goal, or import or paste again, to refresh these figures.</p>
       </section>
     </aside>
     <div class="plan-forms">
@@ -881,7 +884,7 @@
             </div>
             <fieldset class="diff">
               <legend class="label">Solved by difficulty <span class="help">(optional)</span></legend>
-              <p class="help" id="diffWhy">Your Easy, Medium and Hard totals fill the Easy, Medium, Hard card and two of the three figures at the top of Overview (solved, and Medium and Hard). <span id="diffWhyImport">An import fills them in by itself; with a paste you type them.</span></p>
+              <p class="help" id="diffWhy">Your Easy, Medium and Hard totals fill the Difficulty block on Overview. <span id="diffWhyImport">An import fills them in by itself; with a paste you type them.</span></p>
               <div class="row-3">
                 <div class="field"><label for="easy">Easy</label><input class="input num" id="easy" name="easy" type="number" min="0" step="1" inputmode="numeric" autocomplete="off" aria-describedby="diffErr"></div>
                 <div class="field"><label for="medium">Medium</label><input class="input num" id="medium" name="medium" type="number" min="0" step="1" inputmode="numeric" autocomplete="off" aria-describedby="diffErr"></div>
@@ -908,8 +911,14 @@
       <section class="card" aria-labelledby="h-targets" data-full>
         <span class="anchor" id="plan-targets"></span>
         <h3 class="card-t" id="h-targets" tabindex="-1">Targets</h3>
-        <p class="help">How many solved problems count as enough for each topic, and how much each topic matters for your goal (its weight, 1 to 5). Both are estimates, not measured from real interviews. They come from the role type; with 8 weeks or fewer left, the targets are lower. A topic you list under a company gains one point of weight (5 is the most), or is added with weight 3 and a target of 8 (lower with 8 weeks or fewer left).</p>
-        <p class="help" id="targetsHow">To use your own number for a topic, type it (<span id="targetsRange">1 to 500</span>) and press Enter or leave the box. It is saved at once and stays as typed when the weeks change. Reset, or an empty box, returns the topic to the estimate.</p>
+        <p class="help"><span data-est-note>Targets are estimates.</span> Type your own number for any topic; it is saved at once.</p>
+        <details class="fold" id="targetsFold">
+          <summary>How targets are set</summary>
+          <div>
+            <p>How many solved problems count as enough for each topic, and how much each topic matters for your goal (its weight, 1 to 5). Both are estimates, not measured from real interviews. They come from the role type; with 8 weeks or fewer left, the targets are lower. A topic you list under a company gains one point of weight (5 is the most), or is added with weight 3 and a target of 8 (lower with 8 weeks or fewer left).</p>
+            <p id="targetsHow">To use your own number for a topic, type it (<span id="targetsRange">1 to 500</span>) and press Enter or leave the box. It is saved at once and stays as typed when the weeks change. Reset, or an empty box, returns the topic to the estimate.</p>
+          </div>
+        </details>
         <ul class="tgts" id="targets"></ul>
         <div class="form-end tg-end"><button id="targetsReset" class="btn btn-quiet btn-sm" type="button" hidden>Reset all to estimates</button><span id="targetsMsg" class="msg" role="status"></span></div>
         <p id="targetsErr" class="err" role="alert"></p>

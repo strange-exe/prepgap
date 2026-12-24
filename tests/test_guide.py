@@ -420,7 +420,7 @@ class SkillsCardTest(unittest.TestCase):
         step = block(guide, '<li id="findStep1"', "</li>")
         self.assertTrue(step.split(' <span id="findStep1Box">')[0].endswith("</span>."))
         why = block(self.card, '<p class="help" id="diffWhy">', "</p>")
-        self.assertTrue(why.split(' <span id="diffWhyImport">')[0].endswith("(solved, and Medium and Hard)."))
+        self.assertTrue(why.split(' <span id="diffWhyImport">')[0].endswith("fill the Difficulty block on Overview."))
         # Signing out puts both back, for the next account on this page.
         self.assertIn('$("findStep1Box").hidden = false; $("diffWhyImport").hidden = false;', self.js)
         # The landing page is served before sign-in: the README says it describes the default configuration.
