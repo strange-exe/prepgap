@@ -565,6 +565,9 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         land = page[page.index('<div class="land" id="landing">'):page.index('<div class="pg app" id="appView" hidden>')]
         sentence = "Type your LeetCode username and set a goal. prepgap reads your public solved counts and shows"
         self.assertEqual(page.count('content="' + sentence), 2)             # description and og:description
+        # The share picture is the new hero with the example labelled as one, and its text alternative says so.
+        self.assertIn('<meta property="og:image:alt" content="prepgap: Find the gap. Beside it, an example goal drawn as a gap map: 209 target problems covered, 139 missing.">', page)
+        self.assertNotIn("Find the gap in your prep", page)
         # The hero says it in B's shorter words: a username and a goal, then what the report shows.
         hero = block(land, '<section class="hero" id="top"', "</section>")
         self.assertIn('<h1 id="hero-h" class="statement hero-h">Find the gap.</h1>', hero)
@@ -580,7 +583,7 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         self.assertEqual(list(facts), ["Read from LeetCode", "Kept for your account", "Kept for everyone", "Codeforces", "If the import stops"])
         read_ = facts["Read from LeetCode"]
         for said in ("The public solved counts and recent accepted submissions of the username you type",
-                     "one request each time you press Import, and nothing about your username at any other time",
+                     "one request each time you press Import or Refresh from LeetCode, and nothing about your username at any other time",
                      "never signs in as you", "reads nothing private"):
             self.assertIn(said, read_)
         # Dropped on purpose, as the app's own card did: the server does renew the shared lists by itself (below).
@@ -592,12 +595,23 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         for said in ("LeetCode does not document or guarantee the import or the lists, so they can stop working", "a paste does not depend on the import",
                      "Paste your Skills panel by hand instead"):
             self.assertIn(said, facts["If the import stops"])
-        for said in ("every import as a dated snapshot", "The account menu downloads all of it or deletes the account."):
+        # Everything the account keeps is named (store.USER_TABLES: the Codeforces handle and sync, the picture address too).
+        for said in ("every import as a dated snapshot", "your Codeforces handle and its last sync",
+                     "your prepgap username and a password hash, or the Google or GitHub account id, name and picture address",
+                     "The account menu downloads all of it or deletes the account."):
             self.assertIn(said, facts["Kept for your account"])
         self.assertIn("through its official API, each time you press Sync.", facts["Codeforces"])
         # Still true, and still said.
         self.assertIn("The app never asks for your LeetCode or Codeforces password.", land)
         self.assertIn("Not affiliated with LeetCode or Codeforces.", land)
+        # The closing note says what a provider passes as the sign-in dialog does (Google is asked for the email, which is not
+        # kept), and is hidden with the providers (landing.css). Targets are called estimates on the landing too.
+        self.assertIn('<p class="l-note">Free to use.<span class="l-note-prov"> With Google or GitHub you sign in on their site; prepgap keeps your account id, name and picture address, never a password, and does not store your email.</span></p>', land)
+        self.assertIn(".land.no-prov .l-note-prov", read("landing.css"))
+        self.assertNotIn("Google and GitHub pass prepgap", land)
+        self.assertIn("Targets are estimates you can edit in Your plan.", land)
+        self.assertIn("In the report, that colour means nothing else.", land)
+        self.assertNotIn("The app uses that one colour for nothing else", land)
         self.assertIn("No statement or editorial is copied.", land)
         # The landing page is static: it asks nobody anything, LeetCode least of all.
         self.assertNotRegex(read("landing.js"), r"\bfetch\(|XMLHttpRequest|leetcode")

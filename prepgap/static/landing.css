@@ -60,6 +60,8 @@
 /* Without JavaScript (theme.js adds .js) the provider buttons cannot work: the link takes their place the same way. */
 .land.no-prov .l-textlink, html:not(.js) .land .l-textlink { padding: 0 var(--s5); border-radius: var(--r-ctl); background: var(--ink); color: var(--bg); font-weight: 600; text-decoration: none; }
 html:not(.js) .land .signin-row .btn { display: none; }
+/* What Google and GitHub pass is said only while they are offered. */
+.land.no-prov .l-note-prov, html:not(.js) .land .l-note-prov { display: none; }
 
 /* ---- Hero: the statement spans the page; the sign-in stack takes the left column, the slab the right ---- */
 .land .hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto auto 1fr; column-gap: var(--s5); padding-top: var(--s7); overflow-x: clip; }
@@ -124,6 +126,8 @@ html:not(.js) .land .signin-row .btn { display: none; }
 .l-k-on { background: var(--ink); }
 .l-k-empty { box-shadow: inset 0 0 0 2px var(--ink-3); }
 .l-k-t { flex-basis: 100%; font-size: var(--t-label); color: var(--ink-3); }
+/* The slab's own label is too small to read on a phone; there the key says it instead. */
+.l-k-front { display: none; }
 
 /* Motion: the slab lowers to the flat, top-down map (how the app draws it) over the first 22% of a screen of scroll.
    Scroll-driven where the browser has it; landing.js writes the same values elsewhere; nothing without .motion. */
@@ -176,8 +180,9 @@ html:not(.js) .land .signin-row .btn { display: none; }
 /* ---- Import again: the one place on the page with the signal colour, as an illustration ---- */
 .land .fold-moved { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--s5) var(--s7); align-items: center; padding-top: var(--s7); }
 .l-moved-t { display: grid; gap: var(--s3); }
-.l-moved { display: flex; gap: 6px; }
-.l-moved i { display: block; flex: none; width: 32px; height: 32px; border-radius: var(--r-mark); box-shadow: inset 0 0 0 1.5px var(--edge); }
+/* Fifteen squares of at most 32 px that shrink with the column, so the strip never runs past the page edge. */
+.l-moved { display: grid; grid-template-columns: repeat(15, minmax(0, 32px)); gap: 6px; }
+.l-moved i { display: block; aspect-ratio: 1; border-radius: var(--r-mark); box-shadow: inset 0 0 0 1.5px var(--edge); }
 .l-moved .c-on { background: var(--ink); box-shadow: none; }
 .l-moved .c-new { background: var(--signal); box-shadow: none; }
 
@@ -217,7 +222,7 @@ html:not(.js) .land .signin-row .btn { display: none; }
 .auth-dlg #providerRetry { width: auto; justify-self: start; }
 .auth-dlg .auth-or { padding-top: var(--s4); border-top: 1px solid var(--hair-2); font-size: var(--t-label); color: var(--ink-2); }
 .auth-dlg .seg { display: grid; grid-template-columns: 1fr 1fr; padding: 2px; gap: 2px; border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
-.auth-dlg .seg button { height: 40px; border-radius: 6px; font-size: var(--t-data); font-weight: 500; color: var(--ink-2); box-shadow: none; }
+.auth-dlg .seg button { height: 40px; padding: 0 var(--s2); white-space: nowrap; border-radius: 6px; font-size: var(--t-data); font-weight: 500; color: var(--ink-2); box-shadow: none; }
 .auth-dlg .seg button[aria-selected="true"] { background: var(--ink); color: var(--bg); font-weight: 600; }
 .auth-dlg .notice { padding: var(--s3) var(--s4); border-left: 2px solid var(--ink); background: var(--well); font-size: var(--t-data); font-weight: 500; color: var(--ink); }
 .auth-dlg .auth-form { display: grid; gap: var(--s4); }
@@ -258,8 +263,14 @@ html:not(.js) .land .signin-row .btn { display: none; }
   .land .lede, .l-fig-t { font-size: var(--t-read); }
   .land .signin-row .btn, .land .hero-side .signin-row .btn { flex: 1 1 100%; min-width: 0; }
   .land.no-prov .l-textlink, html:not(.js) .land .l-textlink { flex: 1 1 100%; justify-content: center; }
-  .l-moved { gap: 4px; }
-  .l-moved i { width: 19px; height: 19px; }
+  /* The hero's row keeps the height of its three stacked controls when the server says no provider is configured
+     (or does not answer), so the gap map and the next fold do not jump up under a reader's thumb. */
+  .land .hero .signin-row { min-block-size: calc(3 * 44px + 2 * var(--s3)); align-content: flex-start; }
+  html:not(.js) .land .hero .signin-row { min-block-size: 0; }
+  /* One line is kept for the hero's status, so the wait message on a slow start does not push the page down. */
+  .land .hero-side #heroMsg { display: block; min-block-size: 1.45em; }
+  .l-today-t a { display: inline-block; padding-block: 9px; margin-block: -9px; }   /* a 44 px target, layout unchanged */
+  .l-moved { grid-template-columns: repeat(15, minmax(0, 19px)); gap: 4px; }
   .l-facts > div { grid-template-columns: minmax(0, 1fr); }
   .l-today.plate { padding: var(--s5); }
   .auth-dlg { padding: var(--s5); }
@@ -271,6 +282,8 @@ html:not(.js) .land .signin-row .btn { display: none; }
   .l-scene { --k: 0.36; height: 260px; perspective: 1400px; }
   .l-obj { margin-top: 0; }
   .l-key { margin-top: 0; font-size: var(--t-label); }
+  .l-slab-lbl { display: none; }
+  .l-k-front { display: block; }
 }
 @media (min-width: 360px) and (max-width: 380px) { .land .hero-h { font-size: 46px; } }
 @media (max-width: 359px) {
@@ -278,7 +291,6 @@ html:not(.js) .land .signin-row .btn { display: none; }
   .l-scene { --k: 0.3; height: 220px; }
   .l-rank li { grid-template-columns: 28px minmax(0, 1fr) auto; }
   .l-rank .l-rk-ct { display: none; }
-  .l-moved i { width: 15px; height: 15px; }
   .land .title-xl { font-size: 30px; }
 }
 @media (min-width: 1700px) {

@@ -2495,6 +2495,7 @@ function clearAuthForms() {
   for (const id of ["loginUser", "loginPass", "signupUser", "signupPass"]) { $(id).value = ""; $(id).removeAttribute("aria-invalid"); }
   for (const id of ["loginUserErr", "loginPassErr", "loginErr", "signupUserErr", "signupPassErr", "signupErr", "providerErr", "heroErr", "startErr"]) $(id).textContent = "";
   for (const b of document.querySelectorAll(".pw-toggle")) maskPassword(b, true);
+  setMsg("heroMsg", "");   // a notice kept there after the dialog closed (below) belongs to the account that left
 }
 // The sign-in / create-account card is a modal dialog on the landing page. Opening it
 // selects the tab and focuses the first field; closing it gives focus back to what opened it.
@@ -2503,14 +2504,28 @@ function openAuth(which, focus = true) {
   selectTab(which);
   const d = $("authDialog");
   if (!d.open) { authOpener = document.activeElement; d.showModal(); }
+  linkNotice();
   if (focus) $(which === "login" ? "loginUser" : "signupUser").focus({preventScroll: true});
 }
 $("authClose").addEventListener("click", () => $("authDialog").close());
 // Escape closes it natively. A click on the backdrop does not: a stray click would hide a half-typed form.
+// After a sign-out, a deletion or an expired session the dialog opens by itself and its opener is a control of the
+// app, now hidden: focus then goes to the hero's "Username and password", and the notice stays readable there.
 $("authDialog").addEventListener("close", () => {
-  if (!me && authOpener && authOpener.isConnected && !$("landing").hidden) authOpener.focus();
+  if (!me && !$("landing").hidden) {
+    const back = authOpener && authOpener.isConnected && $("landing").contains(authOpener) ? authOpener : document.querySelector(".hero a[data-auth]");
+    back.focus();
+    const said = $("authNotice").textContent;
+    if (said) setMsg("heroMsg", said);
+  }
   authOpener = null;
 });
+// The notice is written while the dialog is still closed, when its live region cannot be heard. It is therefore also
+// part of the description of the field that takes the focus, and only while it says something.
+function linkNotice() {
+  const said = !!$("authNotice").textContent;
+  for (const [id, own] of [["loginUser", "loginUserErr"], ["signupUser", "signupUserErr signupUserHelp"]]) $(id).setAttribute("aria-describedby", said ? "authNotice " + own : own);
+}
 function showSignedOut(notice, toForm = true, expired = false) {
   resume = expired && me && loaded ? {user: me.username, view: current} : null;
   me = null; epoch++; hint(false);
@@ -2846,7 +2861,9 @@ window.addEventListener("pageshow", () => {
 // and offers to ask again. Password sign-in never depends on any of this.
 // The landing page's own copies of the buttons (hero, last fold) are hidden the same way; with none left, its
 // "Username and password" link is drawn as the main button (.no-prov), so the hero is never empty.
-function provSay(text) { for (const id of ["providerMsg", "heroMsg", "startMsg"]) setMsg(id, text); }
+// Said once on the landing page, in the hero (and in the dialog, which is silent while closed): the closing fold's
+// status line also announces itself, so it keeps to what its own buttons report.
+function provSay(text) { for (const id of ["providerMsg", "heroMsg"]) setMsg(id, text); }
 function showRowProviders(on) {
   let any = false;
   for (const b of providerButtons) if (!$("auth").contains(b)) { b.hidden = on[b.dataset.provider] !== true; any = any || !b.hidden; }

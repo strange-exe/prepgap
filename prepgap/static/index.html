@@ -15,7 +15,7 @@
 <meta property="og:image" content="https://prepgap.abhinesh.codes/static/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="627">
-<meta property="og:image:alt" content="prepgap: Find the gap in your prep, above the app showing coverage against a goal.">
+<meta property="og:image:alt" content="prepgap: Find the gap. Beside it, an example goal drawn as a gap map: 209 target problems covered, 139 missing.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="icon" href="/static/favicon-32.png" type="image/png" sizes="32x32">
@@ -117,7 +117,7 @@
       </div>
     </div>
     <p class="vh">Example gap map: 21 goal topics, one row each, one square per target problem, 348 in all. 209 squares are raised (covered); 139 are empty sockets (missing). The eight rows at the front have nothing counted: Tree 25, Binary Tree 20, Depth-First Search 20, Breadth-First Search 15, Graph 15, Heap (Priority Queue) 10, Union Find 5, Topological Sort 4.</p>
-    <figcaption id="obj-cap" class="l-key"><span class="l-k-i"><i class="l-k l-k-on" aria-hidden="true"></i><b>209</b> covered</span><span class="l-k-i"><i class="l-k l-k-empty" aria-hidden="true"></i><b>139</b> missing</span><span class="l-k-t">Example goal: 21 topics, one row each, one square per target problem.</span></figcaption>
+    <figcaption id="obj-cap" class="l-key"><span class="l-k-i"><i class="l-k l-k-on" aria-hidden="true"></i><b>209</b> covered</span><span class="l-k-i"><i class="l-k l-k-empty" aria-hidden="true"></i><b>139</b> missing</span><span class="l-k-t">Example goal: 21 topics, one row each, one square per target problem.</span><span class="l-k-t l-k-front">114 missing in the 8 front rows, nothing counted.</span></figcaption>
   </figure>
 </section>
 
@@ -133,7 +133,7 @@
       <li><span class="l-rk" aria-hidden="true">2</span><b>Graph</b><span class="l-rk-ct">0 / 15</span><span class="l-rk-sh">11%</span></li>
       <li><span class="l-rk" aria-hidden="true">3</span><b>Heap (Priority Queue)</b><span class="l-rk-ct">0 / 10</span><span class="l-rk-sh">7%</span></li>
     </ol>
-    <p class="l-note"><b>Up to six topics, ranked</b> by their weight in your goal and how far each is from its target. Percent: share of what is missing.</p>
+    <p class="l-note"><b>Up to six topics, ranked</b> by their weight in your goal and how far each is from its target. Percent: share of what is missing. Targets are estimates you can edit in Your plan.</p>
   </div>
 </section>
 
@@ -159,8 +159,8 @@
 
 <section class="fold fold-moved" aria-labelledby="moved-h">
   <div class="l-moved-t">
-    <h2 id="moved-h" class="title-m">Import again later, and the squares you added since your first saved day turn magenta.</h2>
-    <p class="l-note">The app uses that one colour for nothing else. Illustration, not real data.</p>
+    <h2 id="moved-h" class="title-m">Import again on a later day, and the problems you added since your first import turn magenta.</h2>
+    <p class="l-note">In the report, that colour means nothing else. Illustration, not real data.</p>
   </div>
   <div class="l-moved" aria-hidden="true"><i class="c-on"></i><i class="c-on"></i><i class="c-on"></i><i class="c-on"></i><i class="c-on"></i><i class="c-on"></i><i class="c-new"></i><i class="c-new"></i><i class="c-new"></i><i class="c-new"></i><i></i><i></i><i></i><i></i><i></i></div>
 </section>
@@ -168,8 +168,8 @@
 <section class="fold fold-priv" id="privacy" aria-labelledby="priv-h">
   <h2 id="priv-h" class="statement">Never your LeetCode password.</h2>
   <dl class="l-facts">
-    <div><dt>Read from LeetCode</dt><dd>The public solved counts and recent accepted submissions of the username you type: one request each time you press Import, and nothing about your username at any other time. It never signs in as you and reads nothing private.</dd></div>
-    <div><dt>Kept for your account</dt><dd>Your goal and targets, every import as a dated snapshot (that is how the magenta squares work), the username of your last import, your practice status and the hints you opened. The account menu downloads all of it or deletes the account.</dd></div>
+    <div><dt>Read from LeetCode</dt><dd>The public solved counts and recent accepted submissions of the username you type: one request each time you press Import or Refresh from LeetCode, and nothing about your username at any other time. It never signs in as you and reads nothing private.</dd></div>
+    <div><dt>Kept for your account</dt><dd>Your goal and targets, every import as a dated snapshot (that is how the magenta squares work), the username of your last import, your practice status and the hints you opened, your Codeforces handle and its last sync, and what you sign in with: your prepgap username and a password hash, or the Google or GitHub account id, name and picture address. The account menu downloads all of it or deletes the account.</dd></div>
     <div><dt>Kept for everyone</dt><dd>The server also keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, renewed about once a day for everyone together, and less often while LeetCode does not answer. Never a problem statement or a solution.</dd></div>
     <div><dt>Codeforces</dt><dd>Public submissions by handle, through its official API, each time you press Sync.</dd></div>
     <div><dt>If the import stops</dt><dd>LeetCode does not document or guarantee the import or the lists, so they can stop working. Paste your Skills panel by hand instead; a paste does not depend on the import.</dd></div>
@@ -185,7 +185,7 @@
       <a class="l-textlink" href="#start" data-auth="signup">Username and password</a>
     </div>
     <p id="startMsg" class="msg" role="status"></p><p id="startErr" class="err" role="alert"></p>
-    <p class="l-note">Free to use. Google and GitHub pass prepgap your account id, name and picture, never a password.</p>
+    <p class="l-note">Free to use.<span class="l-note-prov"> With Google or GitHub you sign in on their site; prepgap keeps your account id, name and picture address, never a password, and does not store your email.</span></p>
   </div>
 </section>
 

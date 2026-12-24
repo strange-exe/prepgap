@@ -70,9 +70,11 @@ class SignInWiringTest(unittest.TestCase):
         rule = ".land.no-prov .l-textlink, html:not(.js) .land .l-textlink {"      # also without JavaScript, when no button can work
         self.assertIn("background: var(--ink);", block(self.css, rule, "}"))
         self.assertIn("html:not(.js) .land .signin-row .btn { display: none; }", self.css)
-        # The wait is said in all three places, and cleared from all three.
+        # The wait is said in the hero and in the dialog, not also in the closing fold: two visible live regions with the
+        # same words would be announced twice.
         self.assertIn('provSay("Checking which sign-in options are available\\u2026")', load)
-        self.assertIn('for (const id of ["providerMsg", "heroMsg", "startMsg"]) setMsg(id, text);', self.js)
+        self.assertIn('function provSay(text) { for (const id of ["providerMsg", "heroMsg"]) setMsg(id, text); }', self.js)
+        self.assertNotIn('setMsg("startMsg"', self.js)
         # "Check again" puts the keyboard on a button inside the dialog, not on a hero copy behind the modal.
         self.assertIn('providerButtons.find(b => $("auth").contains(b) && !b.parentElement.hidden)', self.js)
 
@@ -101,8 +103,18 @@ class SignInWiringTest(unittest.TestCase):
         close = 'if (name !== "landing" && $("authDialog").open) $("authDialog").close();'
         self.assertIn(close, show)
         self.assertLess(show.index(close), show.index('$("landing").hidden'))   # closed before its block is hidden
-        # Focus goes back to the opener, but only on the landing page and only while nobody is signed in.
-        self.assertIn('if (!me && authOpener && authOpener.isConnected && !$("landing").hidden) authOpener.focus();', self.js)
+        # Focus goes back to the opener, but only on the landing page and only while nobody is signed in. An opener that is
+        # not on the landing page (a control of the app after a sign-out or a deletion) gives way to the hero's link, and
+        # the notice the dialog showed stays in the hero.
+        close = block(self.js, '$("authDialog").addEventListener("close", () => {', "\n});")
+        self.assertIn('if (!me && !$("landing").hidden) {', close)
+        self.assertIn('authOpener && authOpener.isConnected && $("landing").contains(authOpener) ? authOpener : document.querySelector(".hero a[data-auth]");', close)
+        self.assertIn('if (said) setMsg("heroMsg", said);', close)
+        # A notice written while the dialog was closed is part of the focused field's description (its live region was not
+        # rendered when it changed), and only while it says something.
+        self.assertIn("linkNotice();", opened)
+        self.assertLess(opened.index("d.showModal()"), opened.index("linkNotice();"))
+        self.assertIn('$(id).setAttribute("aria-describedby", said ? "authNotice " + own : own);', self.js)
         # A click on the backdrop does not close it: no handler compares the click target with the dialog.
         self.assertNotRegex(self.js, r"target === \$\(\"authDialog\"\)")
         tabs = block(self.js, "function selectTab(name, focus) {", "\n}")
@@ -167,7 +179,7 @@ class LandingShapeTest(unittest.TestCase):
     def test_one_statement_per_fold_in_the_order_chosen(self):
         heads = re.findall(r'<h[12] id="([a-z-]+)" class="[^"]*">([^<]+)</h[12]>', self.land)
         self.assertEqual(heads[:6], [("hero-h", "Find the gap."), ("focus-h", "What should I fix first?"), ("prac-h", "Hints that stop short."),
-                                     ("moved-h", "Import again later, and the squares you added since your first saved day turn magenta."),
+                                     ("moved-h", "Import again on a later day, and the problems you added since your first import turn magenta."),
                                      ("priv-h", "Never your LeetCode password."), ("start-h", "Sign in, then type your LeetCode username.")])
         self.assertEqual(self.land.count("<h1"), 1)
 
@@ -177,6 +189,9 @@ class LandingShapeTest(unittest.TestCase):
         self.assertIn('<p class="vh">Example gap map:', fig)
         self.assertIn('aria-labelledby="obj-cap"', fig)
         self.assertIn("Example goal:", block(fig, '<figcaption id="obj-cap"', "</figcaption>"))
+        # The slab's own label is too small on a phone, so the key carries the same fact there (landing.css shows it).
+        self.assertIn('<span class="l-k-t l-k-front">114 missing in the 8 front rows, nothing counted.</span>', fig)
+        self.assertIn(".l-k-front { display: block; }", read("landing.css"))
         # The signal colour is a fill in the illustration strip and the logo dot, nowhere else on the landing page.
         css = read("landing.css")
         self.assertEqual(sorted(re.findall(r"([^\n{}]+)\{[^}]*var\(--signal\)", css)), [".l-moved .c-new ", ".land .mark .m-b "])
