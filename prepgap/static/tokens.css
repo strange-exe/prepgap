@@ -2,13 +2,6 @@
    graphite grounds, cool white ink, and ONE accent (azure) that means "the gap / missing" in charts and marks the
    primary action. The only other hues are the three difficulty colours (--diff-*), kept to difficulty marks.
    Change the palette here and nowhere else. */
-@font-face {
-  font-family: "Inter";
-  src: url("/fonts/InterVariable.woff2") format("woff2");
-  font-weight: 100 900;
-  font-style: normal;
-  font-display: swap;
-}
 /* The page's typeface: Archivo variable (weight and width axes), SIL OFL 1.1, licence in /fonts/OFL-Archivo.txt.
    Only rules under html.in-app name it; index.html carries that class from the first byte and preloads the file. */
 @font-face {
@@ -278,7 +271,7 @@
   --col: min(1260px, 87.5vw);
   --col-text: min(980px, 87.5vw);
   --sec: 160px;
-  --font: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;
+  --font: "Archivo", "Archivo fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;
   --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
 }
 .t-light, .t-dark, .t-flip { color: var(--ink); }

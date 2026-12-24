@@ -93,7 +93,9 @@ class ScopeTest(unittest.TestCase):
         css = read("tokens.css")
         self.assertIn('url("/fonts/ArchivoVariable.woff2") format("woff2")', css)
         self.assertIn("font-stretch: 62% 125%;", css)                       # the width axis: titles and figures use the wide cut
-        self.assertEqual(css.count('"Archivo",'), 1)
+        # Named twice: the app's --font-app, and the base --font, which no longer falls back to Inter (removed).
+        self.assertEqual(css.count('"Archivo",'), 2)
+        self.assertNotIn("Inter", css)
         self.assertIn('--font-app: "Archivo", "Archivo fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;',
                       block(css, "html.in-app {\n  --font-app", "\n}"))
         for name in ("app.css", "ui.css", "landing.css"):

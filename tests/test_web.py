@@ -88,12 +88,9 @@ class WebTest(unittest.TestCase):
     def test_font_is_served_locally_with_its_licence(self):
         # The colour and type tokens (with the one @font-face) live in tokens.css.
         page = self.c.get("/static/tokens.css").text
-        self.assertIn('url("/fonts/InterVariable.woff2")', page)
-        r = self.c.get("/fonts/InterVariable.woff2")
-        self.assertEqual(r.status_code, 200)
-        self.assertEqual(r.content[:4], b"wOF2")
-        self.assertIn("SIL Open Font License", self.c.get("/fonts/OFL.txt").text)
-        # The signed-in app's typeface is served the same way, with its own licence file beside it.
+        # One typeface, Archivo, for the landing page and the app: the Inter file no rule used is no longer shipped.
+        self.assertNotIn("Inter", page)
+        self.assertEqual(self.c.get("/fonts/InterVariable.woff2").status_code, 404)
         self.assertIn('url("/fonts/ArchivoVariable.woff2")', page)
         r = self.c.get("/fonts/ArchivoVariable.woff2")
         self.assertEqual(r.status_code, 200)

@@ -697,7 +697,7 @@ class GuardTest(Base):
     def test_security_headers_on_every_response(self):
         c = self.signup("asha")
         responses = {"/": c.get("/"), "/static/app.js": c.get("/static/app.js"), "/static/app.css": c.get("/static/app.css"),
-                     "/fonts/OFL.txt": c.get("/fonts/OFL.txt"), "/missing": c.get("/missing"),
+                     "/fonts/OFL-Archivo.txt": c.get("/fonts/OFL-Archivo.txt"), "/missing": c.get("/missing"),
                      "/api/roles": c.get("/api/roles"), "/api/me/report": c.get("/api/me/report"),
                      "401": self.c.get("/api/me/report"),
                      "403": c.post("/api/me/skills", json={}, headers={"Origin": "https://evil.example"}),

@@ -701,7 +701,7 @@ arrives, because the page comes from the same service.
 | `prepgap/web.py` | FastAPI app: routes, the session dependency, CSRF check, security headers |
 | `prepgap/static/net.js` | the page's request layer: time limits, retries for reads, one attempt for writes, and the wording of failures (see "Why the first load can be slow") |
 | `prepgap/static/index.html`, `app.js`, `landing.js`, `theme.js`, `tokens.css`, `ui.css`, `landing.css`, `app.css` | the single page: a landing page when signed out and the app (Overview, Focus, Practice, Your plan) when signed in; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |
-| `prepgap/static/fonts/` | self-hosted typefaces (Archivo for the whole page; Inter, no longer used by any rule; both SIL OFL 1.1) and their licences |
+| `prepgap/static/fonts/` | the self-hosted typeface (Archivo, for the whole page, SIL OFL 1.1) and its licence |
 
 ## Accounts and security
 
@@ -1134,9 +1134,8 @@ licensed under the [PolyForm Strict License 1.0.0](LICENSE): non-commercial
 use is allowed; redistributing it or publishing modified versions is not.
 `CONTRIBUTING.md` adds the permission needed to prepare a contribution.
 
-The Inter and Archivo typefaces in `prepgap/static/fonts/` are under the SIL
-Open Font License 1.1 (see `OFL.txt` for Inter and `OFL-Archivo.txt` for
-Archivo in that folder). prepgap is not affiliated
+The Archivo typeface in `prepgap/static/fonts/` is under the SIL Open Font
+License 1.1 (see `OFL-Archivo.txt` in that folder). prepgap is not affiliated
 with LeetCode or Codeforces.
 
 To report a security problem, see [SECURITY.md](SECURITY.md). For help, see
