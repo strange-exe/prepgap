@@ -837,13 +837,16 @@ async function setStatus(p, v, text) {
 
 // After a status change the control that was used is usually gone. Solved: the problem is now under
 // "Solved here", so go to its Undo. Undone: it is back in the list (if it still makes the cut), so go
-// to its status control, or to its closed row. Otherwise the top of the card. Never nowhere.
+// to its status control, or to its closed row. Otherwise the heading it was under. Never nowhere.
 function followProblem(slug, status) {
   // "Solved here" may be showing only its first rows: the one that was just solved is shown whatever its place.
   if (status === "solved" && !$("undo-" + slug) && view && view.rep.solved_here.some(p => p.slug === slug)) { solvedAll = true; redraw(); }
   const row = $("row-" + slug), radio = $(`st-pr-${slug}-${status}`);
-  const to = $("undo-" + slug) || (radio && radio.offsetParent !== null ? radio : row) || $("h-today");
-  if (to) to.focus({preventScroll: to === $("h-today")});
+  // An undone problem that does not come back into the queue leaves no control of its own: stay where the person
+  // was, on the heading of "Solved here". The heading of the page's first block is the last resort, brought into view.
+  const to = $("undo-" + slug) || (radio && radio.offsetParent !== null ? radio : row) || (status !== "solved" && $("h-solved").offsetParent !== null ? $("h-solved") : null);
+  if (to) { to.focus(); return; }
+  $("h-today").scrollIntoView({block: "start", behavior: "auto"}); $("h-today").focus({preventScroll: true});
 }
 
 // ---- Overview ---------------------------------------------------------------
@@ -1785,6 +1788,13 @@ document.addEventListener("click", ev => {
   if (!a || !me) return;
   ev.preventDefault();
   go(a.dataset.go || current, {anchor: a.dataset.anchor, tab: a.dataset.tab, focus: true, push: true});
+});
+// "Skip to content" in the app: the address names the view (#practice), so the link must not put "#main" in its
+// place, which the line below would read as "no view" and answer with Overview. It moves focus and nothing else.
+// On the landing page (nobody signed in) the link is left to the browser.
+$("skip").addEventListener("click", ev => {
+  if (!me) return;
+  ev.preventDefault(); scrollTo(0, 0); $("main").focus({preventScroll: true});
 });
 addEventListener("hashchange", () => { if (me && location.hash.slice(1) !== current) go(fromHash(), {focus: true}); });
 

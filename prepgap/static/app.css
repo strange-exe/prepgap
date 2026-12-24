@@ -1072,6 +1072,13 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
   .app .pl-folds { grid-template-columns: minmax(0, 1fr); }
   .app .pr details.fold > summary, .app .pq-g a, .app .pq-l { min-height: 44px; }
   .app .pq-e { gap: var(--s2) var(--s4); }
+  /* the radio is the press target of its label: it reaches over the frame's 2 px, so the target is the full 44 px */
+  .app .pr .seg-r input { inset: -2px 0; }
+}
+/* narrow: every group heading has one shape, the name (wrapping if it must) and the link at the end of its first line */
+@media (max-width: 560px) {
+  .app .pq-g, .app .pq-g:first-child { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; }
+  .app .pq-g a { margin: -12px 0; }   /* 44 px to press, centred on the first line of the name */
 }
 @media (max-width: 359px) {
   .app .rung summary > span:nth-child(2) { display: block; }
@@ -1188,6 +1195,7 @@ html.in-app .dialog .btn { min-height: var(--ctl-h); border-radius: var(--r-ctl)
 html.in-app .dialog .btn-quiet { background: none; box-shadow: inset 0 0 0 1px var(--edge); }
 html.in-app .dialog .input { border-radius: var(--r-ctl); background-color: transparent; }
 html.in-app .dialog .field > span, html.in-app .dialog .field > label, html.in-app .dialog .err, html.in-app .dialog .help { font-size: var(--t-label); }
+@media (max-width: 734px) { html.in-app .dialog .input, html.in-app .dialog .pw-toggle { min-height: 44px; } }
 html.in-app .toast, html.in-app .offline { border-radius: var(--r-ctl); box-shadow: var(--plate-shadow); font-weight: 500; }
 html.in-app .offline { background: var(--ink); color: var(--bg); }
 html.in-app .toast-b, html.in-app .toast-x { border-radius: 5px; }
@@ -1205,6 +1213,8 @@ html.in-app .toast-b { font-weight: 600; }
   .app .side-foot .side-acct { padding: var(--s2); margin: 0; }
   .app .side-foot .icon-btn { width: 44px; height: 44px; box-shadow: none; }
   .app .menu { left: auto; right: 0; }
+  .app .menu-item { min-height: 44px; }
+  .app .plan a.card-a { min-height: 44px; }
   .app main { padding: var(--s5) var(--s4) calc(96px + env(safe-area-inset-bottom)); }
   .app .top, .app #overview .top { min-height: 0; margin-bottom: var(--s5); }   /* one top offset for the title on all four screens */
   .app .plan-forms { gap: var(--s6) var(--s4); }
