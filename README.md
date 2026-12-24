@@ -399,14 +399,16 @@ this project and tuned for contrast; they were not read from LeetCode's site
 
 - **Where.** The difficulty mark on a problem (today's problem, the hint
   cards, the Practice rows, Solved here, and the examples on the landing
-  page) and the Easy, Medium, Hard bar with its key on Overview and in the
+  page), the three Difficulty rows on Overview (one bar per level, the
+  longest for the largest count) and the Easy, Medium, Hard bar in the
   landing page's example. Nowhere else: no coloured rows, headings or
   numbers.
-- **Never colour alone.** A mark is a small round dot plus the word. The bar
+- **Never colour alone.** A mark is a small round dot plus the word. Each
+  Overview row has the word and the count next to its bar; the landing bar
   has a gap between segments, a key with the three words and counts, and a
-  sentence for screen readers. A count above 0 always gets a segment wide
-  enough to see (`barSegments` in `app.js`), so a very small share is drawn
-  a little wider than its true proportion; the numbers in the key are exact.
+  sentence for screen readers. A count above 0 always gets a bar wide
+  enough to see (`levelBars` and `barSegments` in `app.js`), so a very small
+  count is drawn a little wider than its true proportion; the numbers are exact.
   The three colours do not reach 3:1 against
   each other, and Easy and Hard are close for some red-green colour
   blindness, so the words and the gap carry the meaning.
@@ -507,34 +509,41 @@ of 0 is refused).
 ### Progress over time
 
 Every import and every paste is kept as one saved set of counts (the newest
-200 per account; "paste" below means either), and the Overview card "Am I
-closing the gap?" draws them: one point per day that has a paste, showing how
-many target problems were covered, against a line at the goal's total.
+200 per account; "paste" below means either). The Overview compares the
+first saved day with the latest one in three places: the part of the
+0-to-target scale that was added since the first day, the squares of the gap
+map that were covered since then (both in the one signal colour, and both in
+words next to the drawing), and the section "Since <date>", which splits the
+added topic counts into what filled a gap, what went to topics already past
+target and what went to topics outside the goal. There is no line chart.
 
 - **Scored against the goal as it is today.** The goal a paste was saved
-  under is not stored, so every point is re-scored with the current role,
+  under is not stored, so every day is re-scored with the current role,
   weeks, company topics and edited targets, by the same function as the
-  report. Changing the goal moves the whole line; it never shows as a slope.
-  The cost is that the chart does not show what the report said on that day.
-- **One point per UTC day.** Several pastes on a day count as the last one, so
-  a paste that was corrected a few minutes later is not drawn as a dip. A
-  paste late in the evening east or west of UTC can land on the neighbouring
-  day.
+  report. Changing the goal changes every day's number together; it never
+  shows as progress. The cost is that the page does not show what the report
+  said on that day.
+- **One reading per UTC day.** Several pastes on a day count as the last one,
+  so a paste that was corrected a few minutes later is not a drop. A paste
+  late in the evening east or west of UTC can land on the neighbouring day.
 - **Counts can go down.** A paste with a collapsed "Show more" has fewer
-  topics, and a missing goal topic counts as 0. Those days have a hollow
-  marker, and when the first and last paste did not include the same goal
-  topics the card says that part of the change may be the paste, not solving.
-- **Topic counts, not problems.** One problem counts toward several topics. The
-  sentence under the chart splits the change into what closed the gap, what
-  went to topics already past target and what went to topics outside the goal.
+  topics, and a missing goal topic counts as 0. The table of saved days says
+  how many goal topics a day was missing, and when the first and last day did
+  not include the same goal topics the section says that part of the change
+  may be the paste, not solving.
+- **Topic counts, not problems.** One problem counts toward several topics,
+  and the split says so with its numbers.
+- **One square is not always one problem.** The gap map draws at most 40
+  squares in a row. When a target is larger, one square stands for 2, 5, 10
+  or 20 problems, the page says which, and a part-covered square stays empty
+  so nothing is overstated. The counts beside each row are exact.
 - **No forecast.** The plan stores the weeks but no start date, so there is no
   deadline to draw a pace against, and none is drawn.
-- With one day of data the card shows one point and asks for a second paste.
-  At most the newest 90 days with a paste are returned and at most 30 changed
-  topics listed; both are provisional guesses (`history.MAX_POINTS`,
-  `history.MAX_MOVED`).
-- The same numbers are available as a table in the card, and the chart can be
-  read one day at a time with the arrow keys.
+- With one day of data the section is not shown and a sentence under the
+  scale asks for a second import or paste. At most the newest 90 days with a
+  paste are returned and at most 30 changed topics listed; both are
+  provisional guesses (`history.MAX_POINTS`, `history.MAX_MOVED`).
+- The saved days are also a table, under "How this is scored".
 
 Route: `GET /api/me/history` (no parameters; the user comes from the session).
 It needs no schema change.

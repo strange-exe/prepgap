@@ -131,13 +131,16 @@ class LevelTokensTest(unittest.TestCase):
             self.assertLess(min(contrast(fills[0], fills[1]), contrast(fills[1], fills[2])), 3.0, theme)
         js = read("app.js")
         bar = block(js, "// Easy, Medium, Hard: one bar", "} else $(\"emhBody\")")
-        # The bar is laid out by barSegments (run under node in tests/level_harness.js): a gap between
-        # segments only, and a minimum width for any count above 0. The page draws what it returns and
-        # no longer takes a share of the total off every segment, which made a small one vanish.
-        self.assertIn("for (const g of barSegments(parts.map(p => p[1]))) bar.append(s(\"rect\", {class: parts[g.i][0], x: g.x.toFixed(2), width: g.width.toFixed(2), height: 14}));", bar)
-        self.assertIn("viewBox: `0 0 ${BAR_W} 14`", bar)
-        self.assertIn('s("rect", {class: "bg", width: BAR_W, height: 14})', bar)
+        # In the app each difficulty has a bar of its own, one under the other, so no two of the colours
+        # touch: the row and the word beside it tell them apart. The widths come from levelBars (run
+        # under node in tests/level_harness.js): the largest count fills the row and a count above 0
+        # never falls under the minimum, so a few Hard among hundreds solved are still drawn.
+        self.assertIn("const bars = levelBars(parts.map(p => p[1]))", bar)
+        self.assertIn('const bar = (cls, w) => s("svg", {class: "emh-bar", viewBox: `0 0 ${BAR_W} 10`, preserveAspectRatio: "none", "aria-hidden": "true", focusable: "false"}, w ? s("rect", {class: cls, width: w.toFixed(2), height: 10}) : null);', bar)
+        self.assertIn('el("div", {class: "mix-row"}, el("div", {class: "emh-k " + cls}, el("b", null, String(n)), el("span", null, el("i"), name)), bar(cls, bars[i]))', bar)
+        self.assertEqual(bar.count('s("rect"'), 1)                          # one bar per row, never two colours in one picture
         self.assertNotRegex(bar, r"Math\.max\(0\.1|all / \d+|\bgap\b = ")
+        # The landing page's fixed example is still one bar in three segments, laid out by barSegments.
         self.assertIn("const BAR_W = 400, BAR_GAP = 3, BAR_MIN = 6;", block(js, "// bar:begin", "// bar:end"))
         # The landing page's fixed example: 222, 98 and 8 of 328, each segment ending 3 units before the next.
         svg = block(read("index.html"), '<svg class="emh-bar"', "</svg>")

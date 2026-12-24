@@ -14,23 +14,6 @@
 .sub-t { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
 .pad { padding: 16px 4px 0; }
 
-/* Overview */
-.ov { display: grid; grid-template-columns: minmax(0, 1fr) 348px; gap: 20px; align-items: start; }
-.ov-head { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) minmax(360px, 0.72fr); gap: 40px; align-items: end; padding: 6px 4px 14px; }
-.ov-rail { display: grid; gap: 20px; }
-/* In the markup Fix first and Today's problem come before the coverage card, which is the order a phone shows them in,
-   so Tab and a screen reader follow what is on screen there. Side by side, coverage keeps the wide left column. */
-.ov { grid-auto-flow: dense; }
-/* the note takes a whole row (so nothing is packed in beside it) and stays as wide as the left column: 348px rail + 20px gap */
-.ov > .ov-note { grid-column: 1 / -1; margin-right: 368px; }
-.ov > .ov-rail { grid-column: 2; }
-.ov > .ov-cov { grid-column: 1; }
-/* the coverage card is as tall as the two cards beside it, with its note on the floor of the card: the row ends on one line */
-.ov > .ov-cov { align-self: stretch; display: flex; flex-direction: column; }
-.ov-cov > figure { flex: 1; }
-.ov-low { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: auto auto; gap: 20px; align-items: stretch; }
-.ov-low .so { grid-row: 1 / span 2; }
-.ov-low .so-list li { padding: 14px 0; }
 
 /* Focus (list styles live in ui.css) */
 .table-card { padding: 6px 8px; }
@@ -96,17 +79,11 @@
 @media (max-width: 1180px) {
   .shell { grid-template-columns: 208px minmax(0, 1fr); }
   .app main { padding: 0 28px 56px; }
-  .ov, .pr { grid-template-columns: minmax(0, 1fr); }
-  .ov > .ov-rail { grid-column: 1; }
-  .ov > .ov-note { margin-right: 0; }
-  .ov-rail, .pr-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
-  .ov-low { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .ov-low .so { grid-column: 1 / -1; }
-  .ov-head { grid-template-columns: minmax(0, 1fr); gap: 24px; }
+  .pr { grid-template-columns: minmax(0, 1fr); }
+  .pr-rail { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
   .plan { grid-template-columns: minmax(0, 1fr); }
   .plan-forms, .plan-side { grid-column: 1; grid-row: auto; }
   .plan-side { position: static; max-width: none; order: -1; }
-  .ov-low .so { grid-row: auto; }
 }
 /* phone: the sidebar becomes a bottom tab bar */
 @media (max-width: 734px) {
@@ -126,8 +103,8 @@
   .view { padding-top: 18px; }
   .top { margin-bottom: 18px; }
   .top-meta { display: none; }
-  .ov-rail, .pr-rail, .ov-low { grid-template-columns: minmax(0, 1fr); }
-  .ov-low .so { grid-column: auto; }
+  .pr-rail { grid-template-columns: minmax(0, 1fr); }
+  /* these three still size the pictures of the app on the landing page; the app itself no longer has such boxes */
   .find-h { font-size: 26px; }
   .fig-n { font-size: 28px; }
   .fig { padding-left: 12px; }
@@ -173,18 +150,13 @@ html.motion .app .meter .m-cov { transform-box: fill-box; transform-origin: left
   .app .focus-side { grid-column: 2; }
 }
 .app .cov-row { grid-template-columns: minmax(0, 156px) minmax(30px, 1fr) 60px; }
-.ov-low .so { display: flex; flex-direction: column; }
-.ov-low .so-list { flex: 1; align-content: space-between; }
 .plan-now .cov-ends { flex-direction: column; gap: 2px; }
 .plan-steps a { white-space: nowrap; }
 
 /* Round 3: three levels of elevation. Ground, panel, and one raised card per area. */
-.app .ov-cov, .app .pr-lead, .app .focus-item:first-child, .app .plan-now { background: var(--card-hi); box-shadow: var(--shadow-hi); }
+.app .pr-lead, .app .focus-item:first-child, .app .plan-now { background: var(--card-hi); box-shadow: var(--shadow-hi); }
 #overview .top { margin-bottom: 10px; }
 #overview .top-t { font-size: 13px; font-weight: 550; letter-spacing: 0; color: var(--ink-2); }
-.app .ov-head { padding: 0 4px 12px; }
-.app .ov-head .fig-n { color: var(--ink); }
-.app .ov-cov .cov-row { height: 30px; }
 
 /* Focus: share of what is missing */
 .app .focus-side { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 18px; row-gap: 6px; justify-items: stretch; }
@@ -304,8 +276,7 @@ html.motion .skel::after { content: ""; position: absolute; inset: 0; background
 .callout .ico, .callout svg { flex: none; margin-top: 2px; }
 .callout:empty { display: none; }
 .ov-note { max-width: none; margin-bottom: 20px; color: var(--ink); }
-.ov-note a, .fig-link { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
-.fig-link { display: inline-block; padding: 4px 0; min-height: 24px; }
+.ov-note a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--ink-3); text-underline-offset: 3px; }
 
 /* account menu in the sidebar */
 .side-foot { position: relative; }
@@ -364,7 +335,6 @@ html.motion .toast:not(:empty) { animation: toast-in 240ms var(--ease-out); }
 #panel-all > .more { padding: 10px 4px 0; }
 
 /* Overview: live pieces */
-.app .find-p:empty { display: none; }
 .cov-row.is-absent .nm::after { content: " \00b7  not in your paste"; color: var(--ink-3); font-size: 11.5px; }
 .tb .tb-t.is-absent { background: transparent; box-shadow: none; outline: 1px dashed var(--acc-bar); outline-offset: -1px; }
 .cov-key i.k-absent { background: transparent; outline: 1px dashed var(--acc-bar); outline-offset: -1px; }
@@ -526,17 +496,12 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
   .pq-s .prow-h { grid-column: 2; grid-row: 2; justify-self: start; margin-top: 6px; }
   .pq-s > .ico { grid-column: 3; grid-row: 1; }
 }
+
 @media (max-width: 400px) {
   .fig-n { font-size: 24px; }
   .fig { padding-left: 10px; }
   .fig-l, .fig-s { overflow-wrap: anywhere; }
 }
-/* the figure reads number first; the markup keeps the term before its values */
-.app .fig { display: flex; flex-direction: column; }
-.app .fig .fig-n { order: -1; }
-.app .fig .fig-l { margin-top: 8px; }
-.fig-n.none { color: var(--ink-3); }
-
 /* Small screens and small targets. The account button stays in the tab bar on a phone (it was hidden, which left
    sign-out three screens down in Your plan); the plan keeps its section list as a row of links; a topic takes one
    compact block in All topics; and links that stood 17px tall get the 24px WCAG 2.5.8 asks for. */
@@ -560,55 +525,6 @@ html.wiping *, html.wiping *::before, html.wiping *::after { animation-play-stat
   .tbl tbody td.num { flex: 1 1 0; order: 3; min-width: 0; }
 }
 
-/* Progress over time. The plot is drawn in app.js at the width it has on screen; everything here is colour and layout. */
-/* Ink = covered, the accent = what is still missing: the same meaning as in the coverage bars. */
-.ov > .trend { grid-column: 1 / -1; }
-.tr { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 20px 36px; align-items: start; }
-.tr-fig { min-width: 0; margin: 0; }
-.tr-plot { display: block; min-height: 200px; border-radius: 8px; touch-action: pan-y; }
-.tr-plot svg { display: block; max-width: 100%; overflow: visible; }
-.tr-grid { stroke: var(--hair); }
-.tr-base { stroke: var(--hair-2); }
-.tr-goal { stroke: var(--acc-bar); stroke-dasharray: 5 4; }
-.tr-gap { fill: var(--acc-soft); }
-.tr-line { fill: none; stroke: var(--ink); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
-.tr-pt { fill: var(--ink); stroke: var(--card); stroke-width: 2; }
-.tr-pt.is-part { fill: var(--card); stroke: var(--ink); }
-.is-dense .tr-pt { stroke-width: 1; }
-.is-dense .tr-pt.is-part { stroke-width: 1.25; }
-.tr-ax { fill: var(--ink-3); font-size: 11.5px; font-variant-numeric: tabular-nums; }
-.tr-ax.is-goal, .tr-end { fill: var(--ink); font-weight: 600; }
-.tr-end { font-size: 13px; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--card); stroke-width: 4px; stroke-linejoin: round; }
-.tr-cross { stroke: var(--ink-3); }
-.tr-ring { fill: none; stroke: var(--acc); stroke-width: 2; }
-.tr-read { margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--ink-2); min-height: 2.9em; }
-.tr-keys { display: flex; flex-wrap: wrap; gap: 2px 18px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--hair); }
-.cov-key.tr-key { height: auto; min-height: 22px; white-space: normal; line-height: 1.35; }
-.tr-key i.tk-goal { height: 0; border-radius: 0; border-top: 1px dashed var(--acc-bar); }
-.tr-key i.tk-hollow { width: 9px; height: 9px; margin: 0 3.5px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--ink); }
-.tr-side { min-width: 0; display: grid; gap: 12px; align-content: start; }
-.tr-say { font-size: 14px; line-height: 1.5; color: var(--ink-2); max-width: 62ch; }
-.tr-say b { color: var(--ink); font-weight: 600; }
-.tr-list .tr-row { grid-template-columns: minmax(0, 1fr) minmax(30px, 0.8fr) auto; height: 28px; }
-.tr-list .tr-row .ct { min-width: 78px; }
-.tr-list .cov-g { flex-wrap: wrap; gap: 0 12px; }
-.tr-tbl td { white-space: nowrap; }
-.tr-state .btn { margin-left: 6px; }
-.tr-data { margin-top: 16px; font-size: 13px; }
-.tr-data summary { display: inline-block; min-height: 24px; padding: 2px 0; color: var(--ink-2); cursor: pointer; text-decoration: underline; text-decoration-color: var(--hair-2); text-underline-offset: 3px; }
-.tr-data summary::-webkit-details-marker { display: none; }
-.tr-scroll { margin-top: 8px; max-height: 336px; overflow: auto; border-radius: 8px; }
-.tr-tbl thead th { position: sticky; top: 0; background: var(--card); }
-.trend .card-h { flex-wrap: wrap; }
-.trend .card-a { white-space: normal; }
-.tr-tbl { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.tr-tbl th, .tr-tbl td { padding: 7px 10px; text-align: left; border-top: 1px solid var(--hair); color: var(--ink-2); }
-.tr-tbl thead th { border-top: 0; font-size: 12px; font-weight: 500; color: var(--ink-3); vertical-align: bottom; }
-.tr-tbl tbody th { font-weight: 550; color: var(--ink); white-space: nowrap; }
-.tr-tbl .num { text-align: right; }
-@media (hover: hover) and (pointer: fine) { .tr-data summary:hover { color: var(--ink); } .tr-plot { cursor: crosshair; } }
-@media (max-width: 960px) { .tr { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 420px) { .tr-tbl { font-size: 12px; } .tr-tbl th, .tr-tbl td { padding: 6px 4px; } .tr-tbl thead th { font-size: 11.5px; } }
 
 /* The paste guide and the rest of the skills card: the import by username, what is shown when it fails, the paste by
    hand under it, the link out, "Show me where to find it", the screenshot, and the note after a paste that looks cut short. */
@@ -763,14 +679,14 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .top-meta { font-size: var(--t-label); color: var(--ink-3); overflow-wrap: anywhere; min-width: 0; }
 
 /* type: nothing in the app is smaller than 13 px */
-.app .cov-g, .app .tag, .app .note, .app .fix-why, .app .fix-rank, .app .fix-ct, .app .fix-ct small, .app .card-a, .app .fig-s, .app .cov-ends, .app .cov-key, .app .emh-k span, .app .help,
+.app .cov-g, .app .tag, .app .note, .app .fix-why, .app .fix-rank, .app .fix-ct, .app .fix-ct small, .app .card-a, .app .cov-ends, .app .cov-key, .app .emh-k span, .app .help,
 .app .field small, .app .field > span, .app .field > label, .app .label, .app .chip, .app .focus-ct span, .app .gs-l, .app .prow-t small, .app .prow-h, .app .cf-id, .app .cf-t small, .app .cf-r,
 .app .st, .app .solved small, .app .plan-facts dt, .app .plan-steps a .num, .app .pq-n, .app .so-list .sev, .app .rung-go, .app .rung-n, .app .rung summary small, .app .pq-g, .app .pq-g b, .app .pq-also, .app .pq-none,
-.app .pq-l, .app .cf-res h4, .app .cf-bars .nums, .app .cf-key, .app .cf-sh, .app .tgts .tw, .app .tgts .tg-fb, .app .tag-custom, .app .saved, .app .setup-steps, .app .setup-steps .num, .app .tr-ax, .app .tr-read,
-.app .tr-tbl, .app .tr-tbl thead th, .app .tr-data, .app .find-fig figcaption, .app .lc-note, .app .pw-toggle, .app .msg, .app .err, .app .tbl thead th, .app .tbl .is-yours small, .app .tbl tbody td[data-label]::before,
+.app .pq-l, .app .cf-res h4, .app .cf-bars .nums, .app .cf-key, .app .cf-sh, .app .tgts .tw, .app .tgts .tg-fb, .app .tag-custom, .app .saved, .app .setup-steps, .app .setup-steps .num,
+.app .find-fig figcaption, .app .lc-note, .app .pw-toggle, .app .msg, .app .err, .app .tbl thead th, .app .tbl .is-yours small, .app .tbl tbody td[data-label]::before,
 .app .cov-row.is-absent .nm::after, .app .sortbar, .app .more-f, .app .more-s, .app .daily-why, .app .topic-check, .app .lc-fail, .app .paste-check, .app .lc-recent, .app .callout, .app .area { font-size: var(--t-label); }
-.app .cov-row, .app .tbl, .app .rung p, .app .pr-lead .rung p, .app .so-list li, .app .focus-why, .app .lead, .app .state-p, .app .empty-p, .app .tr-say, .app .cf-p, .app .cf-bars li, .app .plan-cf, .app .tgts li, .app .tgt,
-.app .pq-s .prow-t b, .app .mr .prow-t b, .app .more-h, .app .lc-sub, .app .sub-t, .app .focus-none, .app .pr-lead .lead-none, .app .find-p, html.in-app .dialog { font-size: var(--t-data); }
+.app .cov-row, .app .tbl, .app .rung p, .app .pr-lead .rung p, .app .so-list li, .app .focus-why, .app .lead, .app .state-p, .app .empty-p, .app .cf-p, .app .cf-bars li, .app .plan-cf, .app .tgts li, .app .tgt,
+.app .pq-s .prow-t b, .app .mr .prow-t b, .app .more-h, .app .lc-sub, .app .sub-t, .app .focus-none, .app .pr-lead .lead-none, html.in-app .dialog { font-size: var(--t-data); }
 .app .so-list .sev { letter-spacing: 0.04em; }
 .app .hint-t { font-size: var(--t-read); font-stretch: 116%; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .app .state-t, .app .empty-t, html.in-app .dialog h2 { font-size: var(--t-section); line-height: 1.2; font-weight: 600; font-stretch: 116%; letter-spacing: -0.01em; }
@@ -782,9 +698,8 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 
 /* surfaces: a section is a heading with a rule, not a box */
 .app .card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
-.app .ov-cov, .app .pr-lead, .app .focus-item:first-child, .app .plan-now { background: none; box-shadow: none; }
-.app .ov, .app .pr, .app .pr-main, .app .ov-rail, .app .pr-rail, .app .ov-low, .app .plan-forms { gap: var(--s6); }
-.app .ov-head { padding: 0 0 var(--s4); }
+.app .pr-lead, .app .focus-item:first-child, .app .plan-now { background: none; box-shadow: none; }
+.app .pr, .app .pr-main, .app .pr-rail, .app .plan-forms { gap: var(--s6); }
 .app .plan-forms .card { padding: 0; }
 .app .plan-forms .card > .card-t { margin-bottom: 0; }
 .app .table-card { padding: 0; }
@@ -795,7 +710,7 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .focus-item, .app .focus-item:first-child { background: none; box-shadow: none; border-radius: 0; border-top: 1px solid var(--hair); padding: var(--s5) 0; }
 .app .focus-item:first-child { border-top-color: var(--hair-2); }
 .app .focus-item:first-child .focus-rank { color: var(--ink); }
-.app .focus-rank, .app .focus-ct b, .app .plan-facts dd, .app .cf-level, .app .fig-n, .app .emh-k b { font-stretch: 125%; }
+.app .focus-rank, .app .focus-ct b, .app .plan-facts dd, .app .cf-level, .app .emh-k b { font-stretch: 125%; }
 .app .focus-t { font-stretch: 116%; }
 .app .skel { background: none; box-shadow: inset 0 0 0 1px var(--hair-2); border-radius: var(--r-ctl); }
 /* a note or a message is a line with a rule in front of it, not a box */
@@ -857,7 +772,7 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .progress i, .app .cf-bars .att, .app .cf-bars .sol, .app .cf-key i { border-radius: var(--r-mark); }
 .app .cf-bars .att, .app .cf-key i.att { background: var(--well); box-shadow: inset 0 0 0 1px var(--edge); }
 .app .emh-k i { border-radius: var(--r-mark); }
-.app .tr-plot, .app .tr-scroll, .app .table-scroll { border-radius: 0; }
+.app .table-scroll { border-radius: 0; }
 /* hints: the next one is an outline, an opened one sits in the well, a locked one is dashed and says when it opens */
 .app .rung { border-radius: var(--r-ctl); background: none; box-shadow: inset 0 0 0 1px var(--edge); }
 .app .rung summary { border-radius: var(--r-ctl); min-height: var(--ctl-h); font-weight: 500; }
@@ -869,6 +784,152 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 .app .rung.is-locked .rung-n { box-shadow: none; outline: 1px dashed var(--edge); outline-offset: -1px; color: var(--ink-3); }
 .app .rung.is-locked summary .ico { opacity: 1; }
 .app .rung p { color: var(--ink); max-width: 58ch; }
+
+/* ---- Overview: the reading, today's problem, Fix first, the gap map, and the band below them ---- */
+/* The markup is in reading order and every column keeps it: nothing here moves a box with order or dense packing. */
+.app .ov-note { margin: 0 0 var(--s5); max-width: 72ch; }
+.app .ov-main { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 56px; align-items: start; }
+.app .ov-left, .app .ov-map, .app .ov-band > section { min-width: 0; }
+/* the figure: the share of the target that is covered, in the wide cut */
+.app .cov-h { display: grid; }
+.app .cov-pct { display: flex; align-items: flex-start; margin: -8px 0 0 -6px; font-size: var(--t-figure); line-height: 0.84; font-weight: 600; font-stretch: 125%; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.app .cov-pct small { margin: 0.12em 0 0 0.08em; font-size: 0.4em; line-height: 1; font-weight: 600; letter-spacing: 0; }
+.app .cov-pct.is-3 { font-size: calc(var(--t-figure) * 0.74); }
+.app .cov-l { margin-top: var(--s3); font-size: var(--t-section); line-height: 1.2; font-weight: 500; }
+/* the scale: a frame from 0 to the target, ink for what was covered on the first saved day, the signal colour for what was added since */
+.app .sc-top { margin-top: var(--s6); color: var(--ink-2); }
+.app .sc-top b, .app .sc-cap b { color: var(--ink); font-weight: 600; }
+.app .sc { position: relative; height: 14px; margin-top: var(--s2); border: 1px solid var(--edge); border-radius: var(--r-mark); }
+.app .sc i { position: absolute; top: -1px; bottom: -1px; }
+/* ticks under the frame, one every so many problems (app.js sets the distance) */
+.app .sc .sc-t { left: -1px; right: -1px; top: calc(100% + 3px); bottom: auto; height: 5px; background: linear-gradient(90deg, var(--edge) 1px, transparent 1px) 0 0 / 20% 100% repeat-x; }
+.app .sc-a { left: -1px; min-width: 2px; background: var(--ink); border-radius: var(--r-mark) 0 0 var(--r-mark); }
+.app .sc-b { min-width: 3px; background: var(--signal); }
+.app .sc-n { width: 1px; background: var(--bg); }
+.app .sc-x { display: flex; justify-content: space-between; gap: var(--s3); margin-top: 14px; font-size: var(--t-label); color: var(--ink-3); }
+.app .sc-cap { display: flex; align-items: flex-start; gap: var(--s2); margin-top: var(--s3); color: var(--ink-2); }
+.app .sc-cap .k { margin-top: 6px; }
+/* today's problem: the one plate of this screen */
+.app .ov-today { margin-top: var(--s6); }
+.app .today-k { font-size: var(--t-label); line-height: 1.45; font-weight: 500; color: var(--ink-2); }
+.app .today-t { margin-top: var(--s2); font-size: var(--t-title); line-height: 1.12; font-weight: 600; font-stretch: 116%; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
+.app .today-b .hint-meta { align-items: center; gap: var(--s1) var(--s4); margin: var(--s3) 0 0; }
+.app .today-none { margin-top: var(--s2); color: var(--ink-2); }
+.app .today-act { display: flex; flex-wrap: wrap; gap: var(--s2); margin-top: var(--s5); }
+.app .today-act .btn { flex: 1 1 auto; min-height: 44px; }
+.app .today-act .btn .ico { width: 16px; height: 16px; }
+/* Fix first: a rank, a name, what is missing, and a bar for its share of everything missing */
+.app .ov-fix { margin-top: var(--s6); }
+.app .ov-fix .rule-h, .app .ov-band .rule-h { margin-bottom: 0; }
+.app .ff { margin: 0; padding: 0; list-style: none; }
+.app .ff-row { display: grid; grid-template-columns: 36px minmax(0, 1fr) minmax(88px, auto); column-gap: var(--s3); row-gap: var(--s2); align-items: baseline; padding: var(--s4) 0; border-bottom: 1px solid var(--hair); }
+.app .ff-r { grid-row: span 2; align-self: start; font-size: var(--t-title); line-height: 1; font-weight: 600; font-stretch: 125%; color: var(--ink-3); }
+.app .ff-row:first-child .ff-r { color: var(--ink); }
+.app .ff-n { min-width: 0; font-weight: 600; overflow-wrap: anywhere; }
+.app .ff-n small { display: block; font-size: var(--t-label); font-weight: 400; color: var(--ink-3); }
+.app .ff-v { justify-self: end; font-size: var(--t-label); color: var(--ink-3); white-space: nowrap; }
+.app .ff-v b { font-size: var(--t-data); font-weight: 600; color: var(--ink); }
+.app .ff-bar { align-self: center; display: block; height: 6px; border-radius: var(--r-mark); box-shadow: inset 0 0 0 1px var(--edge); }
+.app .ff-bar i { display: block; height: 100%; min-width: 2px; border-radius: var(--r-mark); background: var(--ink); }
+.app .ff-p { font-size: var(--t-label); color: var(--ink-2); text-align: right; }
+.app .ov-fix .note { margin-top: var(--s3); }
+/* the gap map: its heading is the finding; a row per goal topic, a square per target problem */
+.app .finding { max-width: 24ch; font-size: var(--t-title); line-height: 1.15; font-weight: 600; font-stretch: 116%; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
+.app .finding em { font-style: normal; }
+.app .map-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s1) var(--s5); margin-top: var(--s4); }
+.app .map-key { display: flex; flex-wrap: wrap; gap: var(--s1) var(--s5); margin: 0; padding: 0; list-style: none; font-size: var(--t-label); color: var(--ink-2); }
+.app .map-key li { display: inline-flex; align-items: center; gap: var(--s2); }
+.app .map-key b, .app .map-all b { font-weight: 600; color: var(--ink); }
+.app .map-key b { margin-right: -4px; }
+.app .map-all { display: flex; align-items: center; gap: var(--s4); font-size: var(--t-label); color: var(--ink-2); }
+.app .map-note { margin-top: var(--s2); max-width: 68ch; }
+.app .mx { width: 100%; margin-top: var(--s2); border-collapse: collapse; table-layout: fixed; }
+.app .mx .c-t { width: 180px; }
+.app .mx .c-n { width: 76px; }
+.app .mx th, .app .mx td { padding: 0; text-align: left; font-weight: 400; vertical-align: top; }
+.app .mx tbody tr:not(.grp) th, .app .mx td { padding-top: 6px; padding-bottom: 6px; line-height: 16px; }
+.app .mx th[scope="row"] { padding-right: var(--s4); font-weight: 500; }
+.app .mx th[scope="row"] span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.app .mx .mx-n { text-align: right; color: var(--ink-2); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.app .mx .mx-n b { font-weight: 600; color: var(--ink); }
+.app .mx .mx-c { padding-top: 9px; padding-bottom: 5px; }
+.app .mx .grp th { padding: var(--s5) 0 var(--s2); border-bottom: 1px solid var(--hair-2); font-size: var(--t-label); line-height: 1.45; }
+.app .mx tbody tr.grp + tr th, .app .mx tbody tr.grp + tr td { padding-top: 12px; }
+.app .mx tbody tr.grp + tr .mx-c { padding-top: 15px; }
+.app .grp-l { font-weight: 600; color: var(--ink); }
+.app .grp-n { margin-left: var(--s2); font-weight: 600; color: var(--ink-2); }
+.app .grp-x { margin-left: var(--s4); color: var(--ink-3); }
+/* a topic that was not in the counts was not measured: its squares are dashed, as its group's heading says in words */
+.app .cells.is-absent i { border-style: dashed; }
+/* what stands out. An item marked Important or Read first stays on the page; the rest is in the fold with how the numbers are made. */
+.app .so-list li { grid-template-columns: minmax(0, 1fr); padding: var(--s3) 0; overflow-wrap: anywhere; }
+.app .so-list li::before { display: none; }
+.app .so-top { margin-top: var(--s5); max-width: 68ch; }
+.app .so-top li, .app .score .so-list li { font-size: var(--t-label); }
+.app .ov-map > .fold { margin-top: var(--s3); }
+.app .score h4 { margin: var(--s4) 0 var(--s1); font-size: var(--t-label); font-weight: 600; color: var(--ink); }
+.app .score h4:first-child { margin-top: var(--s1); }
+.app .score p + p, .app .ov-foot .fold p + p { margin-top: var(--s2); }
+.app .score .out-row { font-size: var(--t-label); }
+.app .score a { color: var(--ink); text-decoration: underline; text-decoration-color: var(--edge); text-underline-offset: 3px; }
+.app .days-scroll { max-height: 348px; margin-bottom: var(--s2); overflow: auto; }
+.app .days { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.app .days th, .app .days td { padding: var(--s1) var(--s4) var(--s1) 0; border-bottom: 1px solid var(--hair); text-align: left; font-weight: 400; white-space: nowrap; }
+.app .days .num { padding-right: 0; padding-left: var(--s4); text-align: right; }
+.app .days thead th { position: sticky; top: 0; background: var(--bg); color: var(--ink-3); }
+/* the band: what was added since the first saved day, and the split by difficulty */
+.app .ov-band { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s7); align-items: start; margin-top: var(--s7); }
+.app .ov-band.is-one { grid-template-columns: minmax(0, 520px); }
+.app .since-say { margin-top: var(--s4); max-width: 60ch; font-size: var(--t-read); line-height: 1.35; font-weight: 500; text-wrap: pretty; }
+.app .since-say b { font-weight: 600; }
+/* Two parts of one bar. They are not told apart by colour alone: a gap between them, a fixed order, and both numbers under the bar. */
+.app .sp { display: flex; gap: 2px; height: 14px; margin-top: var(--s4); }
+.app .sp i { min-width: 3px; border-radius: var(--r-mark); }
+.app .sp-a { background: var(--signal); }
+.app .sp-b { background: var(--met); }
+.app .sp-key { margin-top: var(--s2); }
+.app .ov-since .note { margin-top: var(--s2); max-width: 68ch; }
+.app .ov-since .note .btn { margin-left: var(--s2); }
+.app .mix { margin: 0; }
+.app .mix-row { display: grid; grid-template-columns: 84px minmax(0, 1fr) 44px; align-items: center; column-gap: var(--s3); min-height: 44px; border-bottom: 1px solid var(--hair); }
+.app .mix-row .emh-k { display: contents; }
+.app .mix-row .emh-k span { grid-column: 1; grid-row: 1; font-size: var(--t-data); font-weight: 500; color: var(--ink); }
+.app .mix-row .emh-k b { grid-column: 3; grid-row: 1; font-size: var(--t-data); line-height: 1.45; font-stretch: 100%; letter-spacing: 0; text-align: right; }
+.app .mix-row .emh-bar { grid-column: 2; grid-row: 1; display: block; width: 100%; height: 10px; }
+.app .ov-mix .note { margin-top: var(--s4); }
+.app .mix-say { margin-top: var(--s3); color: var(--ink-2); }
+.app .mix-say b { font-weight: 600; color: var(--ink); }
+.app .ov-mix .fold { margin-top: var(--s1); }
+.app .ov-foot { margin-top: var(--s7); padding-top: var(--s4); border-top: 1px solid var(--hair); font-size: var(--t-label); color: var(--ink-2); }
+.app .ov-foot .fold { margin-top: var(--s1); }
+@media (max-width: 1180px) {
+  .app .ov-main, .app .ov-band { gap: var(--s6); }
+  .app .mx .c-t { width: 150px; }
+  /* no topic name is cut where there is no room to read it whole in one line */
+  .app .mx th[scope="row"] span { white-space: normal; overflow-wrap: anywhere; }
+}
+@media (max-width: 960px) {
+  .app .ov-main, .app .ov-band { grid-template-columns: minmax(0, 1fr); }
+  .app .ov-today, .app .ov-fix { max-width: 520px; }
+}
+@media (max-width: 734px) {
+  .app .ov-main { gap: var(--s7); }
+  .app .cov-pct { margin-left: -4px; }
+  /* where the counts came from, and when, is said on a phone too */
+  .app #overview .top-meta { display: block; flex: 1 1 100%; }
+  .app .ov-today, .app .ov-fix { max-width: none; }
+  .app .today-act .btn { min-height: 48px; }
+  .app .mx .c-t { width: 38%; }
+  .app .mx .c-n { width: 64px; }
+  .app .mx th[scope="row"] { padding-right: var(--s3); }
+  .app .grp-x { display: block; margin: 2px 0 0; }
+  .app .ov-band { margin-top: var(--s6); }
+  .app .ov details.fold > summary, .app .ov a.card-a { min-height: 44px; }
+}
+@media (max-width: 359px) {
+  .app .mx .c-t { width: 40%; }
+  .app .mx .c-n { width: 56px; }
+}
 
 /* what sits outside the app's own box: the delete dialog, the message, the offline line */
 html.in-app .dialog { border: 1px solid var(--edge); border-radius: var(--r-plate); background: var(--bg); box-shadow: var(--plate-shadow); letter-spacing: 0; }
@@ -896,7 +957,7 @@ html.in-app .toast-b { font-weight: 600; }
   .app .menu { left: auto; right: 0; }
   .app main { padding: var(--s5) var(--s4) calc(96px + env(safe-area-inset-bottom)); }
   .app .top, .app #overview .top { margin-bottom: var(--s5); }
-  .app .ov, .app .pr, .app .pr-main, .app .ov-rail, .app .pr-rail, .app .ov-low, .app .plan-forms { gap: var(--s6) var(--s4); }
+  .app .pr, .app .pr-main, .app .pr-rail, .app .plan-forms { gap: var(--s6) var(--s4); }
   .app .plan-forms .card { padding: 0; }
   .app .empty { padding: var(--s5) 0 0; }
   .app .input, .app .select, .app .area, html.in-app .dialog .input { font-size: 16px; }

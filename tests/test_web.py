@@ -685,25 +685,23 @@ class WebTest(unittest.TestCase):
     def test_page_has_the_progress_chart_and_says_what_it_is_scored_against(self):
         # The page is not executed in tests; this guards the markup and the call sites.
         page = self.c.get("/").text
-        card = page[page.index('id="trendCard"'):page.index('class="ov-low"')]
-        self.assertIn('aria-labelledby="h-trend"', card)
-        self.assertIn("scored against your goal as it is today", card)      # a goal edit is not progress
-        self.assertIn("<span data-est-note>Targets are estimates.</span>", card)
-        self.assertIn("topic counts", card)
-        self.assertIn("UTC", card)
-        self.assertNotIn("style=", card)
+        # The line chart gave way to the scale under the figure, the "Since" block and a table of saved days.
+        # What the readings are scored against is said in "How this is scored", under the gap map.
+        self.assertIn('<section class="ov-since" id="trendCard" aria-labelledby="h-trend">', page)
+        self.assertIn('<h3 id="h-trend" tabindex="-1">Since your first saved day</h3>', page)   # links to the block still land on its heading
+        fold = page[page.index('<details class="fold" id="scoreFold">'):page.index('<div class="ov-band"')]
+        self.assertIn("scored against your goal as it is today", fold)      # a goal edit is not progress
+        self.assertIn("<span data-est-note>Targets are estimates.</span>", fold)
+        self.assertIn("topic counts", fold)
+        self.assertIn("UTC", fold)
+        self.assertNotIn("style=", page[page.index('<div class="ov" data-full>'):page.index("<!-- ---- Focus ---- -->")])
         js = self.c.get("/static/app.js").text
         self.assertEqual(js.count('api("/api/me/history")'), 1)
-        self.assertIn("One day of data so far.", js)                        # one paste is not drawn as a trend
-        self.assertIn("Import or paste again after you have practised to see a trend.", js)
-        self.assertIn("Show the numbers as a table", js)                    # the same numbers without the picture
-        self.assertIn("your goal today (an estimate)", js)
+        self.assertIn("First reading, ${dayLabel(last.day)}. The change shows after your next", js)   # one saved day is not drawn as a change
+        self.assertIn('"Saved days, as a table"', js)                       # the same numbers without the picture
+        self.assertIn("`${total}, an estimate`", js)                        # the end of the scale is today's goal, an estimate
         self.assertIn("if (rep.has_skills) loadHistory();", js)             # asked for again after every report
-        css = self.c.get("/static/app.css").text
-        rules = css[css.index("/* Progress over time."):css.index("/* ================= Instrument:")]   # the identity section after it is checked in test_app_tokens
-        self.assertNotRegex(rules, r"#[0-9a-fA-F]{3,8}\b|rgba?\(")          # colours come from tokens.css only
-        self.assertNotIn("transition", rules)                               # nothing moves, so reduced motion has nothing to switch off
-        self.assertNotIn("animation", rules)
+        # Colours from tokens only and nothing that moves: tests/test_overview.py checks the Overview's rules.
 
     def test_page_script_takes_the_user_from_the_session_only(self):
         js = self.c.get("/static/app.js").text

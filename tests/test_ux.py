@@ -123,8 +123,12 @@ class FeedbackTest(unittest.TestCase):
         self.assertIn("This is the example data, not your own counts.", self.js)
 
     def test_a_figure_without_a_number_links_to_the_boxes_that_fill_it(self):
-        self.assertEqual(self.js.count("addCounts()"), 2)   # the two figures that can be empty
-        self.assertIn('"data-anchor": "easy"', self.js)
+        # Overview had two figures that could be empty, each with an "Add your counts" link. The only figure left
+        # that needs the three counts is the Difficulty block, and its empty state says where they are typed.
+        empty = self.js[self.js.index('} else $("emhBody").replaceChildren('):self.js.index("// Solved outside your goal")]
+        self.assertIn("No difficulty counts saved.", empty)
+        self.assertIn('el("a", {href: "#plan", "data-go": "plan", "data-anchor": "easy"}, "Your plan")', empty)
+        self.assertNotIn("addCounts", self.js)
         self.assertIn('target.matches("[tabindex], input, textarea, select")', self.js)
 
     def test_setup_counts_two_steps_and_shows_two(self):
@@ -237,16 +241,18 @@ class KeyboardOnAPhoneTest(unittest.TestCase):
         self.assertIn("html { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }", self.phone)
 
     def test_tab_order_is_the_order_on_screen(self):
-        # Fix first and Today's problem were moved above the coverage card with `order` only, so focus
-        # went to the bottom of the coverage card and then jumped back up. The markup has the phone's order now.
-        ov = block(self.page, '<div class="ov" data-full>', 'class="ov-low"')
-        order = [ov.index(mark) for mark in ('id="ovNote"', 'class="ov-head"', 'class="ov-rail"', 'class="card cov ov-cov"', 'id="trendCard"')]
+        # Fix first and Today's problem were once moved above the coverage card with `order` only, so focus
+        # went to the bottom of the coverage card and then jumped back up. The markup is in the order a phone
+        # shows it, and the columns of a wide screen keep that order: left column, gap map, then the band below.
+        ov = block(self.page, '<div class="ov" data-full>', "<!-- ---- Focus ---- -->")
+        order = [ov.index(mark) for mark in ('id="ovNote"', 'class="ov-left"', 'class="ov-fig"', 'class="plate t-flip ov-today"', 'class="ov-fix"', 'class="ov-map',
+                                             'id="trendCard"', 'class="ov-mix"', 'class="ov-foot"')]
         self.assertEqual(order, sorted(order))
-        self.assertNotRegex(self.css, r"\.ov > \.ov-(rail|note|head) \{ order:")
-        # Side by side on a wide screen the coverage card keeps the left column.
-        for rule in (".ov { grid-auto-flow: dense; }", ".ov > .ov-rail { grid-column: 2; }", ".ov > .ov-cov { grid-column: 1; }",
-                     ".ov > .ov-note { grid-column: 1 / -1; margin-right: 368px; }"):
-            self.assertIn(rule, self.css)
+        # No rule of the Overview moves a box out of that order.
+        for sel, body in re.findall(r"([^{}]+)\{([^{}]*)\}", re.sub(r"/\*.*?\*/", "", self.css, flags=re.S)):
+            if re.search(r"\.ov\b|\.ov-", sel):
+                with self.subTest(rule=sel.strip()[:60]):
+                    self.assertNotRegex(body, r"(?<![a-z-])order:|grid-auto-flow: dense")
 
     def test_a_failed_status_change_keeps_the_keyboard_on_the_problem(self):
         body = block(self.js, "async function setStatus(", "\n}")

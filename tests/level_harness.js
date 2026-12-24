@@ -16,7 +16,7 @@ const {levelMark, LEVEL_CLASS} = new Function("el", `"use strict";\n${source.sli
 // The bar's layout: the block between "// bar:begin" and "// bar:end" (numbers only, no page).
 const barFrom = source.indexOf("// bar:begin"), barTo = source.indexOf("// bar:end");
 assert.ok(barFrom >= 0 && barTo > barFrom, "app.js has no bar:begin / bar:end block");
-const {barSegments, BAR_W, BAR_GAP, BAR_MIN} = new Function(`"use strict";\n${source.slice(barFrom, barTo)}\nreturn {barSegments, BAR_W, BAR_GAP, BAR_MIN};`)();
+const {barSegments, levelBars, BAR_W, BAR_GAP, BAR_MIN} = new Function(`"use strict";\n${source.slice(barFrom, barTo)}\nreturn {barSegments, levelBars, BAR_W, BAR_GAP, BAR_MIN};`)();
 const near = (a, b, what) => assert.ok(Math.abs(a - b) < 1e-9, `${what}: ${a} is not ${b}`);
 // Every rule a bar must keep, whatever the counts.
 function checkBar(counts) {
@@ -71,6 +71,20 @@ const cases = [
       for (const s of checkBar(counts.map(n => Math.max(0, Number(n) || 0)))) assert.ok(Number.isFinite(s.x) && Number.isFinite(s.width) && s.width > 0);
     assert.deepEqual(barSegments([-3, NaN, undefined]), []);
     assert.equal(barSegments(["12", "3", "1"]).length, 3);
+  }],
+  ["in the app each difficulty has its own bar: the largest count fills the row", () => {
+    assert.deepEqual(levelBars([70, 44, 6]).map(w => Math.round(w)), [BAR_W, Math.round(44 / 70 * BAR_W), Math.round(6 / 70 * BAR_W)]);
+    assert.deepEqual(levelBars([5, 5, 5]), [BAR_W, BAR_W, BAR_W]);
+    near(levelBars([0, 0, 9])[2], BAR_W, "0/0/9 Hard");
+  }],
+  ["a count of 0 has no bar and a small count is never thinner than the minimum", () => {
+    assert.deepEqual(levelBars([0, 0, 0]), [0, 0, 0]);
+    assert.deepEqual(levelBars([12, 0, 3]).map(w => w > 0), [true, false, true]);
+    near(levelBars([2000, 1500, 1])[2], BAR_MIN, "2000/1500/1 Hard");
+    near(levelBars([1, 900, 0])[0], BAR_MIN, "1/900/0 Easy");
+    for (const counts of [[-3, 5, 2], [NaN, 5, 2], [undefined, 1, 1], ["12", "3", "1"], [1e9, 1, 1], [0.5, 0.25, 0.25]])
+      for (const w of levelBars(counts)) assert.ok(Number.isFinite(w) && w >= 0 && w <= BAR_W, counts + " -> " + w);
+    assert.deepEqual(levelBars([-3, NaN, undefined]), [0, 0, 0]);
   }],
   ["each of the three difficulties gets its own class and keeps its word", () => {
     for (const [word, cls] of [["Easy", "lvl-easy"], ["Medium", "lvl-medium"], ["Hard", "lvl-hard"]]) {

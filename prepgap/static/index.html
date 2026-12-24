@@ -520,51 +520,76 @@
   <div class="ov" data-full>
     <!-- Filled by app.js when the report rests on the example data, or on a paste that is getting old. -->
     <p class="callout ov-note" id="ovNote" hidden></p>
-    <div class="ov-head">
-      <div class="find"><h3 class="find-h" id="finding"></h3><p class="find-p" id="findingSub"></p></div>
-      <dl class="figs" id="figs"></dl>
+    <div class="ov-main">
+      <div class="ov-left">
+        <!-- The reading: how much of the goal is covered, on a scale from 0 to the target. -->
+        <section class="ov-fig" id="covFig" aria-labelledby="h-cov">
+          <h3 class="cov-h" id="h-cov"><span class="cov-pct" id="covPct"></span><span class="cov-l">of target covered</span></h3>
+          <p class="sc-top" id="covScaleTop"><b class="num" id="covN"></b> of <span class="num" id="totN"></span> target problems</p>
+          <div class="sc" id="covScale" role="img" aria-labelledby="covScaleTop covScaleCap"></div>
+          <p class="sc-x" aria-hidden="true"><span>0</span><span id="covScaleEnd"></span></p>
+          <p class="sc-cap" id="covScaleCap"></p>
+        </section>
+        <section class="plate t-flip ov-today" aria-labelledby="h-todayOv">
+          <h3 class="today-k" id="h-todayOv">Today’s problem</h3>
+          <div class="today-b" id="todayOv"></div>
+        </section>
+        <section class="ov-fix" aria-labelledby="h-fix">
+          <div class="rule-h"><h3 id="h-fix">Fix first</h3><a class="card-a" href="#focus" data-go="focus" data-tab="fix">Focus<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a></div>
+          <ol class="ff" id="fixList"></ol>
+          <p class="note" id="fixNote" hidden></p>
+          <p class="note" id="fixNone" hidden>Every target in this goal is met. Nothing to fix first.</p>
+        </section>
+      </div>
+      <!-- The gap map: one row per goal topic, one square per target problem. The table is its own text alternative. -->
+      <section class="ov-map" aria-labelledby="finding">
+        <h3 class="finding" id="finding"></h3>
+        <div class="map-top">
+          <ul class="map-key" id="covKey"></ul>
+          <p class="map-all"><span><b class="num" id="missN"></b> missing</span><a class="card-a" href="#focus" data-go="focus" data-tab="all">All topics<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a></p>
+        </div>
+        <p class="note map-note" id="covKeyNote" hidden></p>
+        <table class="mx" id="covGrid"></table>
+        <ul class="so-list so-top" id="insightsTop" aria-label="Read before the numbers" hidden></ul>
+        <details class="fold" id="scoreFold">
+          <summary>How this is scored</summary>
+          <div class="score">
+            <h4 id="h-so">What stands out</h4>
+            <ul class="so-list" id="insights"></ul>
+            <h4 id="h-out">Solved outside your goal</h4>
+            <div id="outBody"></div>
+            <h4 id="h-days">Saved days</h4>
+            <div id="daysBody"></div>
+            <h4 id="h-score">What the numbers mean</h4>
+            <p id="mapUnitNote"></p>
+            <p>Counts are solved / target. <span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>.</p>
+            <p>Every day is scored against your goal as it is today, so changing the goal moves every reading, not the change between them. The counts are the topic counts you imported or pasted, and one problem can count for several topics. Days are UTC days.</p>
+          </div>
+        </details>
+      </section>
     </div>
-    <div class="ov-rail">
-      <section class="card fix" aria-labelledby="h-fix">
-        <div class="card-h"><h3 class="card-t" id="h-fix">Fix first</h3><a class="card-a" href="#focus" data-go="focus" data-tab="fix">Focus<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a></div>
-        <ol id="fixList"></ol>
-        <p class="note" id="fixNone" hidden>Every target in this goal is met. Nothing to fix first.</p>
+    <div class="ov-band" id="ovBand">
+      <section class="ov-since" id="trendCard" aria-labelledby="h-trend">
+        <div class="rule-h"><h3 id="h-trend" tabindex="-1">Since your first saved day</h3><span class="card-a num" id="trendMeta"></span></div>
+        <div id="trendBody"></div>
       </section>
-      <section class="card hintc" aria-labelledby="h-todayOv">
-        <div class="card-h"><h3 class="card-t" id="h-todayOv">Today’s problem</h3><a class="card-a" href="#practice" data-go="practice">Practice<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a></div>
-        <div id="todayOv"></div>
-      </section>
-    </div>
-    <section class="card cov ov-cov" aria-labelledby="h-cov">
-      <div class="card-h"><h3 class="card-t" id="h-cov">Coverage against your goal</h3><a class="card-a" href="#focus" data-go="focus" data-tab="all">All topics<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 6l6 6-6 6"/></svg></a></div>
-      <figure>
-        <figcaption class="vh" id="covCap"></figcaption>
-        <div class="cov-ends"><span><b class="num" id="covN"></b> covered</span><span class="miss"><b class="num" id="missN"></b> missing of <span class="num" id="totN"></span></span></div>
-        <span class="meter-w"><svg class="meter" id="covMeter" preserveAspectRatio="none" aria-hidden="true" focusable="false"></svg></span>
-        <div class="cov-grid" id="covGrid"></div>
-      </figure>
-      <p class="note cov-foot2">Solved / target. <span data-est-note>Targets are estimates.</span> Edit them in <a href="#plan" data-go="plan" data-anchor="plan-targets">Your plan</a>.</p>
-    </section>
-    <section class="card trend" id="trendCard" aria-labelledby="h-trend">
-      <div class="card-h"><h3 class="card-t" id="h-trend" tabindex="-1">Am I closing the gap?</h3><span class="card-a" id="trendMeta"></span></div>
-      <div id="trendBody"></div>
-      <p class="note cov-foot2">Every day is scored against your goal as it is today, so changing the goal moves the whole line, not its slope. <span data-est-note>Targets are estimates.</span> The counts are the topic counts you imported or pasted, and one problem can count for several topics. Days are UTC days.</p>
-    </section>
-    <div class="ov-low">
-      <section class="card so" aria-labelledby="h-so">
-        <div class="card-h"><h3 class="card-t" id="h-so">What stands out</h3></div>
-        <ul class="so-list" id="insights"></ul>
-        <p class="note so-foot"><a href="#focus" data-go="focus" data-tab="fix">See what to fix first</a></p>
-      </section>
-      <section class="card emh" aria-labelledby="h-emh">
-        <div class="card-h"><h3 class="card-t" id="h-emh">Easy, Medium, Hard</h3><span class="card-a num" id="emhTotal"></span></div>
+      <section class="ov-mix" aria-labelledby="h-emh">
+        <div class="rule-h"><h3 id="h-emh">Difficulty</h3><span class="card-a num" id="emhTotal"></span></div>
         <div id="emhBody"></div>
       </section>
-      <section class="card out" aria-labelledby="h-out">
-        <div class="card-h"><h3 class="card-t" id="h-out">Solved outside your goal</h3></div>
-        <div id="outBody"></div>
-      </section>
     </div>
+    <footer class="ov-foot">
+      <p>prepgap is not affiliated with LeetCode.</p>
+      <details class="fold">
+        <summary>Sources and limits</summary>
+        <div>
+          <p id="ovSrcLc">For an import, prepgap reads the public solved counts and recent accepted submissions of the username you typed: one request each time you press the button, and nothing about your username at any other time. It never asks for your LeetCode password. LeetCode does not document or guarantee any of this, so it can stop working; you can paste your Skills panel by hand instead.</p>
+          <p><span data-est-note>Targets are estimates.</span> Weights and the cut-offs behind What stands out are estimates too, written by hand. None is measured from real interviews at any company or for any role.</p>
+          <p>LeetCode counts accepted problems only, so a gap means under-practised, not failed. One problem can count for several topics, so one solved problem can move several rows.</p>
+          <p id="ovKeep" hidden></p>
+        </div>
+      </details>
+    </footer>
   </div>
 </section>
 
