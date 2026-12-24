@@ -250,8 +250,26 @@ put on the page as text, and every problem link is built by the page from a
 slug that matches `^[a-z0-9-]{1,120}$` onto `https://leetcode.com/problems/<slug>/`
 (a problem whose slug does not match is left out).
 
+- **How the screen is laid out.** Today's problem is the one inverted block
+  (the "plate"): its title, its three hints stepping down, then "Open on
+  LeetCode" and the status control. Beside it, in this order in the markup,
+  are LeetCode's daily problem and "Solved here" (its first six rows and
+  "Show all N" when there are more than eight); below are the queue, one
+  group per topic and two groups side by side on a wide screen, and
+  Codeforces. The grid only sets widths: nothing is reordered, so the
+  keyboard meets things in the order they are read. A queue row shows the
+  title, "Attempting" where that is its status, marks for opened hints only
+  when one was opened (with the count in words for a screen reader), and the
+  difficulty. Sentences that explain rather than instruct are behind
+  labelled disclosures ("Why this one", "What prepgap records", "Not picked
+  for you", "Not everything you solved", "About these picks"); none was
+  removed. A topic that was not in the counts says "Not listed by LeetCode,
+  counted as 0." (or "Not in your paste, counted as 0.") under its rows.
+  The sizes and counts are pure functions in `app.js`, run under node in
+  `tests/practice_harness.js`; the markup guards are in
+  `tests/test_practice.py`.
 - **"Today's problem" and "LeetCode's daily problem" are different things**
-  and the page says so under each: the first is picked by prepgap from its
+  and the page says so in each block's disclosure: the first is picked by prepgap from its
   own list for the first topic in Fix first that it has a problem for
   (Fix first is ordered by priority, weight times the share still missing,
   not by the number of problems missing), and stays the first card; the second is the one problem LeetCode picks a day for
@@ -259,7 +277,10 @@ slug that matches `^[a-z0-9-]{1,120}$` onto `https://leetcode.com/problems/<slug
   a link, the tags, a status control, and one sentence that relates it to
   your goal from numbers the report already has ("One of your gaps: Graph is
   in your goal and under target (0 of 15 solved)." or "Not one of your gaps,
-  but good practice: ..."). It is asked for once per UTC day per open page
+  but good practice: ..."). Where the sentence names gaps, the same topics
+  and counts are drawn as a short list ("In 2 of your gaps", "Graph 0 / 15")
+  and the sentence is kept for screen readers only, so nothing is said
+  twice. It is asked for once per UTC day per open page
   (`GET /api/me/leetcode/daily`) and the card is absent, with no message,
   when the server has no copy, the request fails or the switch is off. A
   copy that still names an earlier day says so.

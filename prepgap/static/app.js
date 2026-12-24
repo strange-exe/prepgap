@@ -750,8 +750,9 @@ function ladder(p, ctx) {
     const revealed = i < p.max_hint, next = i === p.max_hint, key = p.slug + ":" + i;
     const label = el("span", null, name);
     if (!revealed && !next) label.append(el("small", {class: "rung-lock"}, ico("lock"), `opens after hint\u00A0${i}`));   // no-break space: the number never wraps onto a line of its own
-    const sm = el("summary", {id: `rung-${ctx}-${p.slug}-${i}`}, el("span", {class: "rung-n"}, String(i + 1)), label, ico("chev"));
-    const rung = el("details", {class: "rung" + (revealed || next ? "" : " is-locked")}, sm, el("div", {class: "rung-c"}, el("p", null, revealed ? p.hints[i] : "")));
+    // The hint that can be asked for says so in words, as the locked one says what opens it: neither rests on a picture.
+    const sm = el("summary", {id: `rung-${ctx}-${p.slug}-${i}`}, el("span", {class: "rung-n"}, String(i + 1)), label, ico("chev"), next ? el("span", {class: "rung-go"}, "Show hint") : null);
+    const rung = el("details", {class: "rung" + (revealed ? "" : next ? " is-next" : " is-locked")}, sm, el("div", {class: "rung-c"}, el("p", null, revealed ? p.hints[i] : "")));
     rung.open = revealed && !closedRungs.has(key);
     if (revealed) {
       sm.setAttribute("aria-label", `Hint ${i + 1} of 3 for ${p.title}: ${name}`);
@@ -826,6 +827,8 @@ async function setStatus(p, v, text) {
 // "Solved here", so go to its Undo. Undone: it is back in the list (if it still makes the cut), so go
 // to its status control, or to its closed row. Otherwise the top of the card. Never nowhere.
 function followProblem(slug, status) {
+  // "Solved here" may be showing only its first rows: the one that was just solved is shown whatever its place.
+  if (status === "solved" && !$("undo-" + slug) && view && view.rep.solved_here.some(p => p.slug === slug)) { solvedAll = true; redraw(); }
   const row = $("row-" + slug), radio = $(`st-pr-${slug}-${status}`);
   const to = $("undo-" + slug) || (radio && radio.offsetParent !== null ? radio : row) || $("h-today");
   if (to) to.focus({preventScroll: to === $("h-today")});
@@ -1205,54 +1208,113 @@ for (const t of FOCUS_TABS) {
 // One lead problem, then the rest of the picks grouped by topic in Fix first
 // order. Problems marked solved here leave the list (the server sends the next
 // pick) and are kept under "Solved here", where the mark can be undone.
+// practice:begin -- sizes and counts of the Practice screen. Pure words and numbers, no page: tests/practice_harness.js runs this block under node.
+// The title of today's problem is the largest text on the screen. A long one steps down a size, and a very long one
+// two, so that it stays within a few lines; the class is the step ("" for a title of ordinary length).
+const LEAD_LONG = 28, LEAD_XLONG = 56;
+function leadSize(title) {
+  const n = [...String(title == null ? "" : title).trim()].length;
+  return n > LEAD_XLONG ? "is-xlong" : n > LEAD_LONG ? "is-long" : "";
+}
+// Where today's problem stands among the picks: it is always the first of them.
+const leadPlace = count => count > 1 ? `1 of ${count} in your queue` : count === 1 ? "The only one in your queue" : "";
+// What the heading of the queue counts: the problems under today's one, and the topics that still have one there.
+// `lead` is today's problem (it is drawn on the plate, not in the queue) or null. Nothing left: no words.
+function queueCount(practice, lead) {
+  const left = (Array.isArray(practice) ? practice : []).map(t => (Array.isArray(t.problems) ? t.problems : []).filter(p => p !== lead).length).filter(n => n > 0);
+  const problems = left.reduce((a, n) => a + n, 0);
+  return problems ? `${problems} ${problems === 1 ? "problem" : "problems"}, ${left.length} ${left.length === 1 ? "topic" : "topics"}` : "";
+}
+// "Solved here" draws its first SOLVED_SHOWN rows and a button for the rest. A button that would reveal one or two
+// rows is not worth a press: a list that short past the cut is drawn whole.
+const SOLVED_SHOWN = 6;
+const solvedShown = (n, all) => all || n <= SOLVED_SHOWN + 2 ? n : SOLVED_SHOWN;
+// The line under a solved problem, after its difficulty mark. `mark` says whether that mark is drawn in front.
+// A problem from one of LeetCode's lists has no hints here and says so; a mark an import made says so, because the
+// person did not make it. Hints are counted only when one was opened.
+function solvedLine(p, mark) {
+  const text = (p.in_catalogue === false ? " \u00B7 no prepgap hints" : p.max_hint > 0 ? ` \u00B7 hints ${p.max_hint} / 3` : "") + (p.marked_by_import ? " \u00B7 marked by an import" : "");
+  return mark ? text : text.slice(3);   // every part starts with the three characters of the separator
+}
+// The goal topics of LeetCode's daily problem that are still under target, in the order of its tags: the rows the
+// daily card lists under the sentence of dailyWords, which names the same topics.
+function dailyGaps(tags, rows) {
+  const by = new Map((rows || []).map(r => [r.topic, r]));
+  return [...new Set(tags || [])].filter(t => by.has(t)).map(t => by.get(t)).filter(r => r.left > 0);
+}
+// The line under a topic's rows in the queue: that a 0 is "not counted", not "measured at 0"; what was solved here
+// (which the count from LeetCode does not include); and the topics one of its problems usually also counts for.
+function groupNote(absent, imported, solvedHere, also) {
+  return [absent ? (imported ? "Not listed by LeetCode, counted as 0." : "Not in your paste, counted as 0.") : "",
+    solvedHere > 0 ? `${solvedHere} solved here.` : "", also ? `Usually also counts toward ${also}.` : ""].filter(Boolean).join(" ");
+}
+// practice:end
+let solvedAll = false;   // "Show all" under Solved here was pressed; kept outside the DOM, as the open rows are
 function renderPractice() {
   const {rep, rows} = view, by = new Map(rows.map(r => [r.topic, r])), lead = leadProblem(rep);
   const count = sum(rep.practice, t => t.problems.length);
-  $("todayMeta").textContent = lead ? (count > 1 ? `First of ${count} in your queue` : "The only one in your queue") : "";
+  $("todayMeta").textContent = lead ? leadPlace(count) : "";
   $("todayWhy").hidden = !lead;   // the line that says whose pick this is: prepgap's, not LeetCode's daily problem
+  $("todayFolds").hidden = !lead;
+  // Today's problem, on the one plate of this screen: its title, its hints stepping down, then what to do with it.
+  const open = lead && ext(lead.p.url, {class: "btn btn-primary"}, "Open on LeetCode", ico("ext"));
   $("todayLead").replaceChildren(...(lead
-    ? [el("div", {class: "pr-lead-h"}, el("div", null, ...problemHead(lead.p, lead.t.topic, "h4")), statusSeg(lead.p, "pr")), ...ladder(lead.p, "pr")]
+    ? [el("h4", {class: ("pl-t " + leadSize(lead.p.title)).trim()}, lead.p.title), problemHead(lead.p, lead.t.topic, "h4")[0], ...ladder(lead.p, "pr"),
+      el("div", {class: "pl-act"}, open.tagName === "A" ? open : null, statusSeg(lead.p, "pr"))]
     : [el("p", {class: "lead-none"}, rep.practice.length ? "prepgap has no problems listed for your first topics yet. Use the \u201CAll on LeetCode\u201D links below."
         : "Every target in this goal is met, so no problem is picked. " + RAISE)]));
-  const box = $("thenList"); box.replaceChildren();
+  const queue = $("thenList"); queue.replaceChildren();
   $("thenCard").hidden = !rep.practice.length;
-  let n = 1;
+  $("thenMeta").textContent = queueCount(rep.practice, lead && lead.p);
   rep.practice.forEach((t, i) => {
-    const g = by.get(t.topic);
+    const g = by.get(t.topic), box = el("div", {class: "pq-grp"});
     box.append(el("div", {class: "pq-g", id: "pq-" + i, tabindex: "-1"},
-      el("span", null, el("b", null, t.topic), g.custom ? customTag() : null, g.custom ? " " : null, el("span", {class: "num"}, `${g.solved} / ${g.target} solved \u00B7 weight ${g.weight} of 5` + (g.inPaste ? "" : " \u00B7 " + notIn())
-        + (t.solved_here_count ? ` \u00B7 ${t.solved_here_count} solved here` : ""))),
+      el("span", {class: "pq-t"}, el("b", null, t.topic), g.custom ? customTag() : null,
+        el("span", {class: "pq-c num"}, el("b", null, String(g.solved)), ` / ${g.target}`, el("span", {class: "vh"}, " solved"))),
       // No link for a typed topic: its tag page on LeetCode is a guess.
       g.custom ? null : ext(t.topic_url, null, el("span", {class: "vh"}, `${t.topic}: `), "All on LeetCode", ico("ext"))));
     const items = t.problems.filter(p => !lead || p !== lead.p);
     if (!t.problems.length) box.append(el("p", {class: "pq-none"}, g.custom ? "A topic you typed: prepgap has no problems for it. If it was a misspelling, correct it under Goal in Your plan."
       : "prepgap has no problems listed for this topic yet. Use \u201CAll on LeetCode\u201D above."));
-    else if (items.length) box.append(el("ol", {class: "pq-list"}, ...items.map(p => queueRow(p, t.topic, ++n))));
+    else if (items.length) box.append(el("ol", {class: "pq-list", "aria-describedby": "thenHint"}, ...items.map(p => queueRow(p))));
     else box.append(el("p", {class: "pq-none"}, "Its first problem is the one above."));
-    if (t.also_counts_toward.length) box.append(el("p", {class: "pq-also"}, `Usually also counts toward ${list(t.also_counts_toward)}.`));
+    const note = groupNote(!g.inPaste, fromImport(), t.solved_here_count, list(t.also_counts_toward));
+    if (note) box.append(el("p", {class: "pq-also"}, note));
     // More of the topic from LeetCode's public list: asked for on a press, never when the page is drawn.
     // Not for a typed topic (LeetCode has no list under a made-up name) and not where the server has LeetCode switched off.
     if (listsOn() && !g.custom) box.append(moreBlock(t, i));
+    queue.append(box);
   });
-  const done = rep.solved_here;
+  const done = rep.solved_here, shown = solvedShown(done.length, solvedAll);
   $("solvedCount").textContent = done.length ? String(done.length) : "";
   $("solvedNone").hidden = done.length > 0;
   $("solvedHowImport").hidden = !listsOn(); $("listsAbout").hidden = !listsOn();
-  // A problem from one of LeetCode's lists has no hints here, and its link is built from its slug. A mark an import
-  // made says so, because the person did not make it.
-  $("solvedList").replaceChildren(...done.map(p => el("li", null, ico("check"),
-    el("span", null, el("b", null, ext(p.in_catalogue === false ? problemUrl(p.slug) : p.url, null, p.title)),
-      el("small", null, levelMark(p.difficulty), (p.difficulty ? " \u00B7 " : "") + (p.in_catalogue === false ? "no prepgap hints" : `hints ${p.max_hint} / 3`)
-        + (p.marked_by_import ? " \u00B7 marked by an import" : ""))),
+  // The link of a problem from one of LeetCode's lists is built from its slug. What the line under the title says: solvedLine.
+  $("solvedList").replaceChildren(...done.slice(0, shown).map(p => el("li", null, ico("check"),
+    el("span", {class: "sv-t"}, el("b", null, ext(p.in_catalogue === false ? problemUrl(p.slug) : p.url, null, p.title)),
+      el("small", null, levelMark(p.difficulty), solvedLine(p, !!String(p.difficulty || "").trim()))),
     el("button", {class: "btn btn-quiet btn-sm", type: "button", id: "undo-" + p.slug, "aria-label": `Undo: mark ${p.title} as not solved`,
       onclick: () => setStatus(p, p.max_hint ? "attempting" : "todo", p.max_hint ? "Attempting" : "To do")}, "Undo"))));
+  $("solvedAll").hidden = shown >= done.length;
+  $("solvedAll").replaceChildren(`Show all ${done.length}`, el("span", {class: "vh"}, " problems solved here"));
   paintDaily(); wantDaily();
 }
-function queueRow(p, topic, n) {
+// "Show all N" under Solved here: the rows held back are drawn and the keyboard goes to the first of them.
+$("solvedAll").addEventListener("click", () => {
+  const from = $("solvedList").children.length;
+  solvedAll = true; redraw();
+  const row = $("solvedList").children[from], to = row && row.querySelector("a, button");
+  if (to) to.focus();
+});
+// One row of the queue. Closed, it is the title, whether it is being attempted, how many hints were opened (drawn
+// only when one was) and the difficulty; open, it is the hints, the status and the link.
+function queueRow(p) {
   const d = el("details", {class: "pq-d"},
-    el("summary", {class: "pq-s", id: "row-" + p.slug}, el("span", {class: "pq-n num"}, String(n)),
-      el("span", {class: "prow-t"}, el("b", null, p.title), el("small", null, levelMark(p.difficulty), `${p.difficulty ? " \u00B7 " : ""}${topic}` + (p.status === "attempting" ? " \u00B7 attempting" : ""))),
-      el("span", {class: "prow-h"}, "Hints ", el("span", {class: "num"}, `${p.max_hint} / 3`)), ico("chev")),
+    el("summary", {class: "pq-s", id: "row-" + p.slug},
+      el("span", {class: "prow-t"}, el("b", null, p.title), p.status === "attempting" ? el("small", null, "Attempting") : null),
+      p.max_hint > 0 ? el("span", {class: "pips"}, ...HINT_NAMES.map((name, i) => el("i", {class: i < p.max_hint ? "on" : null, "aria-hidden": "true"})),
+        el("span", {class: "vh"}, `${p.max_hint} of 3 hints opened`)) : null,
+      levelMark(p.difficulty)),
     el("div", {class: "pq-b"}, ...ladder(p, "pr"), el("div", {class: "pq-e"}, statusSeg(p, "pr"),
       ext(p.url, {class: "pq-l"}, el("span", {class: "vh"}, p.title + ": "), "Open on LeetCode", ico("ext")))));
   d.open = openRows.has(p.slug);
@@ -1409,18 +1471,25 @@ function listsOff(text, topic) {
 function paintDaily() {
   const on = !!daily && listsOn() && hasReport();
   $("dailyCard").hidden = !on;
+  $("prGrid").classList.toggle("no-daily", !on);   // without the card, Solved here has the whole column beside today's problem
   if (!on) { $("dailyBody").replaceChildren(); $("dailyMeta").textContent = ""; return; }
-  const p = daily.p, why = dailyWords(p.tags, view.rows), here = onPage(p.slug), day = dayLabel(daily.date, true);
+  const p = daily.p, why = dailyWords(p.tags, view.rows), gaps = dailyGaps(p.tags, view.rows), here = onPage(p.slug), day = dayLabel(daily.date, true);
   $("dailyMeta").textContent = `${day} (UTC)`;
   const shown = p.tags.slice(0, 6), more = p.tags.length - shown.length;
-  const parts = [el("div", {class: "pr-lead-h"},
-      el("div", null, el("div", {class: "hint-meta"}, levelMark(p.difficulty, true), ...shown.map(t => el("span", {class: "tag"}, t)), more > 0 ? el("span", {class: "tag"}, `and ${more} more`) : null),
-        el("h4", {class: "hint-t"}, titleLink(problemUrl(p.slug), p.title))),
-      here ? hintsButton(p) : statusSeg(p, "dy")),
+  const parts = [
+    el("div", {class: "hint-meta"}, levelMark(p.difficulty, true), ...shown.map(t => el("span", {class: "tag"}, t)), more > 0 ? el("span", {class: "tag"}, `and ${more} more`) : null),
+    el("h4", {class: "hint-t"}, titleLink(problemUrl(p.slug), p.title)),
+    // The one sentence that relates the problem to the goal. Where it names gaps, the same topics and counts are also
+    // drawn as a short list: the sentence is then kept for a screen reader (the stylesheet takes it out of sight) and
+    // the list is hidden from one, so nothing is said twice.
     el("p", {class: "daily-why" + (why.gap ? " is-gap" : "")}, why.text)];
+  if (why.gap && gaps.length) parts.push(el("div", {class: "daily-gaps", "aria-hidden": "true"},
+    el("b", null, gaps.length === 1 ? "One of your gaps" : `In ${gaps.length} of your gaps`),
+    ...gaps.map(r => el("span", null, el("span", null, r.topic), el("span", {class: "num"}, `${r.solved} / ${r.target}`)))));
   if (daily.stale) parts.push(el("p", {class: "note"}, `This is LeetCode\u2019s problem for ${day}. Today\u2019s could not be read yet.`));
   if (here) parts.push(el("p", {class: "note"}, "It is also in your queue, with prepgap\u2019s hints."));
   else if (p.inCatalogue) parts.push(el("p", {class: "note"}, "prepgap has hints for this one; they are shown when it is in your queue."));
+  parts.push(el("div", {class: "daily-act"}, here ? hintsButton(p) : statusSeg(p, "dy")));
   $("dailyBody").replaceChildren(...parts);
 }
 function wantDaily() {
@@ -2294,10 +2363,10 @@ function resetApp() {
   histDone = ++histSeq; hist = null; histState = "loading";
   $("trendBody").replaceChildren(); $("trendMeta").textContent = ""; $("h-trend").textContent = "Since your first saved day"; $("trendCard").hidden = false; $("ovBand").classList.remove("is-one"); $("scoreFold").open = false;
   tgtShown = ""; tgtQueue = Promise.resolve(); $("targetsReset").hidden = true; setMsg("targetsMsg", ""); setErr("targetsErr", ""); estimateNotes();
-  closedRungs.clear(); openRows.clear(); keptTopics.clear(); saidCoverage = false; setSort("priority", "descending");
+  closedRungs.clear(); openRows.clear(); keptTopics.clear(); saidCoverage = false; solvedAll = false; setSort("priority", "descending");
   pauseSetup(false);
   for (const id of ["skillsErr", "diffErr", "cfErr", "reportErr", "deleteErr", "deleteUserErr", "toast", "reportMsg", "sortMsg", "pasteMeta", "covN", "missN", "totN", "covScaleEnd", "fixNote", "covKeyNote", "mapUnitNote", "ovKeep",
-      "emhTotal", "fixLead", "todayMeta", "solvedCount", "planCov", "planMiss", "planTot", "accountRole", "gapsNote", "topicsNote"]) $(id).textContent = "";
+      "emhTotal", "fixLead", "todayMeta", "thenMeta", "solvedCount", "planCov", "planMiss", "planTot", "accountRole", "gapsNote", "topicsNote"]) $(id).textContent = "";
   setMsg("skillsMsg", ""); setMsg("profileMsg", ""); setMsg("cfMsg", ""); setMsg("acctMsg", ""); setErr("acctErr", "");
   fillProfile({role: "sde-general", weeks: 12, companies: {}});
   skillsDraft = false; savedNote(""); $("exampleTag").hidden = true; $("cfEmpty").hidden = false;

@@ -699,7 +699,7 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
 /* surfaces: a section is a heading with a rule, not a box */
 .app .card { background: none; border: 0; border-radius: 0; box-shadow: none; padding: 0; }
 .app .pr-lead, .app .focus-item:first-child, .app .plan-now { background: none; box-shadow: none; }
-.app .pr, .app .pr-main, .app .pr-rail, .app .plan-forms { gap: var(--s6); }
+.app .plan-forms { gap: var(--s6); }
 .app .plan-forms .card { padding: 0; }
 .app .plan-forms .card > .card-t { margin-bottom: 0; }
 .app .table-card { padding: 0; }
@@ -931,6 +931,167 @@ html.motion .app details.fold > summary::after, html.motion .app .more summary::
   .app .mx .c-n { width: 56px; }
 }
 
+/* ---- Practice: today's problem on the plate, the daily problem and Solved here beside it, the queue below ---- */
+/* Twelve columns. The markup is in reading order (today's problem, the daily problem, solved here, the queue, Codeforces)
+   and the grid only says how wide each is: nothing is moved with order. The second row is the flexible one, so a tall
+   plate never pulls the two blocks beside it apart. */
+.app .pr { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); grid-template-rows: auto 1fr; gap: var(--s6); align-items: start; }
+.app .pr > * { grid-column: 1 / -1; min-width: 0; }
+.app .pr > .pr-lead { grid-column: 1 / 9; grid-row: 1 / span 2; }
+.app .pr > .pr-daily { grid-column: 9 / -1; grid-row: 1; }
+.app .pr > .pr-solved { grid-column: 9 / -1; grid-row: 2; }
+.app .pr.no-daily > .pr-solved { grid-row: 1 / span 2; }
+.app .pr > .pr-next, .app .pr > .cf { margin-top: var(--s5); }
+.app .pr .card-h { margin-bottom: 0; }
+.app .pr .fold .note { margin: 0; padding: 0 0 var(--s2) 18px; color: var(--ink-2); line-height: 1.5; }
+.app .pr .fold > div p + p { margin-top: var(--s2); }
+
+/* today's problem: the one plate of this screen. Its title is the largest text here; the hints step down under it. */
+.app .pr-lead.plate.card { padding: var(--s6); }
+.app .pr-lead .card-h { padding: 0; border: 0; }
+.app .pr-lead .card-t { font-size: var(--t-label); line-height: 1.45; font-weight: 500; font-stretch: 100%; letter-spacing: 0; color: var(--ink-2); }
+.app .pr-lead .card-a { color: var(--ink-2); }
+.app .pr-lead .card-t:focus-visible { outline-offset: 4px; }
+.app .pl-t { margin-top: var(--s3); font-size: var(--t-display); line-height: 1.02; font-weight: 600; font-stretch: 120%; letter-spacing: -0.025em; text-wrap: balance; overflow-wrap: anywhere; }
+.app .pl-t.is-long { font-size: 40px; line-height: 1.08; letter-spacing: -0.02em; }
+.app .pl-t.is-xlong { font-size: 32px; line-height: 1.12; letter-spacing: -0.015em; }
+.app .pr-lead .hint-meta { align-items: center; gap: var(--s1) var(--s4); margin: var(--s4) 0 0; font-size: var(--t-data); }
+.app .pr-lead .hint-meta .tag { font-size: var(--t-data); }
+.app .pr-lead .ladder { max-width: none; margin-top: var(--s5); gap: var(--s2); }
+.app .pr-lead .rung:nth-child(2) { margin-left: var(--s5); }
+.app .pr-lead .rung:nth-child(3) { margin-left: calc(2 * var(--s5)); }
+.app .pr-lead .rung summary { min-height: 52px; padding: var(--s2) var(--s4); font-size: var(--t-read); }
+.app .pr-lead .rung p { padding: 0 var(--s4) var(--s4) calc(24px + var(--s3) + var(--s4)); font-size: var(--t-read); line-height: 1.5; }
+.app .pr-lead .lead-none { margin-top: var(--s3); max-width: 52ch; font-size: var(--t-read); line-height: 1.45; color: var(--ink-2); }
+.app .pl-act { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3) var(--s4); margin-top: var(--s5); }
+.app .pl-act .btn { min-height: 44px; padding: 0 18px; }
+.app .pl-act .btn .ico { width: 16px; height: 16px; }
+.app .pl-act .seg-r span { height: 38px; padding: 0 var(--s4); font-size: var(--t-data); }
+.app .pl-folds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--s5); align-items: start; margin-top: var(--s5); padding-top: var(--s3); border-top: 1px solid var(--hair-2); }
+.app .pl-folds[hidden] { display: none; }
+
+/* a hint, wherever it is drawn: a number, a name, and at the right what a press does. An opened one can be folded
+   (a plus or a minus); the next one says "Show hint"; a locked one says which hint opens it. */
+.app .rung summary { grid-template-columns: 24px minmax(0, 1fr) auto; column-gap: var(--s3); padding: 6px var(--s3); min-height: 44px; }
+.app .rung summary > .ico { display: none; }
+.app .rung summary > span:nth-child(2) { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--s3); min-width: 0; }
+.app .rung-n { width: 24px; height: 24px; }
+.app .rung:not(.is-next):not(.is-locked) > summary::after, .app .pq-s::after { content: ""; flex: none; width: 10px; height: 10px; color: var(--ink-2);
+  background: linear-gradient(currentColor, currentColor) center / 10px 1.5px no-repeat, linear-gradient(currentColor, currentColor) center / 1.5px 10px no-repeat; }
+.app .rung[open]:not(.is-next):not(.is-locked) > summary::after, .app .pq-d[open] > .pq-s::after { background: linear-gradient(currentColor, currentColor) center / 10px 1.5px no-repeat; }
+.app .rung-go { margin: 0; padding: 3px 10px; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--edge); font-size: var(--t-label); font-weight: 500; color: var(--ink); white-space: nowrap; }
+.app .rung summary .rung-lock { margin: 0; font-size: var(--t-label); color: var(--ink-3); white-space: nowrap; }
+.app .rung p { padding: 0 var(--s3) var(--s3) calc(24px + 2 * var(--s3)); }
+.app .ladder-err:empty { margin: 0; }
+@media (hover: hover) and (pointer: fine) { .app .rung.is-next summary:hover .rung-go { background: var(--well); } }
+
+/* the daily problem: not a pick, so it is a plain block beside the plate */
+.app .pr-daily .card-h, .app .pr-solved .card-h, .app .pr-next > .card-h, .app .pr > .cf > .card-h { margin-bottom: var(--s4); }
+.app .pr-daily .hint-meta { align-items: center; gap: var(--s1) var(--s3); margin: 0 0 var(--s2); }
+.app .pr-daily .hint-t { font-size: var(--t-section); line-height: 1.2; font-weight: 600; text-wrap: balance; }
+.app .daily-why { margin-top: var(--s3); max-width: 60ch; color: var(--ink-2); font-weight: 400; }
+/* Where the sentence names gaps, the list under it shows the same topics and counts: the sentence stays for a screen reader. */
+.app .daily-why.is-gap { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.app .daily-gaps { display: grid; gap: var(--s1); margin-top: var(--s3); padding: var(--s3) var(--s4); border-radius: var(--r-ctl); background: var(--well); font-size: var(--t-label); line-height: 1.45; }
+.app .daily-gaps b { font-weight: 600; color: var(--ink); }
+.app .daily-gaps > span { display: flex; justify-content: space-between; gap: var(--s3); color: var(--ink-2); overflow-wrap: anywhere; }
+.app .daily-gaps .num { flex: none; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.app .pr-daily .note, .app .pr-daily .daily-why + .note { margin-top: var(--s3); }
+.app .daily-act { margin-top: var(--s4); }
+.app .pr-daily > .fold, .app .pr-solved > .fold { margin-top: var(--s3); }
+
+/* Solved here: a row per problem, with its Undo */
+.app .solved li, .app .solved li:first-child { grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: var(--s3); align-items: center; padding: var(--s3) 0; border-top: 0; border-bottom: 1px solid var(--hair); }
+.app .solved li:first-child { padding-top: 0; }
+.app .solved .ico { align-self: start; width: 16px; height: 16px; margin-top: 3px; color: var(--ink-2); }
+.app .solved b { font-weight: 600; overflow-wrap: anywhere; }
+.app .solved small { display: block; color: var(--ink-3); overflow-wrap: anywhere; }
+.app .pr-solved > .btn { margin-top: var(--s3); }
+.app .pr-solved > .note { color: var(--ink-2); }
+
+/* the queue: a group per topic, two groups side by side where there is room; a row opens to its hints */
+.app .pr-next > #thenList { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s6); align-items: start; }
+.app .pq-grp { min-width: 0; }
+.app .pq-g, .app .pq-g:first-child { align-items: baseline; gap: var(--s1) var(--s4); padding: 0 0 var(--s3); border-top: 0; border-bottom: 1px solid var(--hair-2); color: var(--ink-2); }
+.app .pq-t { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); min-width: 0; }
+.app .pq-t > b { margin: 0; font-size: var(--t-read); line-height: 1.25; font-weight: 600; font-stretch: 116%; letter-spacing: -0.01em; color: var(--ink); overflow-wrap: anywhere; }
+.app .pq-c { color: var(--ink-2); white-space: nowrap; }
+.app .pq-c b { margin: 0; font-size: var(--t-label); font-weight: 600; color: var(--ink); }
+.app .pq-g a { min-height: 28px; color: var(--ink-2); }
+.app .pq, .app .pq:first-child { border-top: 0; border-bottom: 1px solid var(--hair); }
+.app .pq-s { display: flex; align-items: center; gap: var(--s2) var(--s4); min-height: 52px; padding: var(--s2) 0; }
+.app .pq-s .prow-t { flex: 1 1 auto; min-width: 0; }
+.app .pq-s .prow-t b { font-weight: 500; text-wrap: pretty; }
+.app .pq-s .prow-t small { color: var(--ink-3); }
+.app .pq-s > .lvl { flex: none; font-size: var(--t-label); font-weight: 500; }
+/* how many of the three hints were opened: three short marks, drawn only when one was */
+.app .pips { display: inline-flex; flex: none; gap: 3px; }
+.app .pips i { width: 10px; height: 4px; border-radius: var(--r-mark); box-shadow: inset 0 0 0 1px var(--edge); }
+.app .pips i.on { background: var(--ink); box-shadow: none; }
+.app .pq-b { padding: 0 0 var(--s4); gap: var(--s3); }
+.app .pq-b .ladder { max-width: none; margin-top: 0; }
+.app .pq-l { color: var(--ink-2); }
+.app .pq-also, .app .pq-none { padding: var(--s3) 0 0; color: var(--ink-3); line-height: 1.45; max-width: 60ch; }
+.app .pq-none { color: var(--ink-2); }
+.app .more-w { padding: var(--s3) 0 0; }
+.app .more-b[aria-expanded="true"] { background: var(--well); }
+.app .more-l { margin-top: var(--s3); }
+.app .mr .prow-t { flex: 1 1 200px; }
+.app .pr-about { margin-top: var(--s6); padding-top: var(--s3); border-top: 1px solid var(--hair); }
+
+/* Codeforces: the form and its notes keep a readable width; a synced result is laid out beside itself where there is room */
+.app .pr > .cf > :not(.card-h):not(#cf) { max-width: 560px; }
+.app .cf-form { margin-top: var(--s4); padding-top: 0; border-top: 0; }
+.app .cf-res { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s5) var(--s6); align-items: start; margin-bottom: var(--s5); }
+.app .cf-res > .cf-when, .app .cf-res > section:last-child { grid-column: 1 / -1; }
+.app .cf-res > * { min-width: 0; }
+/* a long line of numbers takes a second line instead of pushing the page wider than the screen */
+.app .cf-bars .nums { white-space: normal; }
+.app .cf-bars { gap: var(--s3); }
+.app .cf-bars .bar2 { margin-top: var(--s1); }
+.app .cf-bars .tagname, .app .cf-t { min-width: 0; overflow-wrap: anywhere; }
+.app .pr > .cf > .note { margin-top: var(--s3); }
+.app .pr > .cf > .fold { margin-top: var(--s2); }
+
+@media (max-width: 1180px) {
+  .app .pr-lead.plate.card { padding: var(--s5); }
+}
+@media (max-width: 1140px) {
+  .app .pr { grid-template-rows: none; }
+  .app .pr > .pr-lead { grid-column: 1 / -1; grid-row: auto; }
+  .app .pr > .pr-daily { grid-column: 1 / 7; grid-row: auto; }
+  .app .pr > .pr-solved { grid-column: 7 / -1; grid-row: auto; }
+  .app .pr.no-daily > .pr-solved { grid-column: 1 / -1; grid-row: auto; }
+  .app .pr-next > #thenList { grid-template-columns: minmax(0, 1fr); gap: var(--s6); }
+}
+@media (max-width: 960px) {
+  .app .cf-res { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 734px) {
+  .app .pr { gap: var(--s6) var(--s4); }
+  .app .pr > .pr-daily, .app .pr > .pr-solved { grid-column: 1 / -1; }
+  .app .pr > .pr-next, .app .pr > .cf { margin-top: var(--s2); }
+  .app .pr-lead.plate.card { padding: var(--s5) var(--s4); }
+  .app .pl-t.is-long { font-size: 26px; }
+  .app .pl-t.is-xlong { font-size: 22px; }
+  .app .pr-lead .rung:nth-child(2), .app .pr-lead .rung:nth-child(3) { margin-left: 0; }
+  .app .pr-lead .rung summary { padding: var(--s2) var(--s3); font-size: var(--t-data); }
+  .app .pr-lead .rung p { padding: 0 var(--s3) var(--s3); font-size: var(--t-data); }
+  .app .rung p { padding: 0 var(--s3) var(--s3); }
+  .app .pl-act { flex-direction: column; align-items: stretch; }
+  .app .pl-act .btn { min-height: 48px; }
+  .app .pl-act .seg-r, .app .daily-act .seg-r, .app .pq-e .seg-r { display: flex; }
+  .app .pl-act .seg-r label, .app .daily-act .seg-r label, .app .pq-e .seg-r label { flex: 1 1 0; }
+  .app .pr .seg-r span { height: 40px; padding: 0 var(--s2); }
+  .app .pl-folds { grid-template-columns: minmax(0, 1fr); }
+  .app .pr details.fold > summary, .app .pq-g a, .app .pq-l { min-height: 44px; }
+  .app .pq-e { gap: var(--s2) var(--s4); }
+}
+@media (max-width: 359px) {
+  .app .rung summary > span:nth-child(2) { display: block; }
+  .app .rung summary .rung-lock { display: block; white-space: normal; }
+}
+
 /* what sits outside the app's own box: the delete dialog, the message, the offline line */
 html.in-app .dialog { border: 1px solid var(--edge); border-radius: var(--r-plate); background: var(--bg); box-shadow: var(--plate-shadow); letter-spacing: 0; }
 html.in-app .dialog .btn { min-height: var(--ctl-h); border-radius: var(--r-ctl); font-size: var(--t-data); letter-spacing: 0; }
@@ -957,7 +1118,7 @@ html.in-app .toast-b { font-weight: 600; }
   .app .menu { left: auto; right: 0; }
   .app main { padding: var(--s5) var(--s4) calc(96px + env(safe-area-inset-bottom)); }
   .app .top, .app #overview .top { margin-bottom: var(--s5); }
-  .app .pr, .app .pr-main, .app .pr-rail, .app .plan-forms { gap: var(--s6) var(--s4); }
+  .app .plan-forms { gap: var(--s6) var(--s4); }
   .app .plan-forms .card { padding: 0; }
   .app .empty { padding: var(--s5) 0 0; }
   .app .input, .app .select, .app .area, html.in-app .dialog .input { font-size: 16px; }

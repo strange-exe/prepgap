@@ -659,7 +659,6 @@
 <section class="view" id="practice" aria-labelledby="h-practice" hidden>
   <header class="top">
     <h2 id="h-practice" class="top-t">What do I solve today?</h2>
-    <div class="top-a"><span class="top-meta" data-full>Up to three problems for each topic in Fix first</span></div>
   </header>
   <div class="empty card" data-empty hidden>
     <span class="empty-ico" aria-hidden="true"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></span>
@@ -667,66 +666,81 @@
     <p class="empty-p">Problems are picked for your largest gaps, so this page needs your goal and your LeetCode skills first. You type your LeetCode username, or paste your Skills panel by hand.</p>
     <a class="btn btn-primary" href="#plan" data-go="plan">Set up your plan</a>
   </div>
-  <div class="pr" data-full>
-    <div class="pr-main">
-      <section class="card pr-lead" aria-labelledby="h-today">
-        <div class="card-h"><h3 class="card-t" id="h-today" tabindex="-1">Today’s problem</h3><span class="card-a" id="todayMeta"></span></div>
-        <div id="todayLead"></div>
-        <p class="note cov-foot" id="todayWhy">Picked by prepgap from its own list, for the first topic in Fix first that it has a problem for.</p>
-      </section>
-      <!-- LeetCode's daily problem: the same for everyone, read by prepgap's server from LeetCode's public list and kept as
-           one shared copy. Second on the page, after prepgap's own pick. Hidden until app.js has it (loadDaily); it stays
-           hidden when the server has no copy or has LeetCode switched off, so there is never an empty box. -->
-      <section class="card pr-daily" aria-labelledby="h-daily" id="dailyCard" hidden>
-        <div class="card-h"><h3 class="card-t" id="h-daily" tabindex="-1">LeetCode’s daily problem</h3><span class="card-a" id="dailyMeta"></span></div>
-        <div id="dailyBody"></div>
+  <!-- In reading order, which every width keeps: today's problem (the one plate of this screen, with its hints), LeetCode's
+       daily problem, what was solved here, the queue by topic, Codeforces. The grid in app.css places them; nothing is reordered. -->
+  <div class="pr" id="prGrid" data-full>
+    <section class="card pr-lead plate t-flip" aria-labelledby="h-today">
+      <div class="card-h"><h3 class="card-t" id="h-today" tabindex="-1">Today’s problem</h3><span class="card-a" id="todayMeta"></span></div>
+      <div id="todayLead"></div>
+      <div class="pl-folds" id="todayFolds">
+        <details class="fold" id="todayWhyFold">
+          <summary>Why this one</summary>
+          <p class="note cov-foot" id="todayWhy">Picked by prepgap from its own list, for the first topic in Fix first that it has a problem for.</p>
+        </details>
+        <details class="fold" id="todayRecFold">
+          <summary>What prepgap records</summary>
+          <p class="note">Hints are written for prepgap: a nudge, the approach, then the key step. prepgap records which hints you open, so What stands out can show where you needed them. Marking a problem here does not change your LeetCode counts: coverage changes when you import or paste your LeetCode skills again.</p>
+        </details>
+      </div>
+    </section>
+    <!-- LeetCode's daily problem: the same for everyone, read by prepgap's server from LeetCode's public list and kept as
+         one shared copy. Second on the page, after prepgap's own pick. Hidden until app.js has it (loadDaily); it stays
+         hidden when the server has no copy or has LeetCode switched off, so there is never an empty box. -->
+    <section class="card pr-daily" aria-labelledby="h-daily" id="dailyCard" hidden>
+      <div class="card-h"><h3 class="card-t" id="h-daily" tabindex="-1">LeetCode’s daily problem</h3><span class="card-a" id="dailyMeta"></span></div>
+      <div id="dailyBody"></div>
+      <details class="fold">
+        <summary>Not picked for you</summary>
         <p class="note cov-foot" id="dailyNote">LeetCode picks one problem a day, the same for everyone. It is not chosen for your goal, and prepgap has no hints for it unless it says so above.</p>
-      </section>
-      <section class="card pr-next" aria-labelledby="h-next" id="thenCard">
-        <div class="card-h"><h3 class="card-t" id="h-next">Next problems</h3><span class="card-a" id="thenMeta">Open a row for its hints</span></div>
-        <div id="thenList"></div>
-        <p class="note cov-foot">Open a row for its hints and its link to LeetCode. Hints are written for prepgap: a nudge, the approach, then the key step. prepgap records which hints you open, so What stands out can show where you needed them.</p>
-        <details class="more">
-          <summary>About these picks</summary>
-          <div>
-            <p>At most six topics. Tree, Binary Tree, Depth-First Search and Breadth-First Search are treated as one, because one problem usually counts for several of them. That grouping is our own choice, not data.</p>
-            <p>Links and difficulty labels were entered by hand and are not verified against LeetCode. If a link fails, use &ldquo;All on LeetCode&rdquo; for that topic.</p>
-            <p>A problem marked Solved leaves this list and the next pick takes its place. Undo it under Solved here.</p>
-            <p id="listsAbout">&ldquo;More problems on this topic&rdquo; and LeetCode&rsquo;s daily problem are not picks. They come from LeetCode&rsquo;s public lists: titles, numbers, links, difficulty, topic names, the daily problem&rsquo;s date and whether a problem needs a paid subscription; never a problem statement or a solution. prepgap&rsquo;s server keeps one copy for everyone and asks LeetCode for a new one about once a day, less often while LeetCode does not answer, so a list can be a day old or more. prepgap has hints only for the problems of its own list; a row says so when it is one of them.</p>
-          </div>
-        </details>
-      </section>
-    </div>
-    <div class="pr-rail">
-      <section class="card cf" id="codeforces" aria-labelledby="h-cf">
-        <div class="card-h"><h3 class="card-t" id="h-cf">Codeforces picks</h3><span class="card-a">Tag match is an estimate</span></div>
-        <p class="note" id="cfEmpty">Sync a public handle to see your weakest tags and unsolved problems near the level you already solve.</p>
-        <div id="cf"></div>
-        <form id="cfForm" class="cf-form" novalidate>
-          <div class="field"><label for="handle">Codeforces handle</label><input class="input" id="handle" name="handle" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Your public handle&hellip;" aria-describedby="cfErr"></div>
-          <!-- In the form, so that on a phone it sits under the field it is about and not under the button. -->
-          <p id="cfErr" class="err" role="alert"></p>
-          <button id="syncCf" class="btn btn-quiet btn-sm" type="submit">Sync</button>
-        </form>
-        <div class="progress" id="cfProgress" hidden><i id="cfBar"></i></div>
-        <p id="cfMsg" class="msg" role="status"></p>
-        <p class="note cov-foot"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5.5" y="11" width="13" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>Read by handle through the official Codeforces API. Your password is never asked for.</p>
-        <details class="more">
-          <summary>How sync works</summary>
-          <div>
-            <p>It takes about 8 seconds: requests are spaced 2 seconds apart to respect the Codeforces rate limit, and each account can sync once a minute.</p>
-            <p>The last result is saved with your account and shown again when you come back. It changes only when you sync again.</p>
-            <p>Each LeetCode topic is matched to the closest Codeforces tag. The match is an estimate.</p>
-          </div>
-        </details>
-      </section>
-      <section class="card" aria-labelledby="h-solved">
-        <div class="card-h"><h3 class="card-t" id="h-solved">Solved here</h3><span class="card-a num" id="solvedCount"></span></div>
-        <ul class="solved" id="solvedList"></ul>
-        <p class="note" id="solvedNone">Nothing marked yet. Mark a problem as Solved and it is kept here.</p>
+      </details>
+    </section>
+    <section class="card pr-solved" aria-labelledby="h-solved">
+      <div class="card-h"><h3 class="card-t" id="h-solved">Solved here</h3><span class="card-a num" id="solvedCount"></span></div>
+      <ul class="solved" id="solvedList"></ul>
+      <button class="btn btn-quiet btn-sm" type="button" id="solvedAll" hidden></button>
+      <p class="note" id="solvedNone">Nothing marked yet. Mark a problem as Solved and it is kept here.</p>
+      <details class="fold">
+        <summary>Not everything you solved</summary>
         <p class="note cov-foot" id="solvedHow">Problems marked as Solved in prepgap, by you or by an import. <span id="solvedHowImport">An import marks only what it finds among the recent accepted submissions your LeetCode profile shows, 20 at most, so this is not everything you have solved. </span>Your LeetCode counts change only when you import or paste them again.</p>
-      </section>
-    </div>
+      </details>
+    </section>
+    <section class="card pr-next" aria-labelledby="h-next" id="thenCard">
+      <div class="card-h"><h3 class="card-t" id="h-next">Next problems</h3><span class="card-a num" id="thenMeta"></span></div>
+      <p class="vh" id="thenHint">Open a row for its hints and its link to LeetCode.</p>
+      <div id="thenList"></div>
+      <details class="fold pr-about">
+        <summary>About these picks</summary>
+        <div>
+          <p>Up to three problems for each topic in Fix first. At most six topics. Tree, Binary Tree, Depth-First Search and Breadth-First Search are treated as one, because one problem usually counts for several of them. That grouping is our own choice, not data.</p>
+          <p>Links and difficulty labels were entered by hand and are not verified against LeetCode. If a link fails, use &ldquo;All on LeetCode&rdquo; for that topic.</p>
+          <p>Open a row for its hints and its link to LeetCode. Hints are written for prepgap: a nudge, the approach, then the key step. prepgap records which hints you open, so What stands out can show where you needed them.</p>
+          <p>A problem marked Solved leaves this list and the next pick takes its place. Undo it under Solved here.</p>
+          <p id="listsAbout">&ldquo;More problems on this topic&rdquo; and LeetCode&rsquo;s daily problem are not picks. They come from LeetCode&rsquo;s public lists: titles, numbers, links, difficulty, topic names, the daily problem&rsquo;s date and whether a problem needs a paid subscription; never a problem statement or a solution. prepgap&rsquo;s server keeps one copy for everyone and asks LeetCode for a new one about once a day, less often while LeetCode does not answer, so a list can be a day old or more. prepgap has hints only for the problems of its own list; a row says so when it is one of them.</p>
+        </div>
+      </details>
+    </section>
+    <section class="card cf" id="codeforces" aria-labelledby="h-cf">
+      <div class="card-h"><h3 class="card-t" id="h-cf">Codeforces picks</h3><span class="card-a">Tag match is an estimate</span></div>
+      <p class="note" id="cfEmpty">Sync a public handle to see your weakest tags and unsolved problems near the level you already solve.</p>
+      <div id="cf"></div>
+      <form id="cfForm" class="cf-form" novalidate>
+        <div class="field"><label for="handle">Codeforces handle</label><input class="input" id="handle" name="handle" maxlength="24" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="Your public handle&hellip;" aria-describedby="cfErr"></div>
+        <!-- In the form, so that on a phone it sits under the field it is about and not under the button. -->
+        <p id="cfErr" class="err" role="alert"></p>
+        <button id="syncCf" class="btn btn-quiet btn-sm" type="submit">Sync</button>
+      </form>
+      <div class="progress" id="cfProgress" hidden><i id="cfBar"></i></div>
+      <p id="cfMsg" class="msg" role="status"></p>
+      <p class="note cov-foot"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="5.5" y="11" width="13" height="9" rx="2.5"/><path d="M8.5 11V8a3.5 3.5 0 0 1 7 0v3"/></svg>Read by handle through the official Codeforces API. Your password is never asked for.</p>
+      <details class="fold">
+        <summary>How sync works</summary>
+        <div>
+          <p>It takes about 8 seconds: requests are spaced 2 seconds apart to respect the Codeforces rate limit, and each account can sync once a minute.</p>
+          <p>The last result is saved with your account and shown again when you come back. It changes only when you sync again.</p>
+          <p>Each LeetCode topic is matched to the closest Codeforces tag. The match is an estimate.</p>
+        </div>
+      </details>
+    </section>
   </div>
 </section>
 
