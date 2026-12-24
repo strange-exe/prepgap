@@ -140,11 +140,7 @@ class LevelTokensTest(unittest.TestCase):
         self.assertIn('el("div", {class: "mix-row"}, el("div", {class: "emh-k " + cls}, el("b", null, String(n)), el("span", null, el("i"), name)), bar(cls, bars[i]))', bar)
         self.assertEqual(bar.count('s("rect"'), 1)                          # one bar per row, never two colours in one picture
         self.assertNotRegex(bar, r"Math\.max\(0\.1|all / \d+|\bgap\b = ")
-        # The landing page's fixed example is still one bar in three segments, laid out by barSegments.
         self.assertIn("const BAR_W = 400, BAR_GAP = 3, BAR_MIN = 6;", block(js, "// bar:begin", "// bar:end"))
-        # The landing page's fixed example: 222, 98 and 8 of 328, each segment ending 3 units before the next.
-        svg = block(read("index.html"), '<svg class="emh-bar"', "</svg>")
-        self.assertIn('<rect class="e" width="219" height="14"/><rect class="m" x="222" width="95" height="14"/><rect class="h" x="320" width="8" height="14"/>', svg)
 
 
 class LevelColourUseTest(unittest.TestCase):
@@ -204,26 +200,23 @@ class LevelColourUseTest(unittest.TestCase):
 
     def test_every_coloured_mark_in_the_page_has_its_word(self):
         marks = re.findall(r'<span class="([^"]*\blvl-(easy|medium|hard)\b[^"]*)">([^<]*)</span>', self.page)
-        self.assertEqual(len(marks), 14)
+        self.assertEqual(len(marks), 1)                                          # the landing page's Today plate; the app's are built by app.js
         for classes, level, word in marks:
             with self.subTest(classes=classes):
                 self.assertEqual(word, WORDS[level])
                 self.assertIn(classes, (f"tag lvl lvl-{level}", f"lvl lvl-{level}"))
-        self.assertEqual(sum(c.startswith("tag ") for c, _, _ in marks), 9)       # today's problem and the hint cards
+        self.assertEqual(sum(c.startswith("tag ") for c, _, _ in marks), 1)       # today's problem
         self.assertEqual(self.page.count("lvl-"), len(marks))                     # no coloured mark without text inside it
-        # The landing page's example queue rows are built as the app builds a Practice row (queueRow in
-        # app.js): the mark inside the <small>, then the topic. None is left as a plain grey word.
-        rows = re.findall(r'<li class="prow"><span class="prow-t"><b>[^<]+</b><small>(.*?)</small>', self.page)
-        self.assertEqual(len(rows), 5)
-        for row in rows:
-            with self.subTest(row=row):
-                self.assertRegex(row, r'^<span class="lvl lvl-(easy|medium|hard)">(Easy|Medium|Hard)</span> \u00B7 [A-Z][A-Za-z -]+$')
+        # The landing page no longer carries example queue rows (they are built only by queueRow in app.js);
+        # a difficulty is never left as a plain grey word in a <small> either.
+        self.assertEqual(re.findall(r'<li class="prow">', self.page), [])
         self.assertNotRegex(self.page, r"<small>\s*(Easy|Medium|Hard)\b")
         # No difficulty tag is left in the old plain form.
         self.assertNotRegex(self.page, r'<span class="tag">(Easy|Medium|Hard)</span>')
-        # The landing page's larger tag keeps the difficulty colour instead of forcing the ink colour over it.
-        self.assertIn(".demo-panel .tag:not(.lvl) { color: var(--ink); }", self.landing)
-        self.assertNotRegex(self.landing, r"\.demo-panel \.tag \{[^}]*color:")
+        # The landing page's tag keeps the difficulty colour from ui.css: landing.css names no difficulty colour
+        # and sets no text colour on a tag.
+        self.assertNotIn("--diff-", self.landing)
+        self.assertNotRegex(self.landing, r"\.tag[^{]*\{[^}]*(?<![a-z-])color:")
 
     def test_the_bar_keeps_its_words_for_eyes_and_for_a_screen_reader(self):
         bar = block(self.js, "// Easy, Medium, Hard: one bar", "// Solved outside your goal")
@@ -232,12 +225,8 @@ class LevelColourUseTest(unittest.TestCase):
         self.assertIn('el("div", {class: "emh-k " + cls}, el("b", null, String(n)), el("span", null, el("i"), name))', bar)
         self.assertIn('"aria-hidden": "true"', bar)                               # the picture is hidden; the caption says it
         self.assertIn("No difficulty counts saved.", bar)
-        # The landing page's example: a swatch never stands without its word, and the tile's caption says the split.
-        tile = block(self.page, '<li class="tile t-emh"', "</li>")
-        self.assertEqual(re.findall(r"<span><i></i>([^<]+)</span>", tile), ["Easy", "Medium", "Hard"])
-        self.assertIn("How your solved problems split. Here, two in three are Easy.", tile)
-        # The counts on the landing page are ink, not difficulty-coloured numerals.
-        self.assertNotRegex(self.landing, r"\.v-emh \.emh-k[^{]* b \{[^}]*color")
+        # The landing page no longer draws a difficulty split (its example tile is gone), so no swatch stands there alone.
+        self.assertNotIn("emh-", self.page[self.page.index('<div class="land" id="landing">'):self.page.index('<div class="pg app" id="appView"')])
 
     def test_every_difficulty_the_app_draws_goes_through_the_one_helper(self):
         self.assertEqual(self.js.count("function levelMark("), 1)

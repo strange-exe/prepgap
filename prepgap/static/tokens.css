@@ -9,8 +9,8 @@
   font-style: normal;
   font-display: swap;
 }
-/* The signed-in app's typeface: Archivo variable (weight and width axes), SIL OFL 1.1, licence in /fonts/OFL-Archivo.txt.
-   Only rules under html.in-app name it, so a signed-out visitor never downloads it. */
+/* The page's typeface: Archivo variable (weight and width axes), SIL OFL 1.1, licence in /fonts/OFL-Archivo.txt.
+   Only rules under html.in-app name it; index.html carries that class from the first byte and preloads the file. */
 @font-face {
   font-family: "Archivo";
   src: url("/fonts/ArchivoVariable.woff2") format("woff2");
@@ -284,8 +284,8 @@
 .t-light, .t-dark, .t-flip { color: var(--ink); }
 
 /* ---- The signed-in app: "Instrument" ------------------------------------------------------------------------------
-   app.js puts .in-app on <html> while the app is on screen and takes it off before the landing page is shown, so
-   nothing below reaches the landing page. Near-monochrome graphite: actions are ink, hairlines stand in for boxed
+   index.html carries .in-app on <html> from the first byte, so the landing page, the loader and the app all use it
+   (the older blocks above still supply the few values not set again here). Near-monochrome graphite: actions are ink, hairlines stand in for boxed
    cards, and ONE signal colour (--signal) means "added since the earlier saved day" and nothing else. The difficulty
    colours are not set again here; they keep the values of the two blocks above.
    The plate is the one inverted surface on a screen: it takes the other theme's values. It also carries .t-flip in the

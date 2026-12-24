@@ -1,8 +1,9 @@
-"""The signed-in app's own palette, type and base styles ("Instrument").
+"""The page's palette, type and base styles ("Instrument").
 
-The app takes its colours from two blocks in tokens.css that apply only under html.in-app, a class app.js sets while
-the app is on screen. These tests keep three promises: the landing page cannot see any of it, no colour of the old
-palette can leak into the app through a token that was not set again, and the pairs of colours the app relies on reach
+The page takes its colours from two blocks in tokens.css that apply under html.in-app, a class index.html carries from
+the first byte: the landing page, the loader and the app share one identity. These tests keep three promises: the
+landing page gets that identity through the tokens only (no colour or typeface of its own), no colour of the old
+palette can leak into the page through a token that was not set again, and the pairs of colours it relies on reach
 the contrast WCAG AA asks for.
 """
 import pathlib
@@ -43,7 +44,7 @@ def rules(css):
 
 
 class ScopeTest(unittest.TestCase):
-    def test_the_app_palette_applies_only_under_the_in_app_class(self):
+    def test_the_palette_applies_under_html_in_app_which_the_page_carries_from_the_first_byte(self):
         css = read("tokens.css")
         self.assertEqual(css.count(DARK), 1)
         self.assertEqual(css.count(LIGHT), 1)
@@ -56,27 +57,37 @@ class ScopeTest(unittest.TestCase):
                 with self.subTest(selector=part.strip()):
                     self.assertRegex(part.strip(), r"^(html\.in-app|:where\(html\.in-app\))")
 
-    def test_app_js_sets_the_class_with_the_app_and_takes_it_off_for_everything_else(self):
+    def test_the_page_carries_the_identity_from_the_first_byte(self):
+        page = read("index.html")
+        self.assertIn('<html lang="en" class="in-app">', page)             # static: no flash of another palette, also without JS
+        self.assertEqual(page.count("in-app"), 1)
         js = read("app.js")
+        self.assertNotIn("in-app", js)                                      # nothing toggles it any more
         show = block(js, "function showView(name) {", "\n}")
-        self.assertIn('root.classList.toggle("in-app", name === "app");', show)
-        self.assertLess(show.index('"in-app"'), show.index('$("appView").hidden'))   # before the app is un-hidden
-        self.assertIn("paintTheme();", show)                                          # the browser bar follows the palette
-        self.assertEqual(js.count('"in-app"'), 1)
+        self.assertIn("paintTheme();", show)                                # the browser bar follows the palette
         for name in ("theme.js", "landing.js", "net.js"):
             self.assertNotIn("in-app", read(name), name)
 
-    def test_the_landing_page_and_shared_components_do_not_know_the_app_identity(self):
-        for name in ("ui.css", "landing.css"):
-            text = read(name)
-            for word in ("in-app", "Archivo", "--signal", "--font-app", "--plate-shadow", ".plate "):
-                with self.subTest(sheet=name, word=word):
-                    self.assertNotIn(word, text)
+    def test_the_landing_uses_the_identity_through_tokens_only(self):
+        ui = read("ui.css")
+        for word in ("in-app", "Archivo", "--signal", "--font-app", "--plate-shadow", ".plate "):
+            with self.subTest(sheet="ui.css", word=word):
+                self.assertNotIn(word, ui)
+        land = read("landing.css")
+        for word in ("in-app", "Archivo", "--font-app", "color: var(--signal)"):
+            with self.subTest(sheet="landing.css", word=word):
+                self.assertNotIn(word, land)
+        # No colour of its own: shades are mixed from tokens (black and transparent are the only keywords it mixes in).
+        self.assertNotRegex(re.sub(r"/\*.*?\*/", "", land, flags=re.S), r"#[0-9a-fA-F]{3,8}\b|rgba?\(|hsla?\(")
+        keywords = re.findall(r"color-mix\(in srgb, ([a-z]+) ", land) + re.findall(r", ([a-z]+)\)", " ".join(re.findall(r"color-mix\([^;]*", land)))
+        self.assertGreater(len(keywords), 3)
+        for name in keywords:
+            self.assertIn(name, ("black", "transparent"))
         page = read("index.html")
-        self.assertNotIn("Archivo", page)                                   # not preloaded: a signed-out visitor never fetches it
-        self.assertNotIn("in-app", page)                                    # only app.js sets it
+        self.assertEqual(page.count("Archivo"), 1)                          # named once: the preload of the one typeface
+        self.assertIn('<link rel="preload" href="/fonts/ArchivoVariable.woff2" as="font" type="font/woff2" crossorigin>', page)
         landing = page[page.index('<div class="land" id="landing">'):page.index('<div class="pg app" id="appView"')]
-        self.assertNotRegex(landing, r'class="(?:[^"]* )?plate[ "]')
+        self.assertEqual(len(re.findall(r'class="(?:[^"]* )?plate[ "]', landing)), 1)   # the Today plate: one plate per screen
 
     def test_the_app_typeface_is_named_only_under_in_app(self):
         css = read("tokens.css")
@@ -85,7 +96,6 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual(css.count('"Archivo",'), 1)
         self.assertIn('--font-app: "Archivo", "Archivo fallback", "Helvetica Neue", Helvetica, Arial, sans-serif;',
                       block(css, "html.in-app {\n  --font-app", "\n}"))
-        self.assertIn('--font: "Inter", "Helvetica Neue", Helvetica, Arial, sans-serif;', css)   # the landing page keeps Inter
         for name in ("app.css", "ui.css", "landing.css"):
             self.assertNotIn("Archivo", read(name), name)
 
@@ -98,11 +108,11 @@ class CoverageTest(unittest.TestCase):
 
     def test_no_old_palette_colour_reaches_the_app(self):
         # A colour token the app's sheets read must be set again for the app (or be one of the few kept on purpose).
-        # Tokens only the landing page reads are left alone.
+        # The landing page is under the same identity, so what landing.css reads is checked too.
         old = set(themes()["dark"]) | set(themes()["light"])
         tokens = read("tokens.css")
         base = tokens[tokens.index("*, *::before, *::after { box-sizing"):]
-        used = set(re.findall(r"var\((--[a-z0-9-]+)", read("ui.css") + read("app.css") + base))
+        used = set(re.findall(r"var\((--[a-z0-9-]+)", read("ui.css") + read("app.css") + read("landing.css") + base))
         s = scoped()
         for name in sorted(old & used):
             if KEPT.match(name):
@@ -190,7 +200,7 @@ class ContrastTest(unittest.TestCase):
         self.assertIn("background: none;", block(css, ".app .prow-h, .app .cf-r {", "}"))
 
     def test_the_signal_colour_is_a_fill_and_never_text(self):
-        for name in ("app.css", "tokens.css"):
+        for name in ("app.css", "tokens.css", "landing.css"):
             for sel, body in rules(read(name)):
                 with self.subTest(sheet=name, rule=sel[:60]):
                     self.assertNotRegex(body, r"(?<![a-z-])color: var\(--signal\)")

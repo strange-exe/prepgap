@@ -565,32 +565,36 @@ class WordingIsTrueAgainTest(unittest.TestCase):
         land = page[page.index('<div class="land" id="landing">'):page.index('<div class="pg app" id="appView" hidden>')]
         sentence = "Type your LeetCode username and set a goal. prepgap reads your public solved counts and shows"
         self.assertEqual(page.count('content="' + sentence), 2)             # description and og:description
-        self.assertIn('<p class="hero-sub">' + sentence, land)
+        # The hero says it in B's shorter words: a username and a goal, then what the report shows.
+        hero = block(land, '<section class="hero" id="top"', "</section>")
+        self.assertIn('<h1 id="hero-h" class="statement hero-h">Find the gap.</h1>', hero)
+        self.assertIn('<p class="lede">Type your LeetCode username and a goal. prepgap shows which topics are short of target, and what to solve today.</p>', hero)
         self.assertNotIn("Paste your LeetCode Skills panel and set a goal", page)
-        # The hero's opening card, the first highlight and the closing call all show a username, not a paste.
-        self.assertIn('Your LeetCode username</p><p class="paste-u"><span class="paste-name">your_username</span><span class="paste-btn">Import</span></p>', land)
         self.assertNotIn("Skills panel, pasted", land)
-        self.assertIn('aria-label="1 of 5: Import by username.">', land)
-        self.assertIn('aria-controls="hl-1" aria-label="Import by username."', land)
-        self.assertIn("<b>Import by username.</b> Type your LeetCode username and prepgap reads your public solved counts and your recent accepted submissions. No password. Pasting by hand works too.", land)
-        self.assertIn('<span class="ln"><span>Start with</span></span> <span class="ln"><span>your username.</span></span>', land)
-        self.assertIn("If the import does not work, you can paste your Skills panel instead.", land)
-        self.assertIn("<h3>All of it from one import.</h3>", land)
-        # Privacy: what is asked, when, and that the paste remains.
-        priv = block(land, '<section class="sec priv" id="privacy"', "</section>")
-        words = " ".join(re.findall(r'<span class="w">([^<]*)</span>', priv))
-        self.assertEqual(words, "prepgap never asks for your LeetCode or Codeforces password. It reads public data only, and yours only when you ask.")
-        for said in ("<b>One request, on your click.</b>", "asks LeetCode for the public solved counts and the recent accepted submissions of the username you typed",
-                     "never signs in as you, reads nothing private and does nothing in the background", "<b>Pasting is the fallback.</b>", "a paste does not depend on the import",
-                     "LeetCode does not document or guarantee the import or the lists, so they can stop working",
-                     # What the server asks without a click is said next to what it asks on a click.
-                     "<b>Public lists, shared.</b>", "keeps one copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic, "
-                     "renewed about once a day, for everyone together, and less often while LeetCode does not answer.", "Never a problem statement or a solution."):
-            self.assertIn(said, priv)
-        self.assertEqual(priv.count("<li data-rv>"), 4)
-        self.assertLess(priv.index("One request, on your click."), priv.index("Public lists, shared."))
-        # The counts are no longer the only thing read.
-        self.assertIn("<p>The report is built from <b>your public solved counts</b> on LeetCode.</p>", land)
+        # The closing fold asks for the username after the sign-in, and the buttons under it do not pretend otherwise.
+        self.assertIn('<h2 id="start-h" class="title-xl">Sign in, then type your LeetCode username.</h2>', land)
+        # Privacy: what is read, when, what is kept, and that the paste remains.
+        priv = block(land, '<section class="fold fold-priv" id="privacy"', "</section>")
+        self.assertIn('<h2 id="priv-h" class="statement">Never your LeetCode password.</h2>', priv)
+        facts = dict(re.findall(r"<div><dt>([^<]*)</dt><dd>(.*?)</dd></div>", priv))
+        self.assertEqual(list(facts), ["Read from LeetCode", "Kept for your account", "Kept for everyone", "Codeforces", "If the import stops"])
+        read_ = facts["Read from LeetCode"]
+        for said in ("The public solved counts and recent accepted submissions of the username you type",
+                     "one request each time you press Import, and nothing about your username at any other time",
+                     "never signs in as you", "reads nothing private"):
+            self.assertIn(said, read_)
+        # Dropped on purpose, as the app's own card did: the server does renew the shared lists by itself (below).
+        self.assertNotIn("does nothing in the background", land)
+        # What the server asks without a click is said next to what it asks on a click.
+        for said in ("keeps one shared copy of LeetCode&rsquo;s public topic names, daily problem and problem titles per topic",
+                     "renewed about once a day for everyone together, and less often while LeetCode does not answer.", "Never a problem statement or a solution."):
+            self.assertIn(said, facts["Kept for everyone"])
+        for said in ("LeetCode does not document or guarantee the import or the lists, so they can stop working", "a paste does not depend on the import",
+                     "Paste your Skills panel by hand instead"):
+            self.assertIn(said, facts["If the import stops"])
+        for said in ("every import as a dated snapshot", "The account menu downloads all of it or deletes the account."):
+            self.assertIn(said, facts["Kept for your account"])
+        self.assertIn("through its official API, each time you press Sync.", facts["Codeforces"])
         # Still true, and still said.
         self.assertIn("The app never asks for your LeetCode or Codeforces password.", land)
         self.assertIn("Not affiliated with LeetCode or Codeforces.", land)

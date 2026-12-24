@@ -2444,16 +2444,16 @@ paintTheme();
 function hint(on) { try { if (on) localStorage.setItem("prepgap-session", "1"); else localStorage.removeItem("prepgap-session"); } catch (e) {} }
 function showView(name) {
   root.classList.toggle("has-session", name === "boot");
-  // The app's own palette and typeface (tokens.css, html.in-app) apply only while the app is on screen, set in the
-  // same task as the app is shown; the landing page and the loader never see them.
-  root.classList.toggle("in-app", name === "app");
   paintTheme();
+  // A modal dialog keeps the rest of the page inert even once its own block is hidden: close the sign-in dialog
+  // before the landing page goes, or the app would arrive unclickable.
+  if (name !== "landing" && $("authDialog").open) $("authDialog").close();
   $("landing").hidden = name !== "landing";
   $("appView").hidden = name !== "app";
   $("skip").href = name === "app" ? "#main" : "#landMain";
   if (name === "landing") {
     document.title = "prepgap | Find the gap in your interview prep";
-    // The landing page measures itself when it starts; it was not laid out while hidden, so measure again.
+    // The landing page sets up its motion when it starts; it was not laid out while hidden, so measure again.
     window.prepgapLanding.start();
     dispatchEvent(new Event("resize"));
   }
@@ -2490,16 +2490,24 @@ function resetApp() {
 function clearAuthForms() {
   // Typed passwords do not stay in the DOM after use, and the fields go back to hidden text.
   for (const id of ["loginUser", "loginPass", "signupUser", "signupPass"]) { $(id).value = ""; $(id).removeAttribute("aria-invalid"); }
-  for (const id of ["loginUserErr", "loginPassErr", "loginErr", "signupUserErr", "signupPassErr", "signupErr", "providerErr"]) $(id).textContent = "";
+  for (const id of ["loginUserErr", "loginPassErr", "loginErr", "signupUserErr", "signupPassErr", "signupErr", "providerErr", "heroErr", "startErr"]) $(id).textContent = "";
   for (const b of document.querySelectorAll(".pw-toggle")) maskPassword(b, true);
 }
-// The sign-in / create-account card closes the landing page. Opening it brings
-// the whole form (first field to submit button) under the bar and focuses the first field.
+// The sign-in / create-account card is a modal dialog on the landing page. Opening it
+// selects the tab and focuses the first field; closing it gives focus back to what opened it.
+let authOpener = null;
 function openAuth(which, focus = true) {
   selectTab(which);
-  $("auth").scrollIntoView({block: "start", behavior: "auto"});
+  const d = $("authDialog");
+  if (!d.open) { authOpener = document.activeElement; d.showModal(); }
   if (focus) $(which === "login" ? "loginUser" : "signupUser").focus({preventScroll: true});
 }
+$("authClose").addEventListener("click", () => $("authDialog").close());
+// Escape closes it natively. A click on the backdrop does not: a stray click would hide a half-typed form.
+$("authDialog").addEventListener("close", () => {
+  if (!me && authOpener && authOpener.isConnected && !$("landing").hidden) authOpener.focus();
+  authOpener = null;
+});
 function showSignedOut(notice, toForm = true, expired = false) {
   resume = expired && me && loaded ? {user: me.username, view: current} : null;
   me = null; epoch++; hint(false);
@@ -2548,6 +2556,7 @@ function selectTab(name, focus) {
     $("tab-" + t).tabIndex = on ? 0 : -1;
     $("panel-" + t).hidden = !on;
   }
+  $("authTitle").textContent = name === "login" ? "Sign in" : "Create an account";
   if (focus) $("tab-" + name).focus();
 }
 for (const t of TABS) {
@@ -2777,6 +2786,7 @@ function takeAuthError() {
 // flow cannot be started beside it. A provider button is also off until the
 // server has said that the provider is configured.
 const PROVIDER_NAMES = {google: "Google", github: "GitHub"};
+const PROVIDER_OFF = "Sign-in with Google or GitHub is not available right now. Use a username and password.";
 const providerButtons = [...document.querySelectorAll("button[data-provider]")];
 let authBusy = null, providersKnown = false;
 function paintAuth() {
@@ -2798,18 +2808,21 @@ function resetProvider(btn) {
 for (const btn of providerButtons) {
   btn.addEventListener("click", async () => {
     if (btn.getAttribute("aria-disabled") === "true") return;   // busy, not checked yet, or another sign-in is running
-    setErr("providerErr", ""); setMsg("providerMsg", "");
+    // The landing page has a copy of each button in its hero and its last fold: what happens is said next to the one pressed.
+    const msgId = btn.dataset.msg || "providerMsg", errId = btn.dataset.err || "providerErr";
+    setErr(errId, ""); setMsg(msgId, "");
     // Not busy(): that helper replaces the button's whole content.
     btn.querySelector("span").textContent = "Opening\u2026"; btn.setAttribute("aria-disabled", "true"); btn.setAttribute("aria-busy", "true");
     authLock(btn);
     try {
       const r = await api("/api/auth/" + btn.dataset.provider + "/start", {}, {retry: true,
-        slow: () => setMsg("providerMsg", `The server is slow to answer; waking it can take up to a minute. You will then be sent to ${PROVIDER_NAMES[btn.dataset.provider]}.`)});
+        slow: () => setMsg(msgId, `The server is slow to answer; waking it can take up to a minute. You will then be sent to ${PROVIDER_NAMES[btn.dataset.provider]}.`)});
       hint(true);                 // on the way back, paint the loader instead of the landing page
       location.assign(r.url);     // on success the button stays busy until the page is left
     } catch (e) {
       resetProvider(btn); authLock(null);
-      setMsg("providerMsg", ""); setErr("providerErr", e.message);
+      // A provider switched off after the check answers 404 with a bare "not configured": say it as a sentence.
+      setMsg(msgId, ""); setErr(errId, e.status === 404 ? PROVIDER_OFF : e.message);
     }
   });
 }
@@ -2819,31 +2832,43 @@ window.addEventListener("pageshow", () => {
   const left = providerButtons.filter(isBusy);
   if (!left.length) return;
   left.forEach(resetProvider);
-  setMsg("providerMsg", ""); authLock(null);
+  for (const id of ["providerMsg", "heroMsg", "startMsg"]) setMsg(id, "");
+  for (const id of ["providerErr", "heroErr", "startErr"]) setErr(id, "");
+  authLock(null);
 });
 // Which provider buttons to offer. Their place is kept from the start (the
 // buttons are there, switched off), so nothing in the form moves when the
 // answer arrives late from a server that was asleep. A provider that is not
 // configured is then removed; if the question itself fails, the block says so
 // and offers to ask again. Password sign-in never depends on any of this.
+// The landing page's own copies of the buttons (hero, last fold) are hidden the same way; with none left, its
+// "Username and password" link is drawn as the main button (.no-prov), so the hero is never empty.
+function provSay(text) { for (const id of ["providerMsg", "heroMsg", "startMsg"]) setMsg(id, text); }
+function showRowProviders(on) {
+  let any = false;
+  for (const b of providerButtons) if (!$("auth").contains(b)) { b.hidden = on[b.dataset.provider] !== true; any = any || !b.hidden; }
+  $("landing").classList.toggle("no-prov", !any);
+}
 async function loadProviders() {
   $("providerRetry").hidden = true;
   // A wait this short is not worth a sentence; a longer one is.
-  const say = setTimeout(() => setMsg("providerMsg", "Checking which sign-in options are available\u2026"), 800);
+  const say = setTimeout(() => provSay("Checking which sign-in options are available\u2026"), 800);
   let on;
   try { on = await api("/api/auth/providers"); }
   catch (e) {
-    clearTimeout(say);
+    clearTimeout(say); provSay("");
     $("providerList").hidden = true; $("providerRetry").hidden = false;
+    showRowProviders({});
     setMsg("providerMsg", "Sign-in with Google or GitHub could not be checked: the server did not answer. Signing in with a password does not need it.");
     return false;
   }
   clearTimeout(say);
   let any = false;
   for (const name of Object.keys(PROVIDER_NAMES)) { $("p-" + name).hidden = on[name] !== true; any = any || on[name] === true; }
+  showRowProviders(on);
   providersKnown = true;
   $("providerList").hidden = false; $("providers").hidden = !any;
-  setMsg("providerMsg", ""); paintAuth();
+  provSay(""); paintAuth();
   return any;
 }
 $("providerRetry").addEventListener("click", async () => {
@@ -2853,7 +2878,7 @@ $("providerRetry").addEventListener("click", async () => {
   const any = await loadProviders();
   busy(btn, false);
   // The button is gone when the check worked: keep the keyboard in the block, or at the form when no provider is on.
-  if (providersKnown) { const to = any ? providerButtons.find(b => !b.parentElement.hidden) : $("tab-signup"); to.focus({preventScroll: true}); }
+  if (providersKnown) { const to = any ? providerButtons.find(b => $("auth").contains(b) && !b.parentElement.hidden) : $("tab-signup"); to.focus({preventScroll: true}); }
   else btn.focus();
 });
 

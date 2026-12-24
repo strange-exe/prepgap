@@ -422,15 +422,13 @@ this project and tuned for contrast; they were not read from LeetCode's site
 (the no-request rule) and are not claimed to match it.
 
 - **Where.** The difficulty mark on a problem (today's problem, the hint
-  cards, the Practice rows, Solved here, and the examples on the landing
-  page), the three Difficulty rows on Overview (one bar per level, the
-  longest for the largest count) and the Easy, Medium, Hard bar in the
-  landing page's example. Nowhere else: no coloured rows, headings or
-  numbers.
+  cards, the Practice rows, Solved here, and the example problem on the
+  landing page) and the three Difficulty rows on Overview (one bar per level,
+  the longest for the largest count). Nowhere else: no coloured rows,
+  headings or numbers.
 - **Never colour alone.** A mark is a small round dot plus the word. Each
-  Overview row has the word and the count next to its bar; the landing bar
-  has a gap between segments, a key with the three words and counts, and a
-  sentence for screen readers. A count above 0 always gets a bar wide
+  Overview row has the word and the count next to its bar, and a sentence
+  for screen readers. A count above 0 always gets a bar wide
   enough to see (`levelBars` and `barSegments` in `app.js`), so a very small
   count is drawn a little wider than its true proportion; the numbers are exact.
   The three colours do not reach 3:1 against
@@ -443,7 +441,7 @@ this project and tuned for contrast; they were not read from LeetCode's site
   amber cannot reach 3:1 on white. `tests/test_levels.py` works the ratios
   out from `tokens.css` and fails if an edit breaks one.
 - **One helper.** `levelMark` in `app.js` draws every difficulty; the landing
-  page's fixed examples use the same `lvl-*` classes. A difficulty that is
+  page's fixed example uses the same `lvl-*` classes. A difficulty that is
   not one of the three is shown as its word in the neutral colour.
 - **Not errors.** Hard's red-pink is close to the red used for error
   messages. The two never share a shape: a difficulty is a dot and one word,
@@ -703,7 +701,7 @@ arrives, because the page comes from the same service.
 | `prepgap/web.py` | FastAPI app: routes, the session dependency, CSRF check, security headers |
 | `prepgap/static/net.js` | the page's request layer: time limits, retries for reads, one attempt for writes, and the wording of failures (see "Why the first load can be slow") |
 | `prepgap/static/index.html`, `app.js`, `landing.js`, `theme.js`, `tokens.css`, `ui.css`, `landing.css`, `app.css` | the single page: a landing page when signed out and the app (Overview, Focus, Practice, Your plan) when signed in; script and style are separate files so the Content-Security-Policy needs no `'unsafe-inline'` |
-| `prepgap/static/fonts/` | self-hosted typefaces (Inter for the landing page, Archivo for the signed-in app; both SIL OFL 1.1) and their licences |
+| `prepgap/static/fonts/` | self-hosted typefaces (Archivo for the whole page; Inter, no longer used by any rule; both SIL OFL 1.1) and their licences |
 
 ## Accounts and security
 

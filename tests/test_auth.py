@@ -747,7 +747,7 @@ class GuardTest(Base):
         for needle in ('autocomplete="username"', 'autocomplete="current-password"', 'autocomplete="new-password"',
                        'role="tablist"', '<div id="providers" class="providers">',
                        # In place from the start, so a late answer moves nothing, but off until the server says otherwise.
-                       '<button class="btn btn-line btn-lg" type="button" data-provider="google" aria-disabled="true"',
+                       '<button class="btn btn-primary btn-lg" type="button" data-provider="google" aria-disabled="true"',
                        '<button class="btn btn-line btn-lg" type="button" data-provider="github" aria-disabled="true"',
                        "never asks for your LeetCode or Codeforces password", "cannot be reset"):
             self.assertIn(needle, page)

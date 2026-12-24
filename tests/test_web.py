@@ -103,6 +103,8 @@ class WebTest(unittest.TestCase):
         licence = self.c.get("/fonts/OFL-Archivo.txt").text
         self.assertIn("SIL Open Font License", licence)
         self.assertIn("Archivo Project Authors", licence)
+        # The page's one typeface is preloaded by the page itself (the landing page uses it too).
+        self.assertIn('<link rel="preload" href="/fonts/ArchivoVariable.woff2" as="font" type="font/woff2" crossorigin>', self.c.get("/").text)
         self.assertNotRegex(page, r'url\((?!"/fonts/)')                    # no font, and nothing else, from another host
         self.assertEqual(self.c.get("/fonts/../index.html").status_code, 404)
 

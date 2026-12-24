@@ -21,7 +21,7 @@ from unittest import mock
 from fastapi.testclient import TestClient
 
 import support
-from prepgap import auth, cf, goals, web
+from prepgap import auth, catalog, cf, goals, web
 from prepgap.insights import insights
 
 STATIC = pathlib.Path(__file__).parent.parent / "prepgap" / "static"
@@ -215,19 +215,62 @@ class PageWordsTest(unittest.TestCase):
         read = c.post("/api/me/skills", json={"text": SAMPLE, "difficulty": {"Easy": 222, "Medium": 98, "Hard": 8}}).json()
         rep = c.get("/api/me/report").json()
         gaps = {g["topic"]: g for g in rep["gaps"]}
-        in_goal = read["parsed"] - len(rep["off_goal"])
-        self.assertIn(f"<b>{read['parsed']} topics read</b> for your_username. {in_goal} are in your goal.", self.page)
+        missing = sum(max(0, g["target"] - g["solved"]) for g in rep["gaps"])
+        land = block_of(self.page, '<div class="land" id="landing">', "<!-- ============ signed in: the app")
+        # The Focus fold: the first three of the Fix first list, with their share of what is missing.
+        rows = []
+        for t in rep["practice"][:3]:
+            group = [t["topic"]] + t["also_counts_toward"]
+            here = sum(max(0, gaps[x]["target"] - gaps[x]["solved"]) for x in group)
+            name = t["topic"] + (f' <span class="l-rk-sub">and {len(group) - 1} linked topics</span>' if len(group) > 1 else "")
+            covered = sum(min(gaps[x]["solved"], gaps[x]["target"]) for x in group)
+            rows.append(f'<b>{name}</b><span class="l-rk-ct">{covered} / {sum(gaps[x]["target"] for x in group)}</span><span class="l-rk-sh">{round(100 * here / missing)}%</span>')
+        self.assertEqual(len(rows), 3)
+        for row in rows:
+            self.assertIn(row, land)
         first = rep["practice"][0]
         group = [first["topic"]] + first["also_counts_toward"]
-        missing = sum(max(0, g["target"] - g["solved"]) for g in rep["gaps"])
-        here = sum(max(0, gaps[t]["target"] - gaps[t]["solved"]) for t in group)
-        self.assertIn(f'<b class="fix-nm">{first["topic"]} and {len(group) - 1} linked topics</b><span class="fix-why">Nothing counted yet.</span>'
-                      f'</span><span class="fix-ct">0 / {sum(gaps[t]["target"] for t in group)}<small><span class="num">{round(100 * here / missing)}%</span> of what is missing</small>',
-                      self.page)
-        mix = next(i["text"] for i in rep["insights"] if i["kind"] == "difficulty-mix")
-        quoted = re.search(r'<blockquote><p><b>(.*?)</b> (.*?)</p></blockquote><figcaption><span class="num">1 of (\d+)</span>', self.page)
-        self.assertTrue(mix.startswith(quoted.group(1)[:-1] + ": " + quoted.group(2)), (mix, quoted.groups()))
-        self.assertEqual(int(quoted.group(3)), len(rep["insights"]))
+        share = round(100 * sum(max(0, gaps[t]["target"] - gaps[t]["solved"]) for t in group) / missing)
+        self.assertIn(f'<span class="l-fig-n">{share}%</span> <span class="l-fig-t">of what is missing in the example sits in one group: '
+                      f'{first["topic"]} and {len(group) - 1} linked topics.</span>', land)
+        # The gap map: one row per goal topic, one square per target problem, raised for the covered ones.
+        covered = sum(min(g["solved"], g["target"]) for g in rep["gaps"])
+        total = sum(g["target"] for g in rep["gaps"])
+        self.assertEqual(total - covered, missing)
+        self.assertIn(f'<b>{covered}</b> covered</span>', land)
+        self.assertIn(f'<b>{missing}</b> missing</span>', land)
+        self.assertIn(f"Example goal: {len(rep['gaps'])} topics, one row each, one square per target problem.", land)
+        self.assertIn(f"Example gap map: {len(rep['gaps'])} goal topics, one row each, one square per target problem, {total} in all. "
+                      f"{covered} squares are raised (covered); {missing} are empty sockets (missing).", land)
+        empty = sorted(((g["target"], g["topic"]) for g in rep["gaps"] if g["solved"] == 0), key=lambda x: (-x[0], x[1]))
+        said = re.search(r"The (\w+) rows at the front have nothing counted: (.*?)\.</p>", land)
+        self.assertEqual(said.group(2), ", ".join(f"{t} {n}" for n, t in empty))
+        self.assertEqual(len(empty), 8)
+        self.assertIn(f"<b>{sum(n for n, _ in empty)} missing</b> in front: {len(empty)} topics, nothing counted", land)
+        css = (STATIC / "landing.css").read_text(encoding="utf-8")
+        drawn = [(int(c), int(m)) for c, m in re.findall(r"\.l-srow:nth-child\(\d+\) \{ --c: (\d+); --m: (\d+); \}", css)]
+        self.assertEqual(sorted(drawn), sorted((min(g["solved"], g["target"]), max(0, g["target"] - g["solved"])) for g in rep["gaps"]))
+        # Each row's markup has as many sockets as its rule says, and a raised block only where something is covered.
+        markup = re.findall(r'<div class="l-srow">(.*?)</div>\n', land)
+        self.assertEqual(len(markup), len(drawn))
+        for (c, m), html in zip(drawn, markup):
+            self.assertEqual(html.count("<i></i>"), m)
+            self.assertEqual('class="l-blk"' in html, c > 0)
+        # The Today plate: the first problem the app would lead with, with the catalogue's three hints word for word.
+        lead = first["problems"][0]
+        self.assertEqual(lead["slug"], "invert-binary-tree")
+        entry = next(e for e in catalog.load_catalog() if e["slug"] == lead["slug"])
+        plate = block_of(land, '<article class="l-today plate t-flip"', "</article>")
+        self.assertIn(f'<a href="https://leetcode.com/problems/{lead["slug"]}/" target="_blank" rel="noopener noreferrer">{entry["title"]}<span class="vh">', plate)
+        self.assertIn(f'<span class="tag lvl lvl-{entry["difficulty"].lower()}">{entry["difficulty"]}</span><span class="tag">{entry["primary"]}</span>', plate)
+        self.assertEqual(re.findall(r'<p id="l-rung-\d" class="l-rung-c"(?: hidden)?>(.*?)</p>', plate), entry["hints"])
+        self.assertIn("Today&rsquo;s problem &middot; Example", plate)
+        # "126 well-known ones, each with three hints" is the catalogue's size.
+        self.assertIn(f"a list of {len(catalog.load_catalog())} well-known ones", land)
+        self.assertTrue(all(len(e["hints"]) == 3 for e in catalog.load_catalog()))
+        # Every example says it is one; the magenta strip says it is an illustration.
+        self.assertIn('<p class="l-ex">Example</p>', land)
+        self.assertIn("Illustration, not real data.", land)
 
     def test_the_page_routes_errors_by_words_the_server_really_sends(self):
         self.assertIn("/does not know that handle/.test(e.message)", self.js)
@@ -272,11 +315,11 @@ class PageWordsTest(unittest.TestCase):
         self.assertNotIn("Three to five", self.page_text)
         self.assertNotIn(">by share of what is missing<", self.page_text)
         self.assertEqual(web.TOP_GAPS, 6)
-        self.assertEqual(self.page_text.count("<b>Up to six topics, ranked</b> by their weight in your goal and how far each is from its target."), 2)
+        self.assertEqual(self.page_text.count("<b>Up to six topics, ranked</b> by their weight in your goal and how far each is from its target."), 1)
         self.assertIn("At most six topics", self.page_text)
         # A listed topic gains a point only below weight 5, and a new topic's target of 8 shrinks with few weeks left.
         self.assertNotIn("one extra point of weight.<", self.page_text)
-        self.assertEqual(self.page_text.count("get one extra point of weight, up to the maximum of 5."), 2)
+        self.assertEqual(self.page_text.count("get one extra point of weight, up to the maximum of 5."), 1)   # Your plan
         self.assertIn("gains one point of weight (5 is the most), or is added with weight 3 and a target of 8 (lower with 8 weeks or fewer left).", self.page_text)
         goal = goals.base_goal(goals.Profile(companies={"X": ["Graph", "Stack", "Zeta"]}, weeks=8))
         plain = goals.base_goal(goals.Profile(weeks=8))
@@ -284,16 +327,14 @@ class PageWordsTest(unittest.TestCase):
         self.assertEqual(goal["Stack"][0], plain["Stack"][0] + 1)
         self.assertEqual(goal["Zeta"][0], 3)
         self.assertLess(goal["Zeta"][1], 8)
-        # The example next to that sentence shows topics that do gain the point.
-        chips = re.findall(r'<span class="chip">(.*?)</span>', block_of(self.page, 'id="hl-4"', "</li>"))
-        self.assertTrue(chips)
-        for topic in chips:
-            self.assertLess(goals.base_goal(goals.Profile())[topic][0], 5, topic)
+        # The landing page makes no claim about weights any more, so it cannot get them wrong.
+        land = block_of(self.page, '<div class="land" id="landing">', "<!-- ============ signed in: the app")
+        self.assertNotIn("point of weight", land)
 
     def test_the_landing_example_uses_the_names_the_app_uses(self):
         self.assertNotIn("Today\u2019s problems", self.page_text)
         self.assertNotIn("Second source", self.page_text)
-        self.assertIn('<span class="v-bar-t">Codeforces picks</span><span class="v-bar-a">An estimate</span>', self.page)
+        self.assertIn('<b>Heap (Priority Queue)</b>', self.page)        # the app's topic name, not a short form
 
     def test_the_delete_dialog_names_the_picture_address(self):
         self.assertIn("the address of your profile picture", block_of(self.page, 'id="deleteText"', "</p>"))
