@@ -9,6 +9,30 @@ problems and stepwise hints for each.
 
 It runs at https://prepgap.abhinesh.codes.
 
+[![The prepgap intro video: "Find the gap." beside the example gap map. Opens the 35-second video.](docs/media/intro-poster.jpg)](docs/media/prepgap-intro.mp4?raw=true)
+
+The screens below and in the video use the example Skills panel
+(`data/skills_sample.txt`), not a real account.
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/media/landing.jpg" alt="The landing page: the headline Find the gap., sign-in buttons for Google, GitHub and a username, and a 3D map of an example goal, one square per target problem."></td>
+    <td width="50%"><img src="docs/media/overview.jpg" alt="Overview, Where do I stand?: 60% of target covered, 8 of 21 goal topics with nothing counted, a map of every goal topic and Today's problem."></td>
+  </tr>
+  <tr>
+    <td><b>Landing page.</b> Sign in with Google, GitHub or a username.</td>
+    <td><b>Overview.</b> Every goal topic, one square per target problem; magenta marks what was added since the first import.</td>
+  </tr>
+  <tr>
+    <td><img src="docs/media/focus.jpg" alt="Focus, What should I fix first?: six topics ranked by weight in the goal and distance from target, each with a Practise button."></td>
+    <td><img src="docs/media/practice.jpg" alt="Practice, What do I solve today?: Invert Binary Tree with the Nudge and Approach hints open and the Key step still closed."></td>
+  </tr>
+  <tr>
+    <td><b>Focus.</b> The topics to fix first, ranked by the gap.</td>
+    <td><b>Practice.</b> One problem, linked to LeetCode, with hints that open one at a time.</td>
+  </tr>
+</table>
+
 ## What it does
 
 1. **Goal.** Pick a role type and a timeline, and optionally list companies
