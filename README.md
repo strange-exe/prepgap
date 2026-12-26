@@ -9,7 +9,7 @@ problems and stepwise hints for each.
 
 It runs at https://prepgap.abhinesh.codes.
 
-[![The prepgap intro video: "Find the gap." beside the example gap map. Opens the 35-second video.](docs/media/intro-poster.jpg)](docs/media/prepgap-intro.mp4?raw=true)
+https://github.com/user-attachments/assets/227da564-c19f-4266-ba67-69d46bdc9497
 
 The screens below and in the video use the example Skills panel
 (`data/skills_sample.txt`), not a real account.
