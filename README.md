@@ -9,7 +9,7 @@ problems and stepwise hints for each.
 
 It runs at https://prepgap.abhinesh.codes.
 
-https://github.com/user-attachments/assets/227da564-c19f-4266-ba67-69d46bdc9497
+https://github.com/user-attachments/assets/71888b69-fb86-49bc-a8cc-8d7a2e42a648
 
 The screens below and in the video use the example Skills panel
 (`data/skills_sample.txt`), not a real account.
